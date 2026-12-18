@@ -9,7 +9,8 @@
 //
 //  扫描目标：
 //    - dataPath/library/<user>/**  （下载目录）
-//    - dataPath/libraries/<user>/library.json 内 tracks.size 汇总（租户曲库）
+//    - SQLite 租户索引中仍存在且获授权的曲库文件
+//    - 两处引用同一实际路径时，仅计量一次
 //
 //  返回：
 //    { limitGb, effectiveGb, usedBytes, remainingBytes, note }
@@ -17,6 +18,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { findRegisteredUser } from './register'
+import { getTenantQuotaPaths } from '@/library/tenant'
+import { usedReserved } from '@/db/reservation'
+import { downloadFilesFor } from '@/db/downloads'
 
 export interface QuotaInfo {
   limitGb: number         // 上限 10
@@ -51,43 +55,39 @@ export const computeEffectiveGb = (
   return Math.min(CAP_GB, gb)
 }
 
-/** 递归统计目录字节数（跳过 .part / 临时文件） */
-const dirBytes = (root: string): number => {
-  let total = 0
+/** 遍历下载目录，不进入符号链接目录或统计临时文件。 */
+const visitDownloadFiles = (root: string, visit: (file: string) => void): void => {
   let entries: fs.Dirent[]
   try { entries = fs.readdirSync(root, { withFileTypes: true }) }
-  catch { return 0 }
+  catch { return }
   for (const ent of entries) {
     const full = path.join(root, ent.name)
-    if (ent.isDirectory()) {
-      total += dirBytes(full)
-    } else if (ent.isFile()) {
-      // 跳过下载临时文件
-      if (/\.part$/i.test(ent.name)) continue
-      if (ent.name.startsWith('.') && ent.name !== '.gitkeep') continue
-      try { total += fs.statSync(full).size } catch { /* ignore */ }
-    }
+    if (ent.isDirectory()) visitDownloadFiles(full, visit)
+    else if (ent.isFile()) visit(full)
   }
-  return total
 }
 
-/** 从租户曲库文件汇总 tracks.size */
-const tenantLibraryBytes = (userName: string): number => {
-  const file = path.join(global.lx.dataPath, 'libraries', userName, 'library.json')
-  try {
-    const text = fs.readFileSync(file, 'utf8')
-    const j = JSON.parse(text)
-    const tracks = j && Array.isArray(j.tracks) ? j.tracks : []
-    let total = 0
-    for (const t of tracks) {
-      if (t && typeof t.size === 'number' && t.size > 0) total += t.size
-      else if (t && typeof t.size === 'string') {
-        const n = parseInt(t.size, 10)
-        if (Number.isFinite(n) && n > 0) total += n
-      }
-    }
-    return total
-  } catch { return 0 }
+/** 磁盘上已落盘的真实用量（不含预占）。供容量预占事务单独读取。 */
+export const getDiskUsedBytes = (userName: string): number => {
+  const seen = new Set<string>()
+  let total = 0
+  const addFile = (file: string): void => {
+    if (!path.isAbsolute(file)) return
+    try {
+      const real = fs.realpathSync.native(file)
+      const name = path.basename(real)
+      if (seen.has(real) || /\.part$/i.test(name) || (name.startsWith('.') && name !== '.gitkeep')) return
+      const stat = fs.statSync(real)
+      if (!stat.isFile()) return
+      seen.add(real)
+      total += stat.size
+    } catch { /* 下载清理或重扫期间，文件可能已经不存在 */ }
+  }
+
+  visitDownloadFiles(path.join(global.lx.dataPath, 'library', userName), addFile)
+  for (const file of getTenantQuotaPaths(userName)) addFile(file)
+  for (const file of downloadFilesFor(userName)) addFile(file)
+  return total
 }
 
 /** 主入口：获取用户配额信息 */
@@ -99,12 +99,8 @@ export const getQuota = (userName: string): QuotaInfo => {
     : BASE_GB
   const limitGb = CAP_GB
 
-  const downloadDir = path.join(global.lx.dataPath, 'library', userName)
-  const downloadBytes = dirBytes(downloadDir)
-  const tenantBytes = tenantLibraryBytes(userName)
-  // 避免下载目录与租户库目录物理重叠导致重复计数：以较大者为准
-  // 一般情况下两者指向不同目录；这里对 downloadBytes 与 tenantBytes 直接求和
-  const usedBytes = downloadBytes + tenantBytes
+  // 真实落盘用量 + 已入队但未落盘的预占，二者共同决定剩余空间，避免并发超额。
+  const usedBytes = getDiskUsedBytes(userName) + usedReserved(userName)
   const remainingBytes = Math.max(0, effectiveGb * GB - usedBytes)
 
   const note = reg

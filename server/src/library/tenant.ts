@@ -3,19 +3,15 @@ import path from 'node:path'
 import ID3 from 'node-id3'
 import { runScanWithState, trackId, type ScanState, type TrackInfo } from './scan'
 import { hasCachedCover, dropCoverCache } from './cover-cache'
+import { clearTenantLibrary, commitTenantSettings, commitTenantTracks, readTenantLibrary } from '@/db/tenant-library'
 
-// ---------------------------------------------------------------------------
-// 租户（Web 用户）曲库：每个 Web 用户独立物理曲库
-//   dataPath/libraries/<safeUser>/library.json          曲目索引
-//   dataPath/libraries/<safeUser>/library-settings.json 扫描目录
-//   内存：Map<safeUser, TenantState>；首次访问时懒加载
-//   扫描：与全局 library 共用 runScan 实现，独立 ScanState
-//   向后兼容：不改任何全局导出，admin UI 与 lx-music-mobile 协议继续用全局
-// ---------------------------------------------------------------------------
+// 租户曲库索引与设置以 SQLite 为准，内存只缓存已提交的快照和扫描进度。
 
 export interface TenantSettings {
   /** 该用户扫描目录列表；空数组 = 尚未配置 */
   dirs: string[]
+  /** 管理员明确授予该租户的共享目录；普通用户不可自行扩展此列表 */
+  adminAuthorizedDirs?: string[]
   /** 扫描完成后自动回填在线封面（默认关闭：自动爬取会给音源带来额外请求） */
   coverAuto?: boolean
 }
@@ -27,18 +23,18 @@ export interface TenantState {
   scannedAt: number
   settings: TenantSettings
   scanState: ScanState
-  persistChain: Promise<void>
+  revision: number
   /** 供 grouping.ts 复用（缓存键） */
   maxMtime: number
 }
 
 const DATA_KEY = 'gusi-tenant-library-v1'
 
-interface LibraryFile { version: number, tracks: TrackInfo[], scannedAt: number }
-
+/** Collision-free storage key; preserve legacy paths for ordinary safe usernames. */
 const safeName = (u: string): string => {
-  const s = (u || '').replace(/[^A-Za-z0-9_.-]/g, '_').substring(0, 64)
-  return s || 'default'
+  const name = String(u ?? '')
+  if (/^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,64}$/.test(name)) return name
+  return '~u~' + Buffer.from(name, 'utf8').toString('hex')
 }
 
 const tenantDir = (safeUser: string): string => {
@@ -47,30 +43,63 @@ const tenantDir = (safeUser: string): string => {
   return p
 }
 
-const libFile = (safeUser: string): string => path.join(tenantDir(safeUser), 'library.json')
-const settingsFile = (safeUser: string): string => path.join(tenantDir(safeUser), 'library-settings.json')
-
-const readJson = <T>(file: string): T | null => {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) as T } catch { return null }
-}
-const writeJsonAtomic = (file: string, data: unknown): void => {
-  const tmp = file + '.tmp'
-  fs.writeFileSync(tmp, JSON.stringify(data))
-  fs.renameSync(tmp, file)
-}
-const writeJsonAtomicAsync = (file: string, data: unknown): Promise<void> =>
-  new Promise((resolve, reject) => {
-    const tmp = file + '.tmp'
-    fs.writeFile(tmp, JSON.stringify(data), err => {
-      if (err) return reject(err)
-      fs.rename(tmp, file, e2 => e2 ? reject(e2) : resolve())
-    })
-  })
-
-// 内存中的租户注册表
+// 内存以实际账号为键，目录映射只用于旧数据和封面文件。
 const tenants = new Map<string, TenantState>()
 
-const DEFAULT_SETTINGS: TenantSettings = { dirs: [] }
+/** Resolve fnOS-provided authorized roots at request time so config_callback changes take effect. */
+const systemAuthorizedDirs = (): string[] => {
+  let raw = ''
+  const snapshotFile = process.env.GS_ACCESSIBLE_PATHS_FILE
+  if (snapshotFile) {
+    try {
+      const text = fs.readFileSync(snapshotFile, 'utf8')
+      const m = /^TRIM_DATA_ACCESSIBLE_PATHS='([\\s\\S]*?)'$/m.exec(text)
+      if (m) raw = m[1]
+    } catch {}
+  }
+  if (!raw) raw = process.env.GS_ACCESSIBLE_PATHS ?? process.env.TRIM_DATA_ACCESSIBLE_PATHS ?? ''
+  return raw.split(path.delimiter).map(s => s.trim()).filter(Boolean)
+}
+
+const canonicalExistingPath = (input: string): string | null => {
+  try { return fs.realpathSync.native(input) } catch { return null }
+}
+
+const within = (child: string, root: string): boolean => {
+  const rel = path.relative(root, child)
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
+}
+
+const authorizedRoots = (rawUser: string, adminDirs: string[] = []): string[] => [
+  path.join(global.lx.dataPath, 'library', rawUser),
+  ...adminDirs,
+].map(root => canonicalExistingPath(path.resolve(root))).filter((root): root is string => !!root)
+
+const systemAuthorizedRoots = (): string[] => systemAuthorizedDirs()
+  .map(root => canonicalExistingPath(path.resolve(root)))
+  .filter((root): root is string => !!root)
+
+/** The ownership boundary is enforced server-side, not by the directory picker. */
+export const isTenantPathAuthorized = (rawUser: string, filePath: string): boolean => {
+  const candidate = canonicalExistingPath(path.resolve(filePath))
+  if (!candidate) return false
+  return rootsFor(rawUser, settingsFor(rawUser)).some(root => within(candidate, root))
+}
+
+export const validateTenantDirs = (rawUser: string, dirs: string[], adminDirs?: string[]): string[] => {
+  if (!dirs.length) return []
+  const roots = [...authorizedRoots(rawUser, adminDirs ?? settingsFor(rawUser).adminAuthorizedDirs), ...systemAuthorizedRoots()]
+  if (!roots.length) throw new Error('没有可用的用户专属目录或 fnOS 授权目录')
+  const normalized = dirs.map(d => path.resolve(String(d).trim()))
+  for (const dir of normalized) {
+    const actual = canonicalExistingPath(dir)
+    if (!actual || !roots.some(root => within(actual, root))) {
+      throw new Error('目录未获授权：只能使用用户专属目录或 fnOS 系统授权目录')
+    }
+    if (!fs.statSync(actual).isDirectory()) throw new Error('扫描路径不是目录')
+  }
+  return normalized
+}
 
 const emptyScanState = (): ScanState => ({ scanning: false, total: 0, done: 0, startedAt: 0, finishedAt: 0, error: null })
 
@@ -83,7 +112,13 @@ export const onTenantScanDone = (fn: ScanDoneHook): void => { scanDoneHooks.push
 /** 用户名的安全目录名（供 cover 缓存等模块定位同一租户目录） */
 export const safeUserName = (u: string): string => safeName(u)
 
-/** 把在线回填封面合并到曲目（内存标记，不写回 library.json） */
+/** Legacy sanitizer retained only for detecting ambiguous pre-fix directories; never used for new storage. */
+export const legacySafeUserName = (u: string): string => {
+  const s = (u || '').replace(/[^A-Za-z0-9_.-]/g, '_').substring(0, 64)
+  return s || 'default'
+}
+
+/** 把在线回填封面合并到曲目（仅内存标记） */
 const applyCoverFlags = (t: TenantState): void => {
   for (const tr of t.tracks) {
     if (tr.hasCover) {
@@ -97,56 +132,110 @@ const applyCoverFlags = (t: TenantState): void => {
 /** 重新合并回填封面标记（回填完成 / 清空缓存后调用） */
 export const refreshCoverFlags = (rawUser: string): void => { applyCoverFlags(loadTenant(rawUser)) }
 
+const rootsFor = (rawUser: string, settings: TenantSettings): string[] =>
+  [...authorizedRoots(rawUser, settings.adminAuthorizedDirs), ...systemAuthorizedRoots()]
+
+// 配额与授权也会在下载写事务中调用。未缓存的租户不在此处发布内存状态。
+const settingsFor = (rawUser: string): TenantSettings =>
+  tenants.get(rawUser)?.settings ?? readTenantLibrary(rawUser, safeName(rawUser)).settings
+
+const trackMaxMtime = (tracks: TrackInfo[]): number => tracks.reduce((max, tr) => tr.mtime > max ? tr.mtime : max, 0)
+
 const loadTenant = (rawUser: string): TenantState => {
+  const cached = tenants.get(rawUser)
+  if (cached) return cached
   const safeUser = safeName(rawUser)
-  let t = tenants.get(safeUser)
-  if (t) return t
-  const storedSettings = readJson<TenantSettings>(settingsFile(safeUser))
-  const storedLib = readJson<LibraryFile>(libFile(safeUser))
-  t = {
+  const snapshot = readTenantLibrary(rawUser, safeUser)
+  tenantDir(safeUser)
+  const t: TenantState = {
+    ...snapshot,
     safeUser,
-    tracks: storedLib?.tracks ?? [],
-    tracksById: new Map((storedLib?.tracks ?? []).map(x => [x.id, x])),
-    scannedAt: storedLib?.scannedAt ?? 0,
-    settings: { ...DEFAULT_SETTINGS, ...(storedSettings ?? {}) },
+    tracksById: new Map(snapshot.tracks.map(x => [x.id, x])),
     scanState: emptyScanState(),
-    persistChain: Promise.resolve(),
-    maxMtime: 0,
+    maxMtime: trackMaxMtime(snapshot.tracks),
   }
-  // 计算 maxMtime（供 grouping 缓存键）
-  for (const tr of t.tracks) if (tr.mtime > t.maxMtime) t.maxMtime = tr.mtime
-  tenants.set(safeUser, t)
   applyCoverFlags(t)
+  tenants.set(rawUser, t)
   return t
 }
 
-/** 释放内存中的租户（用户删除或手动清理时使用；扫描中拒绝释放） */
-export const dropTenant = (rawUser: string): void => {
-  const s = safeName(rawUser)
-  const t = tenants.get(s)
-  if (!t) return
-  if (t.scanState.scanning) return
-  tenants.delete(s)
-  dropCoverCache(s)
+const evictTenant = (rawUser: string): void => {
+  tenants.delete(rawUser)
+  dropCoverCache(safeName(rawUser))
 }
 
-export const listTenants = (): string[] => [...tenants.keys()]
+/** 释放内存中的租户；磁盘快照保留。 */
+export const dropTenant = (rawUser: string): void => {
+  if (tenants.get(rawUser)?.scanState.scanning) return
+  evictTenant(rawUser)
+}
+
+/** 仅供现有显式删号清理使用。递增版本令在途扫描无法重新发布。 */
+export const purgeTenantLibrary = (rawUser: string): void => {
+  clearTenantLibrary(rawUser)
+  evictTenant(rawUser)
+}
+
+export const listTenants = (): string[] => [...tenants.values()].map(t => t.safeUser)
 
 export const getTenant = (rawUser: string): TenantState => loadTenant(rawUser)
 
-/** 同步读设置（供 admin 侧 GET/PUT 使用） */
-export const getTenantSettings = (rawUser: string): TenantSettings => ({ ...loadTenant(rawUser).settings })
+const availableDirs = (rawUser: string, settings: TenantSettings): string[] => settings.dirs.filter(dir => {
+  try { return validateTenantDirs(rawUser, [dir], settings.adminAuthorizedDirs ?? []).length === 1 } catch { return false }
+})
+
+const publicSettings = (rawUser: string, settings: TenantSettings): TenantSettings => ({
+  ...settings,
+  dirs: availableDirs(rawUser, settings),
+  ...(settings.adminAuthorizedDirs && { adminAuthorizedDirs: [...settings.adminAuthorizedDirs] }),
+})
+
+/** 仅返回当前可用目录，暂时离线的已配置目录仍留在持久化设置中。 */
+export const getTenantSettings = (rawUser: string): TenantSettings => publicSettings(rawUser, loadTenant(rawUser).settings)
+
+export const getTenantQuotaPaths = (rawUser: string): string[] => {
+  const snapshot = tenants.get(rawUser) ?? readTenantLibrary(rawUser, safeName(rawUser))
+  const roots = rootsFor(rawUser, snapshot.settings)
+  return snapshot.tracks.flatMap(track => {
+    const real = canonicalExistingPath(track.filePath)
+    return real && roots.some(root => within(real, root)) ? [real] : []
+  })
+}
 
 /** 保存设置（原子写；保存后立即生效，不自动扫描） */
 export const saveTenantSettings = (rawUser: string, patch: Partial<TenantSettings>): TenantSettings => {
   const t = loadTenant(rawUser)
-  if (patch.coverAuto !== undefined) t.settings.coverAuto = !!patch.coverAuto
+  if (patch.adminAuthorizedDirs !== undefined) throw new Error('共享目录授权仅允许管理员配置')
+  const next = { ...t.settings }
+  if (patch.coverAuto !== undefined) next.coverAuto = !!patch.coverAuto
   if (patch.dirs !== undefined) {
-    t.settings.dirs = (Array.isArray(patch.dirs) ? patch.dirs : [])
+    const requested = (Array.isArray(patch.dirs) ? patch.dirs : [])
       .map(d => String(d).trim()).filter(Boolean).slice(0, 32)
+    next.dirs = validateTenantDirs(rawUser, requested)
   }
-  writeJsonAtomic(settingsFile(t.safeUser), t.settings)
-  return { ...t.settings }
+  return saveSettings(rawUser, t, next)
+}
+
+/** Admin-only grant: explicitly records shared roots before assigning them as tenant scan dirs. */
+export const saveAdminTenantDirs = (rawUser: string, dirs: string[]): TenantSettings => {
+  const t = loadTenant(rawUser)
+  const requested = dirs.map(d => String(d).trim()).filter(Boolean).slice(0, 32)
+  // Admin assignment itself grants only the selected external roots; replacing the list revokes old grants.
+  const grants = [...new Set(requested.filter(dir => {
+    try {
+      const actual = canonicalExistingPath(path.resolve(dir))
+      return !!actual && !authorizedRoots(rawUser).some(root => within(actual, root))
+    } catch { return false }
+  }))]
+  const normalized = validateTenantDirs(rawUser, requested, grants)
+  return saveSettings(rawUser, t, { ...t.settings, adminAuthorizedDirs: grants, dirs: normalized })
+}
+
+const saveSettings = (rawUser: string, t: TenantState, next: TenantSettings): TenantSettings => {
+  commitTenantSettings(rawUser, t.revision, next)
+  t.settings = next
+  t.revision++
+  return publicSettings(rawUser, next)
 }
 
 /** 租户统计：tracks/artists/albums/bytes/scannedAt */
@@ -155,16 +244,21 @@ export const tenantLibraryStats = (rawUser: string): { tracks: number, artists: 
   const artists = new Set<string>()
   const albums = new Set<string>()
   let bytes = 0
-  for (const tr of t.tracks) {
+  const tracks = t.tracks.filter(tr => isTenantPathAuthorized(rawUser, tr.filePath))
+  for (const tr of tracks) {
     if (tr.singer) artists.add(tr.singer)
     if (tr.album) albums.add(`${tr.singer}||${tr.album}`)
     bytes += tr.size
   }
-  return { tracks: t.tracks.length, artists: artists.size, albums: albums.size, bytes, scannedAt: t.scannedAt }
+  return { tracks: tracks.length, artists: artists.size, albums: albums.size, bytes, scannedAt: t.scannedAt }
 }
 
-export const getTenantTracks = (rawUser: string): TrackInfo[] => loadTenant(rawUser).tracks
-export const getTenantTrack = (rawUser: string, id: string): TrackInfo | undefined => loadTenant(rawUser).tracksById.get(id)
+export const getTenantTracks = (rawUser: string): TrackInfo[] => loadTenant(rawUser).tracks.filter(tr => isTenantPathAuthorized(rawUser, tr.filePath))
+export const getTenantAuthorizedTracks = (rawUser: string): TrackInfo[] => getTenantTracks(rawUser)
+export const getTenantTrack = (rawUser: string, id: string): TrackInfo | undefined => {
+  const track = loadTenant(rawUser).tracksById.get(id)
+  return track && isTenantPathAuthorized(rawUser, track.filePath) ? track : undefined
+}
 export const getTenantScannedAt = (rawUser: string): number => loadTenant(rawUser).scannedAt
 
 export interface TenantTrackPage { total: number, page: number, size: number, tracks: Array<Omit<TrackInfo, 'filePath'>> }
@@ -180,7 +274,7 @@ export const listTenantTracks = (rawUser: string, opts: { q?: string, page?: num
   const t = loadTenant(rawUser)
   const size = Math.max(1, Math.min(200, opts.size ?? 50))
   const page = Math.max(1, Math.min(1e9, opts.page ?? 1))
-  let list = t.tracks
+  let list = t.tracks.filter(tr => isTenantPathAuthorized(rawUser, tr.filePath))
   const q = (opts.q ?? '').trim()
   if (q) {
     const nq = norm(q)
@@ -202,19 +296,13 @@ export const searchTenantTracks = (rawUser: string, q: string, limit = 50): Arra
   if (!nq) return []
   const out: TrackInfo[] = []
   for (const tr of t.tracks) {
+    if (!isTenantPathAuthorized(rawUser, tr.filePath)) continue
     if (norm(tr.name).includes(nq) || norm(tr.singer).includes(nq) || norm(tr.album).includes(nq)) {
       out.push(tr)
       if (out.length >= Math.max(1, Math.min(200, limit))) break
     }
   }
   return out.map(toPublic)
-}
-
-const persistTenant = (t: TenantState): void => {
-  const snapshot = { version: 1, tracks: t.tracks, scannedAt: t.scannedAt } as LibraryFile
-  t.persistChain = t.persistChain
-    .then(() => writeJsonAtomicAsync(libFile(t.safeUser), snapshot))
-    .catch(err => console.error(`[tenant-library:${t.safeUser}] persist failed:`, err?.message ?? err))
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +317,7 @@ export const TENANT_TRASH_DIRNAME = '.gusi-trash'
 
 const isInside = (child: string, parent: string): boolean => {
   const rel = path.relative(parent, child)
-  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel)
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
 /** 同名冲突时在扩展名前插时间戳，避免覆盖回收站里的旧文件 */
@@ -249,8 +337,9 @@ export interface RemoveTracksResult {
 
 export const removeTenantTracks = (rawUser: string, ids: string[]): RemoveTracksResult => {
   const t = loadTenant(rawUser)
-  const dirs = t.settings.dirs.filter(d => !!d)
+  const dirs = availableDirs(rawUser, t.settings)
   const removed: TrackInfo[] = []
+  const moves: Array<{ from: string, to: string }> = []
   const failed: RemoveTracksResult['failed'] = []
   for (const raw of ids) {
     const id = String(raw)
@@ -258,7 +347,7 @@ export const removeTenantTracks = (rawUser: string, ids: string[]): RemoveTracks
     if (!tr) { failed.push({ id, reason: '曲目不存在' }); continue }
     // 取最深匹配的扫描目录作为该文件的归属根
     const owner = dirs.filter(d => isInside(tr.filePath, d)).sort((a, b) => b.length - a.length)[0]
-    if (!owner) { failed.push({ id, name: tr.name, reason: '文件不在该用户曲库目录内，已跳过' }); continue }
+    if (!owner || !isTenantPathAuthorized(rawUser, tr.filePath)) { failed.push({ id, name: tr.name, reason: '文件不在该用户曲库目录内，已跳过' }); continue }
     if (!fs.existsSync(tr.filePath)) {
       // 文件已被外部删除：仅清理索引，仍算删除成功
       removed.push(tr)
@@ -268,7 +357,9 @@ export const removeTenantTracks = (rawUser: string, ids: string[]): RemoveTracks
     try {
       const dest = path.join(owner, TENANT_TRASH_DIRNAME, path.relative(owner, tr.filePath))
       fs.mkdirSync(path.dirname(dest), { recursive: true })
-      fs.renameSync(tr.filePath, fs.existsSync(dest) ? stampName(dest, Date.now()) : dest)
+      const actualDest = fs.existsSync(dest) ? stampName(dest, Date.now()) : dest
+      fs.renameSync(tr.filePath, actualDest)
+      moves.push({ from: tr.filePath, to: actualDest })
       removed.push(tr)
     } catch (e) {
       failed.push({ id, name: tr.name, reason: (e as Error).message })
@@ -276,14 +367,11 @@ export const removeTenantTracks = (rawUser: string, ids: string[]): RemoveTracks
   }
   if (removed.length) {
     const gone = new Set(removed.map(r => r.id))
-    t.tracks = t.tracks.filter(x => !gone.has(x.id))
-    for (const id of gone) t.tracksById.delete(id)
-    // maxMtime 是 grouping 的缓存键，删除后必须重算，否则专辑/歌手分组不刷新
-    let max = 0
-    for (const tr of t.tracks) if (tr.mtime > max) max = tr.mtime
-    t.maxMtime = max
-    applyCoverFlags(t)
-    persistTenant(t)
+    try {
+      commitTracks(rawUser, t, t.tracks.filter(x => !gone.has(x.id)))
+    } catch (err) {
+      rollbackMoves(moves, err)
+    }
   }
   return { removed: removed.length, removedIds: removed.map(r => r.id), failed, total: t.tracks.length, trashDir: TENANT_TRASH_DIRNAME }
 }
@@ -311,7 +399,7 @@ export interface TrashOpResult {
 }
 
 const trashRoots = (rawUser: string): string[] =>
-  loadTenant(rawUser).settings.dirs.filter(d => !!d).map(d => path.join(d, TENANT_TRASH_DIRNAME))
+  availableDirs(rawUser, loadTenant(rawUser).settings).map(d => path.join(d, TENANT_TRASH_DIRNAME))
 
 /** 回收站内相对路径 → 绝对路径；不在任何回收站根内则返回 null */
 const resolveInTrash = (rawUser: string, relPath: string): string | null => {
@@ -371,7 +459,7 @@ const pruneEmptyTrashDirs = (rawUser: string): void => {
 
 /** 恢复：按原相对路径搬回曲库；原位置已有同名文件时加时间戳，绝不覆盖 */
 export const restoreTenantTrash = (rawUser: string, relPaths: string[]): TrashOpResult => {
-  const dirs = loadTenant(rawUser).settings.dirs.filter(d => !!d)
+  const dirs = availableDirs(rawUser, loadTenant(rawUser).settings)
   const result: TrashOpResult = { ok: 0, failed: [] }
   for (const raw of relPaths) {
     const rel = String(raw ?? '')
@@ -428,16 +516,39 @@ export const purgeTenantTrash = (rawUser: string, relPaths: string[]): TrashOpRe
 // ---------------------------------------------------------------------------
 
 /** 安全阀：曲目所属的最深扫描目录；不在任何目录内返回 null */
-const ownerDirOf = (t: TenantState, filePath: string): string | null =>
-  t.settings.dirs.filter(d => !!d).filter(d => isInside(filePath, d)).sort((a, b) => b.length - a.length)[0] ?? null
+const ownerDirOf = (rawUser: string, t: TenantState, filePath: string): string | null => {
+  const owner = availableDirs(rawUser, t.settings).filter(d => isInside(filePath, d)).sort((a, b) => b.length - a.length)[0] ?? null
+  if (!owner) return null
+  const candidate = canonicalExistingPath(path.resolve(filePath))
+  const root = canonicalExistingPath(path.resolve(owner))
+  return candidate && root && within(candidate, root) ? owner : null
+}
 
-/** 提交曲目变更：重算 maxMtime（grouping 缓存键）→ 回填封面标记 → 落盘 */
-const commitTracks = (t: TenantState): void => {
-  let max = 0
-  for (const tr of t.tracks) if (tr.mtime > max) max = tr.mtime
-  t.maxMtime = max
-  applyCoverFlags(t)
-  persistTenant(t)
+/** 先准备缓存，提交成功后一次性切换进程内快照。 */
+const commitTracks = (rawUser: string, t: TenantState, tracks: TrackInfo[], scannedAt = t.scannedAt): void => {
+  const next = {
+    ...t,
+    tracks,
+    tracksById: new Map(tracks.map(x => [x.id, x])),
+    maxMtime: trackMaxMtime(tracks),
+    scannedAt,
+    revision: t.revision + 1,
+  }
+  commitTenantTracks(rawUser, t.revision, tracks, scannedAt)
+  Object.assign(t, next)
+}
+
+/** SQLite 无法撤销文件系统移动，失败时尝试恢复原路径且不覆盖新文件。 */
+const rollbackMoves = (moves: Array<{ from: string, to: string }>, cause: unknown): never => {
+  const failed: string[] = []
+  for (const { from, to } of [...moves].reverse()) {
+    try {
+      fs.linkSync(to, from)
+      fs.unlinkSync(to)
+    } catch { failed.push(to) }
+  }
+  if (failed.length) throw new Error(`曲库修改未提交，部分移动需要手工恢复：${failed.join('、')}`, { cause })
+  throw cause
 }
 
 /** 文件名合法化：剔除路径分隔与控制字符，禁止首尾点，缺扩展名时沿用原扩展名 */
@@ -472,13 +583,17 @@ export const renameTenantTrack = (rawUser: string, id: string, newName: string):
   const t = loadTenant(rawUser)
   const tr = t.tracksById.get(String(id))
   if (!tr) throw new Error('曲目不存在')
-  const owner = ownerDirOf(t, tr.filePath)
+  const owner = ownerDirOf(rawUser, t, tr.filePath)
   if (!owner) throw new Error('文件不在该用户曲库目录内')
   if (!fs.existsSync(tr.filePath)) throw new Error('文件已不存在，请重新扫描曲库后再试')
   const { base, stem } = safeBaseName(newName, tr.filePath)
   const dest = path.join(path.dirname(tr.filePath), base)
   if (dest === tr.filePath) throw new Error('文件名没有变化')
   if (fs.existsSync(dest)) throw new Error('同目录下已存在同名文件：' + base)
+  const oldId = tr.id
+  const newRel = path.relative(owner, dest)
+  const newId = trackId(newRel)
+  if (newId !== oldId && t.tracksById.has(newId)) throw new Error('目标文件名与曲库中已有曲目冲突，请换一个名字')
   fs.renameSync(tr.filePath, dest)
 
   // 同步 title 标签（仅 mp3）；写标签失败不回滚重命名，如实告知即可
@@ -497,31 +612,24 @@ export const renameTenantTrack = (rawUser: string, id: string, newName: string):
     warning = '文件名已修改；' + fmt + ' 格式暂不支持写标签，列表显示名可能仍取自原标签'
   }
 
-  const oldId = tr.id
-  const newRel = path.relative(owner, dest)
-  const newId = trackId(newRel)
-  if (newId !== oldId && t.tracksById.has(newId)) {
-    // 极端情况才可能走到：目标 id 已被曲库中另一曲目占用
-    fs.renameSync(dest, tr.filePath)
-    throw new Error('目标文件名与曲库中已有曲目冲突，请换一个名字')
+  try {
+    const st = fs.statSync(dest)
+    const next: TrackInfo = {
+      ...tr,
+      id: newId,
+      filePath: dest,
+      relPath: newRel,
+      size: st.size,
+      mtime: Math.floor(st.mtimeMs),
+      name: stem,
+    }
+    const tracks = t.tracks.filter(x => x.id !== oldId).concat(next)
+    tracks.sort((a, b) => a.singer.localeCompare(b.singer) || a.album.localeCompare(b.album) || (a.trackNum ?? 999) - (b.trackNum ?? 999) || a.name.localeCompare(b.name))
+    commitTracks(rawUser, t, tracks)
+    return { track: next, oldId, newId, renamed: base, tagUpdated, warning }
+  } catch (err) {
+    return rollbackMoves([{ from: tr.filePath, to: dest }], err)
   }
-  const st = fs.statSync(dest)
-  const next: TrackInfo = {
-    ...tr,
-    id: newId,
-    filePath: dest,
-    relPath: newRel,
-    size: st.size,
-    mtime: Math.floor(st.mtimeMs),
-    name: stem,
-  }
-  t.tracks = t.tracks.filter(x => x.id !== oldId).concat([next])
-  // 沿用扫描的排序口径，避免重命名后该曲目跳到列表末尾
-  t.tracks.sort((a, b) => a.singer.localeCompare(b.singer) || a.album.localeCompare(b.album) || (a.trackNum ?? 999) - (b.trackNum ?? 999) || a.name.localeCompare(b.name))
-  t.tracksById.delete(oldId)
-  t.tracksById.set(newId, next)
-  commitTracks(t)
-  return { track: next, oldId, newId, renamed: base, tagUpdated, warning }
 }
 
 export interface TrackTagPatch {
@@ -536,7 +644,7 @@ export const updateTenantTrackTags = (rawUser: string, id: string, patch: TrackT
   const t = loadTenant(rawUser)
   const tr = t.tracksById.get(String(id))
   if (!tr) throw new Error('曲目不存在')
-  if (!ownerDirOf(t, tr.filePath)) throw new Error('文件不在该用户曲库目录内')
+  if (!ownerDirOf(rawUser, t, tr.filePath)) throw new Error('文件不在该用户曲库目录内')
   if (!fs.existsSync(tr.filePath)) throw new Error('文件已不存在，请重新扫描曲库后再试')
   const ext = path.extname(tr.filePath).replace(/^\./, '').toLowerCase()
   if (ext !== 'mp3') throw new Error((ext.toUpperCase() || '该') + ' 格式暂不支持写入标签，请用其他工具编辑')
@@ -561,9 +669,7 @@ export const updateTenantTrackTags = (rawUser: string, id: string, patch: TrackT
   if (tags.album !== undefined) next.album = tags.album
   if (tags.year !== undefined) next.year = tags.year
   if (tags.trackNumber !== undefined) next.trackNum = parseInt(tags.trackNumber, 10) || null
-  t.tracks = t.tracks.map(x => (x.id === tr.id ? next : x))
-  t.tracksById.set(tr.id, next)
-  commitTracks(t)
+  commitTracks(rawUser, t, t.tracks.map(x => x.id === tr.id ? next : x))
   return { track: next }
 }
 
@@ -571,30 +677,32 @@ export const updateTenantTrackTags = (rawUser: string, id: string, patch: TrackT
 export const startTenantScan = (rawUser: string): { accepted: boolean, reason?: string, scanState: ScanState } => {
   const t = loadTenant(rawUser)
   if (t.scanState.scanning) return { accepted: false, reason: '扫描正在进行中', scanState: t.scanState }
-  if (!t.settings.dirs.length) return { accepted: false, reason: '请先为该用户配置扫描目录', scanState: t.scanState }
-  const dirs = [...t.settings.dirs]
-  const old = t.tracksById
-  void runScanWithState(dirs, old, t.scanState).then(result => {
-    t.tracks = result
-    t.tracksById = new Map(result.map(x => [x.id, x]))
-    t.scannedAt = Date.now()
-    let max = 0
-    for (const tr of result) if (tr.mtime > max) max = tr.mtime
-    t.maxMtime = max
-    // 新扫描结果需重新合并在线回填封面标记
-    applyCoverFlags(t)
-    persistTenant(t)
-    // 自动回填（默认关闭）
-    if (t.settings.coverAuto) {
+  if (!t.settings.dirs.length) return { accepted: false, reason: '请先为该用户配置已授权的扫描目录', scanState: t.scanState }
+  let dirs: string[]
+  try { dirs = validateTenantDirs(rawUser, [...t.settings.dirs]) }
+  catch (err: any) { return { accepted: false, reason: err?.message ?? '扫描目录未获授权', scanState: t.scanState } }
+  const revision = t.revision
+  const scan = async(): Promise<void> => {
+    try {
+      const result = await runScanWithState(dirs, t.tracksById, t.scanState, true)
+      if (tenants.get(rawUser) !== t || t.revision !== revision) throw new Error('扫描期间曲库设置或索引已变更，请重新扫描')
+      // 扫描可能跨越目录下线或授权撤销，再次校验后才允许替换整份快照。
+      validateTenantDirs(rawUser, dirs)
+      applyCoverFlags({ ...t, tracks: result })
+      commitTracks(rawUser, t, result, Date.now())
+    } catch (err) {
+      t.scanState.error = (err as Error)?.message ?? String(err)
+    } finally {
+      t.scanState.scanning = false
+      t.scanState.finishedAt = Date.now()
+    }
+    if (!t.scanState.error && t.settings.coverAuto) {
       for (const hook of scanDoneHooks) {
         try { hook(rawUser) } catch { /* 单个钩子失败不影响扫描结果 */ }
       }
     }
-  }).catch(err => {
-    t.scanState.error = err?.message ?? String(err)
-    t.scanState.scanning = false
-    t.scanState.finishedAt = Date.now()
-  })
+  }
+  void scan()
   return { accepted: true, scanState: t.scanState }
 }
 
@@ -606,13 +714,13 @@ export const getTenantScanState = (rawUser: string): ScanState & { scannedAt: nu
 /** 供 grouping.ts 使用：返回 (tracks, scannedAt, maxMtime) 三元组，作为缓存键基础 */
 export const tenantGroupingSeed = (rawUser: string): { tracks: TrackInfo[], scannedAt: number, maxMtime: number } => {
   const t = loadTenant(rawUser)
-  return { tracks: t.tracks, scannedAt: t.scannedAt, maxMtime: t.maxMtime }
+  const tracks = t.tracks.filter(tr => isTenantPathAuthorized(rawUser, tr.filePath))
+  return { tracks, scannedAt: t.scannedAt, maxMtime: t.maxMtime }
 }
 
 // 用户删除时的清理（保留文件，仅清内存）
 export const removeTenant = (rawUser: string): boolean => {
-  const s = safeName(rawUser)
-  dropTenant(s)
+  dropTenant(rawUser)
   // 文件不删，避免下次登录丢数据；如需硬删请走 admin 端点
   return true
 }

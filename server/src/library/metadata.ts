@@ -564,7 +564,7 @@ const openHead = async (filePath: string): Promise<{ fd: fs.FileHandle, head: Bu
 }
 
 /** m4a 的 moov 可能在文件尾，头部没找到时补读尾部 */
-const parseMp4WithTail = async (fd: fs.FileHandle, head: Buffer, size: number): Promise<RawTags> => {
+const parseMp4WithTail = async (fd: fs.FileHandle, head: Buffer, size: number, strict = false): Promise<RawTags> => {
   const tags = parseMp4(head)
   if (tags.title || tags.picture || size <= TAG_READ_SIZE) return tags
   try {
@@ -577,22 +577,26 @@ const parseMp4WithTail = async (fd: fs.FileHandle, head: Buffer, size: number): 
     }
     if (tailTags.durationSec) tags.durationSec = tailTags.durationSec
     if (!tags.picture && tailTags.picture) tags.picture = tailTags.picture
-  } catch {}
+  } catch (err) {
+    if (strict) throw err
+  }
   return tags
 }
 
-export const readTrackMeta = async (filePath: string, relPath: string): Promise<TrackMeta> => {
+export const readTrackMeta = async (filePath: string, relPath: string, strict = false): Promise<TrackMeta> => {
   const pathMeta = parsePathMeta(relPath)
   const ext = path.extname(filePath).toLowerCase()
   let tags: RawTags = {}
   try {
     const { fd, head, size } = await openHead(filePath)
     try {
-      tags = ext == '.m4a' || ext == '.aac' ? await parseMp4WithTail(fd, head, size) : parseTagsByExt(ext, head, size)
+      tags = ext == '.m4a' || ext == '.aac' ? await parseMp4WithTail(fd, head, size, strict) : parseTagsByExt(ext, head, size)
     } finally {
       await fd.close()
     }
-  } catch {}
+  } catch (err) {
+    if (strict) throw err
+  }
   return {
     name: pathMeta.title || tags.title || pathMeta.title,
     singer: pathMeta.artist ?? tags.artist ?? '',

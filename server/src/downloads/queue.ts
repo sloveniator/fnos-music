@@ -2,8 +2,7 @@
 // 在线下载队列（MVP）
 //   移植 daoyin（盗音）下载能力的最小内核：搜索 → 入队 → 多源并发下载 →
 //   落盘到当前用户曲库目录 → 完成后可触发曲库扫描。
-//   持久化：dataPath/downloads.json（任务列表 + 状态）
-//   不引入 SQLite/ffmpeg：MVP 阶段保留 mp3/m4a/flac 原始文件，标签由曲库扫描时读
+//   SQLite 持久化任务、容量预占及待发布文件；媒体继续存于曲库磁盘。
 //   SSE：/web/api/downloads/events 实时推送任务状态变更
 // ---------------------------------------------------------------------------
 
@@ -14,9 +13,16 @@ import { resolveCover, fetchLyricFor, writeAudioTags } from './tags'
 import { onlineResolvePlayUrl, onlineSearch, onlineAudioExt, onlineDownloadReferer, onlineSources } from '@/online'
 import type { OnlineItem } from '@/online/kw'
 import { getSettings } from '@/library'
-import { getTenantSettings, startTenantScan } from '@/library/tenant'
+import { getTenantSettings, startTenantScan, validateTenantDirs, isTenantPathAuthorized } from '@/library/tenant'
 import { runScan } from '@/library/scan'
-import { getQuota } from '@/user/quota'
+import { getQuota, getDiskUsedBytes, computeEffectiveGb } from '@/user/quota'
+import { findRegisteredUser } from '@/user/register'
+import { getDb, withTransaction } from '@/db'
+import { deleteReservationWithinTransaction, hasReservation, reservedBytesForTask, setReservationWithinTransaction } from '@/db/reservation'
+import {
+  activeTaskExists, deletePublication, deleteTask, findTask, getPublication, importLegacyDownloads,
+  readTasks, recordDownloadFile, savePublication, storeTask, type Publication,
+} from '@/db/downloads'
 
 export interface DownloadTask {
   id: string
@@ -36,6 +42,7 @@ export interface DownloadTask {
   attempts: number
   maxAttempts: number
   retryAt: number       // 指数退避：下次可重试时间戳
+  requiredBytes?: number // 上轮实际需要的容量，重试前按此值预占
   error?: string
   createdAt: number
   startedAt: number
@@ -47,48 +54,22 @@ const MAX_ATTEMPTS = 3
 const CONCURRENCY = 3
 const MAX_BYTES = 80 * 1024 * 1024
 
-const file = () => path.join(global.lx.dataPath, 'downloads.json')
+const running = new Map<string, DownloadTask>()
+const isActive = (task: DownloadTask): boolean =>
+  task.status === 'pending' || task.status === 'downloading' || running.has(task.id)
 
-const readAll = (): DownloadTask[] => {
-  try {
-    const raw = JSON.parse(fs.readFileSync(file(), 'utf8')) as DownloadTask[]
-    return Array.isArray(raw) ? raw : []
-  } catch {
-    return []
-  }
+const GB_BYTES = 1024 * 1024 * 1024
+const estimateBytes = (durationMs: number): number =>
+  durationMs > 0 ? Math.round((durationMs / 1000) * 320 * 1024 / 8) : 3 * 1024 * 1024
+
+/** 调用方须持有 SQLite 写事务，确保磁盘计量和预占更新与任务变更串行。 */
+const reserveForTask = (task: DownloadTask, bytes = task.requiredBytes ?? estimateBytes(task.duration)): boolean => {
+  const reg = findRegisteredUser(task.userName)
+  const quotaGb = reg ? computeEffectiveGb(reg.registrationYear, reg.maxGb) : 1
+  return setReservationWithinTransaction(task.id, task.userName, bytes, getDiskUsedBytes(task.userName), Math.floor(quotaGb * GB_BYTES)).ok
 }
-
-let tasks = readAll()
-let byId = new Map(tasks.map(t => [t.id, t]))
-let dedupKeys = new Set(tasks.filter(t => t.status !== 'done' && t.status !== 'failed').map(t => t.source + ':' + t.rid))
-let timer: NodeJS.Timeout | null = null
+let loopTimer: NodeJS.Timeout | undefined
 const subs = new Set<(t: DownloadTask) => void>()
-
-const writeAll = (): void => {
-  try {
-    fs.mkdirSync(global.lx.dataPath, { recursive: true })
-    const tmp = file() + '.tmp'
-    const data = JSON.stringify(tasks)
-    const fd = fs.openSync(tmp, 'w')
-    try {
-      fs.writeSync(fd, data)
-      fs.fsyncSync(fd)
-    } finally {
-      fs.closeSync(fd)
-    }
-    fs.renameSync(tmp, file())
-  } catch (err) {
-    console.error('[downloads] persist failed:', err)
-  }
-}
-
-const schedulePersist = (): void => {
-  if (timer) return
-  timer = setTimeout(() => {
-    timer = null
-    writeAll()
-  }, 200)
-}
 
 const notify = (t: DownloadTask): void => {
   for (const cb of subs) {
@@ -100,12 +81,13 @@ const notify = (t: DownloadTask): void => {
 // 优先级：租户配置 > 用户专属目录 > 全局配置 > dataPath/library
 // 用户注册时自动创建 dataPath/library/<username>，无需手动设置
 const dirForUser = (userName: string): string => {
-  // 优先用租户配置的扫描目录
+  // 仅允许当前租户专属目录或 fnOS 明确授权目录作为下载目标。
   const tenant = getTenantSettings(userName)
-  if (tenant.dirs.length) return tenant.dirs[0]
+  if (tenant.dirs.length) return validateTenantDirs(userName, [tenant.dirs[0]])[0]
   // 用户专属下载目录（注册时自动创建）
   const userDir = path.join(global.lx.dataPath, 'library', userName)
-  try { fs.mkdirSync(userDir, { recursive: true }) } catch {}
+  ensureDir(userDir)
+  if (!isTenantPathAuthorized(userName, userDir)) throw new Error('用户专属下载目录未获授权或不可用')
   return userDir
 }
 
@@ -115,7 +97,7 @@ const ensureDir = (dir: string): void => {
 
 const safeName = (s: string, max = 120): string => {
   const clean = (s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().substring(0, max)
-  return clean
+  return clean === '.' || clean === '..' ? '_' : clean
 }
 
 const targetPath = (dir: string, task: DownloadTask): string => {
@@ -124,7 +106,7 @@ const targetPath = (dir: string, task: DownloadTask): string => {
   // 扩展名按源声明：汽水免登录档位是 m4a，其余源沿用 mp3。
   const ext = onlineAudioExt(task.source)
   // 曲名里可能自带扩展名（文本导入等），先剥掉避免出现 xxx.m4a.m4a
-  const name = (safeName(task.name) || task.rid || 'unknown').replace(/\.(mp3|m4a|flac|aac|wav|ogg|opus)$/i, '')
+  const name = (safeName(task.name).replace(/\.(mp3|m4a|flac|aac|wav|ogg|opus)$/i, '') || safeName(task.rid) || 'unknown').replace(/^\.+/, '_')
   const album = safeName(task.album)
   const singer = safeName(task.singer)
   const sub = [singer, album].filter(Boolean)
@@ -132,246 +114,267 @@ const targetPath = (dir: string, task: DownloadTask): string => {
   return sub.length ? path.join(dir, ...sub, file) : path.join(dir, file)
 }
 
-// ---------- 已存在检测 ----------
-const isDownloaded = (dir: string, task: DownloadTask): string | null => {
-  const target = targetPath(dir, task)
-  try {
-    if (fs.existsSync(target)) {
-      const st = fs.statSync(target)
-      if (st.size > 0) return target
-    }
-  } catch {}
-  // 兼容旧版散文件：<歌手> - <曲名>.mp3
-  try {
-    const legacy = path.join(dir, [safeName(task.singer), safeName(task.name)].filter(Boolean).join(' - ') + '.mp3')
-    if (legacy !== target && fs.existsSync(legacy)) {
-      const st = fs.statSync(legacy)
-      if (st.size > 0) return legacy
-    }
-  } catch {}
-  return null
+// ---------- 文件发布与重启恢复 ----------
+const lstat = (file: string): fs.BigIntStats | undefined => {
+  try { return fs.lstatSync(file, { bigint: true }) }
+  catch (err: any) { if (err.code !== 'ENOENT') throw err }
 }
 
-// ---------- 主下载 ----------
-const pickSource = async (source: string, rid: string): Promise<string> => {
-  return onlineResolvePlayUrl(source, rid)
+const completedFileExists = (task: DownloadTask): boolean => {
+  if (task.status !== 'done' || !task.filePath || !isTenantPathAuthorized(task.userName, task.filePath)) return false
+  try { return lstat(task.filePath)?.isFile() === true } catch { return false }
 }
 
-// 标签（封面/歌词）写入已抽到 ./tags.ts：云盘落盘与浏览器直下两条路径共用一套实现。
+const syncPath = (file: string, mode: 'r' | 'r+'): void => {
+  const fd = fs.openSync(file, mode)
+  try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+}
 
-const downloadTask = async (task: DownloadTask): Promise<void> => {
-  if (task.status === 'done') return
-  const dir = dirForUser(task.userName)
-  ensureDir(dir)
+const syncDirectories = (dir: string): void => {
+  if (process.platform === 'win32') return
+  // 同步新建的歌手/专辑等目录向上各级的目录项。
+  for (;;) {
+    syncPath(dir, 'r')
+    const parent = path.dirname(dir)
+    if (parent === dir || fs.statSync(parent).dev !== fs.statSync(dir).dev) break
+    dir = parent
+  }
+}
 
-  // 已存在则直接跳过（多版本弹窗暂不做）
-  const existing = isDownloaded(dir, task)
-  if (existing) {
-    task.status = 'done'
-    task.filePath = existing
-    try { task.size = fs.statSync(existing).size } catch {}
-    task.bytes = task.size
-    task.finishedAt = Date.now()
-    task.error = undefined
-    dedupKeys.delete(task.source + ':' + task.rid)
-    notify(task)
-    schedulePersist()
+const authorizedPublication = (task: DownloadTask, p: Publication): boolean =>
+  path.isAbsolute(p.target_path) && path.dirname(p.temp_path) === path.dirname(p.target_path) &&
+  /^\.gusi-[a-f0-9]{24}\.[a-z0-9]+\.part$/.test(path.basename(p.temp_path)) &&
+  isTenantPathAuthorized(task.userName, path.dirname(p.target_path))
+
+const cleanTemp = (task: DownloadTask, p: Publication): void => {
+  if (!authorizedPublication(task, p)) return
+  try { fs.unlinkSync(p.temp_path) }
+  catch (err: any) { if (err.code !== 'ENOENT') throw err }
+}
+
+const scanCompleted = (userName: string): void => {
+  try {
+    const r = startTenantScan(userName)
+    if (!r.accepted && r.reason && r.reason !== '扫描正在进行中') {
+      const g = getSettings()
+      if (g.dirs.length) void runScan(g.dirs, new Map()).catch(() => void 0)
+    }
+  } catch { /* 扫描和下载完成独立 */ }
+}
+
+class DownloadQuotaError extends Error {
+  constructor(readonly requiredBytes: number) {
+    super('网盘容量不足（实际下载大小超过可用配额）')
+  }
+}
+
+const failTask = (task: DownloadTask, msg: string, permanent = false, requiredBytes?: number): void => {
+  const failed = permanent || task.attempts >= task.maxAttempts
+  const next: DownloadTask = {
+    ...task,
+    status: failed ? 'failed' : 'pending',
+    error: msg,
+    url: undefined,
+    bytes: 0,
+    requiredBytes: requiredBytes ?? task.requiredBytes,
+    finishedAt: failed ? Date.now() : 0,
+    retryAt: failed ? 0 : Date.now() + Math.min(60_000, 1000 * Math.pow(2, task.attempts - 1)),
+  }
+  withTransaction(() => {
+    storeTask(next)
+    deletePublication(task.id)
+    if (failed || requiredBytes !== undefined) deleteReservationWithinTransaction(task.id)
+  })
+  running.delete(task.id)
+  notify(next)
+}
+
+const finishPublication = (task: DownloadTask, p: Publication): void => {
+  if (!authorizedPublication(task, p)) {
+    failTask(task, '下载目标目录未获授权', true)
     return
   }
-
-  task.status = 'downloading'
-  task.startedAt = Date.now()
-  task.attempts += 1
-  task.error = undefined
-  task.bytes = 0
-  notify(task)
-
-  // 直链获取（缓存到 task.url）
-  if (!task.url) {
-    try {
-      task.url = await pickSource(task.source, task.rid)
-    } catch (err) {
-      failTask(task, '取直链失败：' + (err as Error).message)
+  const staged = lstat(p.temp_path)
+  if (!staged?.isFile() || staged.size !== BigInt(p.size)) {
+    cleanTemp(task, p)
+    failTask(task, '下载暂存文件缺失或大小不符', true)
+    return
+  }
+  try { fs.linkSync(p.temp_path, p.target_path) }
+  catch (err: any) {
+    if (err.code !== 'EEXIST') {
+      cleanTemp(task, p)
+      failTask(task, '无法独占发布下载文件：' + (err.message || err.code), true)
+      return
+    }
+    const existing = lstat(p.target_path)
+    if (!existing?.isFile() || existing.dev !== staged.dev || existing.ino !== staged.ino) {
+      cleanTemp(task, p)
+      failTask(task, '下载目标已存在，未覆盖原文件', true)
       return
     }
   }
+  syncDirectories(path.dirname(p.target_path))
+  const done: DownloadTask = {
+    ...task, status: 'done', filePath: p.target_path, size: p.size, bytes: p.size,
+    error: p.warning ?? undefined, url: undefined, finishedAt: Date.now(), retryAt: 0,
+  }
+  withTransaction(() => {
+    storeTask(done)
+    recordDownloadFile(task.userName, p.target_path)
+    deleteReservationWithinTransaction(task.id)
+  })
+  // 完成行先提交；清理中断时可按已完成任务的发布记录继续删除暂存文件。
+  cleanTemp(task, p)
+  deletePublication(task.id)
+  running.delete(task.id)
+  notify(done)
+  scanCompleted(task.userName)
+}
 
-  const target = targetPath(dir, task)
-  const tmp = target + '.part'
-  // 子目录（歌手/专辑）可能不存在，落盘前先创建
-  try { fs.mkdirSync(path.dirname(target), { recursive: true }) } catch {}
+// ---------- 主下载 ----------
+const growReservation = (task: DownloadTask, bytes: number): void => {
+  if (bytes <= reservedBytesForTask(task.id)) return
+  if (!withTransaction(() => reserveForTask(task, bytes))) throw new DownloadQuotaError(bytes)
+}
 
+const fetchToTemp = async (task: DownloadTask, url: string, tmp: string): Promise<number> => {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(new Error('下载超时')), Number(process.env.GS_DOWNLOAD_TIMEOUT_MS) || 120_000)
   try {
-    // 用 fetch 直接下：自带 TLS/HTTP2/跟随重定向；比 http.request 稳。
-    try { fs.unlinkSync(tmp) } catch {}
-    const ctl = new AbortController()
-    const timeoutMs = Number(process.env.GS_DOWNLOAD_TIMEOUT_MS) || 120_000
-    const timer = setTimeout(() => ctl.abort(new Error('下载超时')), timeoutMs)
-    let resp: Response
-    try {
-      resp = await fetch(task.url, {
-        redirect: 'follow',
-        signal: ctl.signal,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-          'Accept': '*/*',
-          'Accept-Language': 'zh-CN,zh;q=0.9',
-          'Referer': task.url.includes('kuwo') ? 'https://www.kuwo.cn/'
-                    : task.url.includes('126.net') || task.url.includes('music.163.com') ? 'https://music.163.com/'
-                    : onlineDownloadReferer(task.source),
-        },
-      })
-    } catch (e: any) {
-      clearTimeout(timer)
-      throw new Error(e?.message || 'fetch failed')
-    }
-    if (!resp.ok) {
-      clearTimeout(timer)
-      try { fs.unlinkSync(tmp) } catch {}
-      throw new Error('上游返回 ' + resp.status)
-    }
-    const len = Number(resp.headers.get('content-length'))
-    if (Number.isFinite(len) && len > MAX_BYTES) {
-      clearTimeout(timer)
-      try { fs.unlinkSync(tmp) } catch {}
-      throw new Error('文件超过 ' + (MAX_BYTES / 1024 / 1024) + 'MB 上限')
-    }
-    if (!resp.body) {
-      clearTimeout(timer)
-      try { fs.unlinkSync(tmp) } catch {}
-      throw new Error('上游返回空 body')
-    }
-
-    const out = fs.createWriteStream(tmp)
+    const resp = await fetch(url, {
+      redirect: 'follow', signal: ctl.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'Accept': '*/*',
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        'Referer': url.includes('kuwo') ? 'https://www.kuwo.cn/'
+                  : url.includes('126.net') || url.includes('music.163.com') ? 'https://music.163.com/'
+                  : onlineDownloadReferer(task.source),
+      },
+    })
+    if (!resp.ok) throw new Error('上游返回 ' + resp.status)
+    const length = Number(resp.headers.get('content-length'))
+    if (length > MAX_BYTES) throw new Error('文件超过大小上限')
+    if (!resp.body) throw new Error('上游返回空 body')
+    if (length > 0) growReservation(task, length)
+    const out = await fs.promises.open(tmp, 'wx', 0o600)
     let received = 0
-    const reader = (resp.body as any).getReader()
+    const reader = resp.body.getReader()
     try {
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        if (!value) continue
-        const buf = Buffer.from(value)
-        received += buf.length
-        if (received > MAX_BYTES) throw new Error('超出大小上限')
+        if (!value?.length) continue
+        const next = received + value.length
+        if (next > MAX_BYTES) throw new Error('超出大小上限')
+        growReservation(task, next)
+        await out.writeFile(value)
+        received = next
         task.bytes = received
-        const ok = await new Promise<boolean>((resolve) => {
-          out.write(buf, (err) => resolve(!err))
-        })
-        if (!ok) throw new Error('写入失败')
       }
-      await new Promise<void>((resolve, reject) => out.end(() => resolve()))
-    } catch (e: any) {
-      try { out.destroy() } catch {}
-      try { fs.unlinkSync(tmp) } catch {}
-      clearTimeout(timer)
-      throw new Error(e?.message || '下载中断')
+    } finally {
+      reader.releaseLock()
+      await out.close()
     }
+    if (received <= 0) throw new Error('下载内容为空')
+    return received
+  } finally {
     clearTimeout(timer)
-    if (received <= 0) {
-      try { fs.unlinkSync(tmp) } catch {}
-      throw new Error('下载内容为空')
-    }
-
-    // 写入完成，重命名
-    try {
-      if (fs.existsSync(target)) fs.unlinkSync(target)
-      fs.renameSync(tmp, target)
-    } catch (err) {
-      try { fs.unlinkSync(tmp) } catch {}
-      dedupKeys.delete(task.source + ':' + task.rid)
-      throw err
-    }
-    dedupKeys.delete(task.source + ':' + task.rid)
-
-    const stat = fs.statSync(target)
-    task.status = 'done'
-    task.filePath = target
-    task.size = stat.size
-    task.bytes = stat.size
-    task.finishedAt = Date.now()
-    task.error = undefined
-    // 写 ID3v2 标签：标题/歌手/专辑 + 内嵌封面 + 内嵌歌词（mp3 才支持；失败仅记 error，
-    // 不影响任务状态）。封面与歌词并发取——串行会白等一次网络往返。
-    // 必须写在下面的扫描触发之前：扫描进来时文件得是最终形态。
-    if (target.toLowerCase().endsWith('.mp3')) {
-      const meta = {
-        name: task.name, singer: task.singer, album: task.album,
-        duration: task.duration, source: task.source, rid: task.rid,
-      }
-      const [cover, lyric] = await Promise.all([
-        resolveCover(meta, task.pic),
-        fetchLyricFor(meta),
-      ])
-      try {
-        const tr = writeAudioTags(target, meta, cover, lyric)
-        if (tr.error) task.error = '标签写入失败：' + tr.error
-      } catch (e: any) {
-        task.error = '标签写入失败：' + (e?.message || e)
-      }
-    }
-    // 试听片段检测：上游对 VIP/版权曲目常返回十几秒的片段。
-    // 以 128kbps 估算期望体积，实际不足 55% 且时长明显偏短时给出提示（不改变 done 状态）。
-    // 只对 mp3 生效：这个 128kbps 基准是 mp3 的；m4a 源（汽水免登录档位约 64kbps）
-    // 会被误报，而它自己的直链解析已按流时长拒绝了试听片段。
-    try {
-      if (target.toLowerCase().endsWith('.mp3') && task.duration > 1000 && stat.size > 0) {
-        const expected = task.duration / 1000 * 16000
-        if (stat.size < expected * 0.55) {
-          const estSec = Math.round(stat.size / 16000)
-          task.error = `⚠ 疑似试听片段（约 ${estSec}s / 源标注 ${Math.round(task.duration / 1000)}s，音源版权限制）`
-        }
-      }
-    } catch {}
-    // 触发扫描（异步，不阻塞）
-    try {
-      const r = startTenantScan(task.userName)
-      if (!r.accepted && r.reason && r.reason !== '扫描正在进行中') {
-        // 未配目录 → 走全局扫描
-        const g = getSettings()
-        if (g.dirs.length) void runScan(g.dirs, new Map()).catch(() => void 0)
-      }
-    } catch {}
-  } catch (err) {
-    try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp) } catch {}
-    failTask(task, (err as Error).message)
-    return
+    ctl.abort()
   }
-
-  notify(task)
-  schedulePersist()
 }
 
-const failTask = (task: DownloadTask, msg: string): void => {
-  if (task.attempts >= task.maxAttempts) {
-    task.status = 'failed'
-    task.error = msg
-    task.finishedAt = Date.now()
-    dedupKeys.delete(task.source + ':' + task.rid)
-  } else {
-    // 指数退避：1s → 2s → 4s → ...（上限 60s）
-    task.status = 'pending'
-    task.error = msg
-    const delay = Math.min(60_000, 1000 * Math.pow(2, task.attempts - 1))
-    task.retryAt = Date.now() + delay
+const tagTempFile = async (task: DownloadTask, p: Publication, received: number): Promise<string | null> => {
+  if (!p.target_path.toLowerCase().endsWith('.mp3')) return null
+  const meta = {
+    name: task.name, singer: task.singer, album: task.album,
+    duration: task.duration, source: task.source, rid: task.rid,
   }
-  notify(task)
-  schedulePersist()
+  let warning: string | null = null
+  try {
+    const [cover, lyric] = await Promise.all([resolveCover(meta, task.pic), fetchLyricFor(meta)])
+    const result = writeAudioTags(p.temp_path, meta, cover, lyric)
+    if (result.error) warning = '标签写入失败：' + result.error
+  } catch (err) { warning = '标签写入失败：' + (err as Error).message }
+  if (!warning && task.duration > 1000 && received < task.duration / 1000 * 16000 * 0.55) {
+    warning = `疑似试听片段（约 ${Math.round(received / 16000)}s / 源标注 ${Math.round(task.duration / 1000)}s）`
+  }
+  return warning
+}
+
+const downloadTask = async (task: DownloadTask): Promise<void> => {
+  let publication: Publication | undefined
+  try {
+    const target = targetPath(dirForUser(task.userName), task)
+    const parent = path.dirname(target)
+    ensureDir(parent)
+    if (!isTenantPathAuthorized(task.userName, parent)) throw new Error('下载目标目录未获授权')
+    if (lstat(target)) {
+      failTask(task, '下载目标已存在，未覆盖原文件', true)
+      return
+    }
+    const tempPath = path.join(parent, `.gusi-${crypto.randomBytes(12).toString('hex')}${path.extname(target)}.part`)
+    publication = { task_id: task.id, temp_path: tempPath, target_path: target, size: 0, warning: null }
+    savePublication(publication)
+    const url = await onlineResolvePlayUrl(task.source, task.rid)
+    const received = await fetchToTemp(task, url, tempPath)
+    publication.warning = await tagTempFile(task, publication, received)
+    const stat = fs.statSync(tempPath)
+    if (stat.size <= 0 || stat.size > MAX_BYTES) throw new Error('文件大小超出允许范围')
+    syncPath(tempPath, 'r+')
+    syncDirectories(parent)
+    const ready = { ...publication, size: stat.size }
+    withTransaction(() => {
+      if (!reserveForTask(task, ready.size)) throw new DownloadQuotaError(ready.size)
+      savePublication(ready)
+    })
+    publication = ready
+  } catch (err) {
+    if (publication) cleanTemp(task, publication)
+    failTask(task, (err as Error).message, false, err instanceof DownloadQuotaError ? err.requiredBytes : undefined)
+    return
+  }
+  // 发布后若同步或提交失败，保留意图与暂存文件供下次恢复。
+  finishPublication(task, publication)
 }
 
 // ---------- 队列调度 ----------
-const running = new Set<string>()
-
 const tick = async (): Promise<void> => {
   if (running.size >= CONCURRENCY) return
-  const now = Date.now()
-  const pending = tasks.filter(t => t.status === 'pending' && !running.has(t.id) && (!t.retryAt || now >= t.retryAt))
-  for (const task of pending) {
+  for (const row of readTasks()) {
     if (running.size >= CONCURRENCY) break
-    running.add(task.id)
-    void downloadTask(task).finally(() => {
-      running.delete(task.id)
-      schedulePersist()
+    if (running.has(row.id)) continue
+    if (row.status === 'downloading') {
+      recoverTask(row)
+      continue
+    }
+    if (row.status !== 'pending' || row.retryAt > Date.now()) continue
+    const task = withTransaction(() => {
+      const current = findTask(row.id)
+      if (!current || current.status !== 'pending') return undefined
+      if (!hasReservation(current.id) && !reserveForTask(current)) {
+        const failed: DownloadTask = { ...current, status: 'failed', error: '网盘容量不足，未能重新预占', finishedAt: Date.now() }
+        storeTask(failed)
+        return failed
+      }
+      const next: DownloadTask = {
+        ...current, status: 'downloading', startedAt: Date.now(), attempts: current.attempts + 1,
+        bytes: 0, retryAt: 0, error: undefined, url: undefined,
+      }
+      storeTask(next)
+      return next
     })
+    if (!task) continue
+    if (task.status === 'failed') {
+      notify(task)
+      continue
+    }
+    running.set(task.id, task)
+    notify(task)
+    void downloadTask(task).catch(err => {
+      console.error('[downloads] worker failed:', err)
+    }).finally(() => { running.delete(task.id) })
   }
 }
 
@@ -385,57 +388,72 @@ export const subscribe = (cb: (t: DownloadTask) => void): (() => void) => {
   return () => { subs.delete(cb) }
 }
 
-export const listTasks = (userName?: string): DownloadTask[] => {
-  const src = userName ? tasks.filter(t => t.userName === userName) : tasks
-  return src.slice().sort((a, b) => b.createdAt - a.createdAt)
+const withProgress = (task: DownloadTask): DownloadTask => {
+  const current = running.get(task.id)
+  return current && task.status === 'downloading' ? { ...task, bytes: current.bytes } : task
 }
 
-export const getTask = (id: string): DownloadTask | undefined => byId.get(id)
+export const listTasks = (userName?: string): DownloadTask[] => {
+  importLegacyDownloads()
+  return readTasks(userName).map(withProgress)
+}
+
+export const getTask = (id: string): DownloadTask | undefined => {
+  importLegacyDownloads()
+  const task = findTask(id)
+  return task && withProgress(task)
+}
 
 export const removeTask = (id: string): boolean => {
-  const t = byId.get(id)
-  if (!t) return false
-  if (t.status === 'downloading') return false
-  dedupKeys.delete(t.source + ':' + t.rid)
-  tasks = tasks.filter(x => x.id !== id)
-  byId.delete(id)
-  schedulePersist()
-  return true
+  importLegacyDownloads()
+  return withTransaction(() => {
+    const task = findTask(id)
+    if (!task || task.status === 'downloading' || running.has(id)) return false
+    const publication = getPublication(id)
+    if (publication) cleanTemp(task, publication)
+    deletePublication(id)
+    deleteReservationWithinTransaction(id)
+    deleteTask(id)
+    return true
+  })
 }
 
 /** 从队列移除（可选同时删除本地物理文件） */
 export const removeTaskWithFile = (id: string, deleteFile: boolean): { ok: boolean, deletedFile?: string, reason?: string } => {
-  const t = byId.get(id)
+  const t = getTask(id)
   if (!t) return { ok: false, reason: '任务不存在' }
-  if (t.status === 'downloading') return { ok: false, reason: '下载中的任务不可操作' }
-  dedupKeys.delete(t.source + ':' + t.rid)
+  if (t.status === 'downloading' || running.has(t.id)) return { ok: false, reason: '下载中的任务不可操作' }
   let deletedFile: string | undefined
-  if (deleteFile && t.filePath && t.status === 'done') {
+  if (deleteFile && t.filePath && t.status === 'done' && isTenantPathAuthorized(t.userName, t.filePath)) {
     try {
-      if (fs.existsSync(t.filePath)) { fs.unlinkSync(t.filePath); deletedFile = t.filePath }
-    } catch {}
+      fs.unlinkSync(t.filePath)
+      deletedFile = t.filePath
+    } catch (err) {
+      return { ok: false, reason: (err as Error).message }
+    }
   }
-  tasks = tasks.filter(x => x.id !== id)
-  byId.delete(id)
-  schedulePersist()
-  return { ok: true, deletedFile }
+  return { ok: removeTask(id), deletedFile }
 }
 
 export const retryTask = (id: string): DownloadTask | undefined => {
-  const t = byId.get(id)
-  if (!t) return undefined
-  t.status = 'pending'
-  t.attempts = 0
-  t.error = undefined
-  t.startedAt = 0
-  t.finishedAt = 0
-  t.bytes = 0
-  t.url = undefined
-  t.retryAt = 0
-  dedupKeys.add(t.source + ':' + t.rid)
-  notify(t)
-  schedulePersist()
-  return t
+  importLegacyDownloads()
+  const next = withTransaction(() => {
+    const task = findTask(id)
+    if (!task || isActive(task) || activeTaskExists(task.userName, task.source, task.rid)) return undefined
+    if (completedFileExists(task)) return task
+    if (!reserveForTask(task)) return undefined
+    const publication = getPublication(id)
+    if (publication) cleanTemp(task, publication)
+    deletePublication(id)
+    const pending: DownloadTask = {
+      ...task, status: 'pending', attempts: 0, startedAt: 0, finishedAt: 0, bytes: 0, size: 0,
+      retryAt: 0, url: undefined, error: undefined, filePath: undefined,
+    }
+    storeTask(pending)
+    return pending
+  })
+  if (next?.status === 'pending') notify(next)
+  return next
 }
 
 /** 批量操作：返回每项处理结果 */
@@ -445,7 +463,7 @@ export const batchOperate = (ids: string[], op: 'remove' | 'retry' | 'delete-fil
   let skipped = 0
   const deletedFiles: string[] = []
   for (const id of ids.slice(0, 100)) {
-    const t = byId.get(id)
+    const t = getTask(id)
     if (!t || t.userName !== userName) {
       out.push({ id, ok: false, reason: '不存在或不属于当前用户' })
       skipped++
@@ -465,7 +483,7 @@ export const batchOperate = (ids: string[], op: 'remove' | 'retry' | 'delete-fil
       out.push({ id, ok: !!t2 })
       t2 ? ok++ : skipped++
     } else if (op === 'delete-file') {
-      if (t.status === 'done' && t.filePath && fs.existsSync(t.filePath)) {
+      if (t.status === 'done' && t.filePath && isTenantPathAuthorized(t.userName, t.filePath) && lstat(t.filePath)?.isFile()) {
         try {
           fs.unlinkSync(t.filePath)
           deletedFiles.push(t.filePath)
@@ -481,7 +499,6 @@ export const batchOperate = (ids: string[], op: 'remove' | 'retry' | 'delete-fil
       }
     }
   }
-  schedulePersist()
   return { ok, skipped, deletedFiles, details: out.map(({ id, ok, reason }) => ({ id, ok, reason })) }
 }
 
@@ -502,24 +519,9 @@ export const enqueue = async (userName: string, item: Pick<OnlineItem, 'source' 
       }
     } catch { /* 忽略：保持原样入队，文件名会回退到 rid */ }
   }
-  // 去重：同名同 rid 未完成任务不重复入队（原子性 Set 检查）
-  const dedupKey = item.source + ':' + item.id
-  if (dedupKeys.has(dedupKey)) {
-    const t = tasks.find(x => x.source === item.source && x.rid === item.id && x.status !== 'done' && x.status !== 'failed')
-    return { accepted: false, reason: '该曲目已在下载队列中', task: t }
-  }
-  dedupKeys.add(dedupKey)
-  if (tasks.length >= MAX_TASKS) return { accepted: false, reason: '队列已满（最多 ' + MAX_TASKS + ' 项）' }
-  // 配额检查：按 duration × 320KBps 预估，缺 duration 时按 3MB 兜底
-  const estBytes = (item.intervalMs > 0 ? Math.round((item.intervalMs / 1000) * 320 * 1024 / 8) : 3 * 1024 * 1024)
-  const quota = getQuota(userName)
-  if (quota.remainingBytes < estBytes) {
-    const usedGb = (quota.usedBytes / (1024 * 1024 * 1024)).toFixed(2)
-    return { accepted: false, reason: '网盘容量不足：已用 ' + usedGb + 'GB / 配额 ' + quota.effectiveGb + 'GB' }
-  }
-  const id = crypto.randomBytes(8).toString('hex')
+  importLegacyDownloads()
   const task: DownloadTask = {
-    id,
+    id: crypto.randomBytes(8).toString('hex'),
     userName,
     source: item.source,
     rid: item.id,
@@ -538,13 +540,28 @@ export const enqueue = async (userName: string, item: Pick<OnlineItem, 'source' 
     startedAt: 0,
     finishedAt: 0,
   }
-  tasks.unshift(task)
-  byId.set(id, task)
-  schedulePersist()
-  notify(task)
-  // 立刻触发一次调度（不用等 500ms tick）
-  void tick().catch(() => void 0)
-  return { accepted: true, task }
+  const result = withTransaction(() => {
+    if (activeTaskExists(userName, item.source, item.id)) {
+      return { accepted: false, reason: '该曲目已在下载队列中' }
+    }
+    const completed = readTasks(userName).find(row => row.source === task.source && row.rid === task.rid && completedFileExists(row))
+    if (completed) return { accepted: true, task: completed }
+    if (Number(getDb().prepare('SELECT COUNT(*) AS count FROM download_tasks').get()?.count) >= MAX_TASKS) {
+      return { accepted: false, reason: '队列已满（最多 ' + MAX_TASKS + ' 项）' }
+    }
+    if (!reserveForTask(task)) {
+      const quota = getQuota(userName)
+      return { accepted: false, reason: '网盘容量不足：已用 ' + (quota.usedBytes / GB_BYTES).toFixed(2) + 'GB / 配额 ' + quota.effectiveGb + 'GB' }
+    }
+    storeTask(task)
+    return { accepted: true, task }
+  })
+  if (result.task === task) {
+    notify(task)
+    loop()
+    return { accepted: true, task: getTask(task.id) }
+  }
+  return result
 }
 
 /** 批量入队 */
@@ -856,35 +873,38 @@ export const searchForDownload = async (
 }
 
 // ---------- 生命周期 ----------
-export const initDownloads = (): void => {
-  // 重启恢复：把 downloading/pending 归到 pending，等 tick 重新调度
-  for (const t of tasks) {
-    if (t.status === 'downloading') {
-      t.status = 'pending'
-      t.error = '服务器重启，任务重新排队'
-      notify(t)
+const recoverTask = (task: DownloadTask): void => {
+  const publication = getPublication(task.id)
+  if (task.status === 'downloading') {
+    if (publication && publication.size > 0) {
+      finishPublication(task, publication)
+      return
     }
+    if (publication) cleanTemp(task, publication)
+    // 中断不是上游下载失败，不消耗重试次数。
+    failTask({ ...task, attempts: Math.max(0, task.attempts - 1) }, '下载中断，任务重新排队')
+  } else if (publication && !isActive(task)) {
+    cleanTemp(task, publication)
+    deletePublication(task.id)
+    // 上次可能在提交 done 后、触发扫描前退出。
+    if (task.status === 'done') scanCompleted(task.userName)
   }
-  // 清理崩溃残留的 .part 临时文件
-  try {
-    const libRoot = path.join(global.lx.dataPath, 'library')
-    if (fs.existsSync(libRoot)) {
-      for (const user of fs.readdirSync(libRoot, { withFileTypes: true })) {
-        if (!user.isDirectory()) continue
-        const uDir = path.join(libRoot, user.name)
-        for (const f of fs.readdirSync(uDir, { withFileTypes: true })) {
-          if (f.isFile() && /\.part$/i.test(f.name)) {
-            try { fs.unlinkSync(path.join(uDir, f.name)) } catch {}
-          }
-        }
-      }
-    }
-  } catch {}
-  schedulePersist()
-  // 主循环
-  if (!timer) timer = null
-  const loopTimer = setInterval(loop, 500)
-  loopTimer.unref?.()
-  // 立即调一次
-  void loop()
+}
+
+export const initDownloads = (): void => {
+  if (loopTimer) return
+  importLegacyDownloads()
+  withTransaction(() => getDb().exec(`
+    DELETE FROM reservations WHERE NOT EXISTS (
+      SELECT 1 FROM download_tasks
+      WHERE download_tasks.id = reservations.task_id AND download_tasks.user_name = reservations.user_name
+        AND status IN ('pending', 'downloading')
+    )
+  `))
+  for (const task of readTasks()) {
+    if (!running.has(task.id)) recoverTask(task)
+  }
+  loopTimer = setInterval(loop, 500)
+  loopTimer.unref()
+  loop()
 }

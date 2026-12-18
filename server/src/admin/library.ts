@@ -15,7 +15,7 @@ import { getAddress } from '@/utils/tools'
 import { buildSourceScript } from './source-script'
 import { resolveFromUserSources, listUserSources, saveUserSource, deleteUserSource, setUserSourceEnabled, testUserSource, getUserSource, readScript } from '@/online/user-source'
 import { listRemoteSources, applyRemoteSources, loadRegistries, addRegistry, removeRegistry } from '@/online/source-registry'
-import { getTenantSettings, saveTenantSettings, startTenantScan, getTenantScanState, tenantLibraryStats, listTenants } from '@/library/tenant'
+import { getTenantSettings, saveTenantSettings, saveAdminTenantDirs, startTenantScan, getTenantScanState, tenantLibraryStats, listTenants, safeUserName } from '@/library/tenant'
 import { findRegisteredUser, listRegisteredUsers } from '@/user/register'
 import { onlineSources } from '@/online'
 
@@ -862,7 +862,7 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
       if (!names.some(x => x.name === u.name)) names.push({ name: u.name, source: 'web' })
     }
     const allUsers = names.map(({ name, source }) => {
-      const safeName = (name || '').replace(/[^A-Za-z0-9_.-]/g, '_').substring(0, 64) || 'default'
+      const safeName = safeUserName(name)
       return {
         name,
         safeName,
@@ -907,7 +907,11 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
       fail(res, 400, '目录数量超过上限（32）')
       return true
     }
-    ok(res, { name, settings: saveTenantSettings(name, { dirs }) })
+    try {
+      ok(res, { name, settings: saveAdminTenantDirs(name, dirs) })
+    } catch (e: any) {
+      fail(res, 400, e?.message || '目录未获授权')
+    }
     return true
   }
 

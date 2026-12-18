@@ -13,7 +13,7 @@ import {
 } from '@/user/register'
 import { getQuota } from '@/user/quota'
 import { setListBroadcaster } from '@/web/playlists'
-import { dropTenant } from '@/library/tenant'
+import { purgeTenantLibrary, safeUserName } from '@/library/tenant'
 import { listShares, removeShares, isExpired as isShareExpired } from '@/share/store'
 import { auditDestructive } from '@/utils/audit'
 import { getIP } from '@/utils/tools'
@@ -387,6 +387,8 @@ const handleApi = async(req: http.IncomingMessage, res: http.ServerResponse, url
         const removedDirs: string[] = []
         if (!global.lx.config.users.some(u => u.name == name)) {
           // 网页自助注册用户：从 users.json 摘掉（内置用户走 adminRemoveUser）
+          if (!findRegisteredUser(name)) throw new Error('用户不存在')
+          if (purge) purgeTenantLibrary(name)
           if (!removeRegisteredUser(name)) throw new Error('用户不存在')
           if (purge) {
             fs.rmSync(path.join(global.lx.userPath, getUserDirname(name)), { recursive: true, force: true })
@@ -395,7 +397,7 @@ const handleApi = async(req: http.IncomingMessage, res: http.ServerResponse, url
             // 误删会连带删掉别人的文件。
             for (const dir of [
               path.join(global.lx.dataPath, 'library', name),
-              path.join(global.lx.dataPath, 'libraries', name),
+              path.join(global.lx.dataPath, 'libraries', safeUserName(name)),
             ]) {
               try {
                 if (fs.existsSync(dir)) {
@@ -404,7 +406,6 @@ const handleApi = async(req: http.IncomingMessage, res: http.ServerResponse, url
                 }
               } catch { /* 单个目录清理失败不阻塞删号 */ }
             }
-            try { dropTenant(name) } catch { /* 正在扫描时会拒绝释放，重启后自然回收 */ }
           }
         } else {
           adminRemoveUser(name, purge)

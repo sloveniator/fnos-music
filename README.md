@@ -39,9 +39,11 @@ node packaging/build-fpk.js         # 组装 fpk
 
 ```bash
 mkdir -p server/offline && curl -fL -o server/offline/node-linux-x64.tar.gz \
-  https://npmmirror.com/mirrors/node/v20.19.4/node-v20.19.4-linux-x64.tar.gz
-# 校验和比对 https://nodejs.org/dist/v20.19.4/SHASUMS256.txt
+  https://npmmirror.com/mirrors/node/v22.24.0/node-v22.24.0-linux-x64.tar.gz
+# 校验和比对 https://nodejs.org/dist/v22.24.0/SHASUMS256.txt
 ```
+
+> 运行时必须 **>= v22.5**：服务端 SQLite 事务使用 Node 内置 `node:sqlite`，低于该版本启动即报错。打包脚本会在构建期校验 tarball 内 Node 版本，版本过低直接中断；验收脚本也会检查包内运行时版本。
 
 ### 交付前验证（Linux，需 root）
 
@@ -54,7 +56,7 @@ sudo bash packaging/verify-fpk.sh --keep   # 保留现场排查
 
 ## 生命周期与运行时（cmd/）
 
-- fpk 捆绑 Node v20.19.4 linux-x64（`server/offline/`），`cmd/main` 启动时按 md5 stamp 增量解压到 `PKGVAR/runtime/node/`，无捆绑包回退系统 node——目标机无需预装 Node
+- fpk 捆绑 Node v22.24.0 linux-x64（`server/offline/`），`cmd/main` 启动时按 md5 stamp 增量解压到 `PKGVAR/runtime/node/`，无捆绑包回退系统 node——目标机无需预装 Node；若回退到系统 node，须确保其为 v22.5+，否则 SQLite 事务启动守卫会拒绝启动
 - **路径全动态适配**：安装目录用 `TRIM_APPDEST`、数据目录用 `TRIM_PKGVAR`、挂载/媒体目录用 fnOS 下发的授权路径（`TRIM_DATA_ACCESSIBLE_PATHS`，写快照热生效）。存储空间编号一律不假定——`cmd/runtime_paths.sh` 从 fnOS 变量或脚本自身位置推导，**推导不出就什么都不做**（不猜 `/volN` 去写或删），因此装在 `/vol1`…`/volN` 行为完全一致
 - 服务端配置读包内 `server/config.json`（`CONFIG_PATH` 可覆盖）；安装/卸载脚本各自以包专属用户运行，root 调用时自动降权重入
 - `cmd/runtime_*.sh`（对齐道理鱼工程层）：日志轮转（10MB×4）、包身份校验（拒 root）、授权目录逐路径权限诊断（中/繁/英）、数据目录可写探测、升级就绪标记

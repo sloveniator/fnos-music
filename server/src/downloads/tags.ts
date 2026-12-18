@@ -111,7 +111,7 @@ export const fetchLyricFor = async (meta: TagMeta): Promise<string> => {
  */
 export const writeAudioTags = (filePath: string, meta: TagMeta, cover: CoverImage | null, lyric: string): TagWriteResult => {
   const r: TagWriteResult = { supported: false, cover: false, lyric: false, error: null }
-  if (!filePath.toLowerCase().endsWith('.mp3')) return r
+  if (!/\.mp3(?:\.part)?$/i.test(filePath)) return r
   r.supported = true
   try {
     const tags: Record<string, unknown> = {}

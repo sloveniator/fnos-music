@@ -26,3 +26,5 @@ mobile/
 packaging/out/*.fpk
 packaging/out/stage/
 packaging/*.fpk
+# local agent working notes
+.workbuddy/

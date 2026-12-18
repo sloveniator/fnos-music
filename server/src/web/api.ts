@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import { serveAudio } from '@/library/stream'
 import { extractCover } from '@/library/metadata'
 import { tenantGroupingSeed, listTenantTracks, getTenantTrack, getTenantTracks, tenantLibraryStats, getTenantScanState, getTenantSettings, saveTenantSettings, safeUserName, refreshCoverFlags, startTenantScan, removeTenantTracks, renameTenantTrack, updateTenantTrackTags,
-  listTenantTrash, restoreTenantTrash, purgeTenantTrash } from '@/library/tenant'
+  listTenantTrash, restoreTenantTrash, purgeTenantTrash, validateTenantDirs, isTenantPathAuthorized } from '@/library/tenant'
 import { coverCacheStats, readCachedCover, clearCoverCache } from '@/library/cover-cache'
 import { runCoverBackfill, cancelCoverBackfill, coverBackfillState, subscribeCoverBackfill } from '@/library/cover-backfill'
 import {
@@ -423,10 +423,13 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     // 限制长度 & 只允许常见路径字符
     if (dir.length > 512) return fail(res, 400, '路径过长'), true
     if (!/^[A-Za-z]:[\\/].+$|^[\\/].+$|^~\//.test(dir)) return fail(res, 400, '路径格式非法'), true
-    // 检查可写性（尝试 mkdir）
-    try { fs.mkdirSync(dir, { recursive: true }); fs.accessSync(dir, fs.constants.W_OK) }
+    // 校验现存路径必须位于用户专属库或 fnOS 明确授权目录内；普通用户不得借 API 写入任意服务器路径。
+    let authorized: string[]
+    try { authorized = validateTenantDirs(userName, [dir]) }
+    catch (e: any) { return fail(res, 403, e?.message || '目录未获授权'), true }
+    try { fs.accessSync(authorized[0], fs.constants.W_OK) }
     catch (e: any) { return fail(res, 400, '目录不可写：' + (e?.message || 'unknown')), true }
-    ok(res, { current: dir, settings: saveTenantSettings(userName, { dirs: [dir] }) })
+    ok(res, { current: authorized[0], settings: saveTenantSettings(userName, { dirs: authorized }) })
     return true
   }
   // ---------------- 在线源（Web 在线搜索 / 代理播放，方案 B） ----------------
@@ -571,7 +574,10 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     if (!ids.length) return fail(res, 400, '未指定曲目'), true
     // 云盘目录固定为用户专属网盘（自动创建，独立于曲库扫描目录），受 1GB 配额约束
     const dir = path.join(global.lx.dataPath, 'library', userName)
-    try { fs.mkdirSync(dir, { recursive: true }) } catch (e: any) { return fail(res, 500, '云盘目录不可写：' + (e?.message || '')), true }
+    try {
+      fs.mkdirSync(dir, { recursive: true })
+      if (!isTenantPathAuthorized(userName, dir)) return fail(res, 403, '云盘目录未获授权'), true
+    } catch (e: any) { return fail(res, 500, '云盘目录不可写：' + (e?.message || '')), true }
     let remaining = getQuota(userName).remainingBytes
     const out = { saved: 0, skipped: 0, missing: 0, failed: 0, bytes: 0, full: false, reason: '' }
     for (const id of ids) {
@@ -635,7 +641,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     if (!/^[a-f0-9]{16}$/.test(id)) return fail(res, 400, 'id 非法'), true
     const t = getTask(id)
     if (!t || t.userName !== userName) return fail(res, 404, '任务不存在'), true
-    retryTask(id)
+    if (!retryTask(id)) return fail(res, 409, '任务正在排队或下载，或该曲目已有活跃任务'), true
     ok(res, { id })
     return true
   }

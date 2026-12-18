@@ -253,6 +253,10 @@ require('@/utils/migrate').default(global.lx.dataPath, global.lx.userPath)
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 require('@/library').loadLibrary()
 
+// SQLite 事务基础设施（第二阶段）：运行时不满足时明确报错，不静默降级
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+require('@/db').assertSqliteAvailable()
+
 // 启动下载队列（MVP）：把 downloading 任务归到 pending，起调度循环
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { initDownloads } = require('@/downloads/queue')

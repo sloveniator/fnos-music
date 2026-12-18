@@ -9,7 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { saveTenantSettings } from '@/library/tenant'
+import { saveTenantSettings, safeUserName } from '@/library/tenant'
 
 export interface RegisteredUser {
   name: string
@@ -165,7 +165,7 @@ export const registerUser = async (
 
   // 预创建用户数据目录
   try {
-    fs.mkdirSync(path.join(global.lx.dataPath, 'libraries', name), { recursive: true, mode: 0o700 })
+    fs.mkdirSync(path.join(global.lx.dataPath, 'libraries', safeUserName(name)), { recursive: true, mode: 0o700 })
     fs.mkdirSync(path.join(global.lx.dataPath, 'library', name), { recursive: true, mode: 0o700 })
   } catch { /* ignore */ }
 

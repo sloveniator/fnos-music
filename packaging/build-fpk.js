@@ -338,7 +338,33 @@ function auditFpk(fpkPath, appTgzMd5) {
   if (problems.length) throw new Error('包体合规审计未通过：\n  - ' + problems.join('\n  - '))
 }
 
+/**
+ * 构建期校验捆绑 Node 运行时版本（fail-closed）。
+ * SQLite 事务依赖内置 node:sqlite，运行时必须 >= v22.5。原打包只检查 tarball 存在，
+ * 曾把 v20.19.4 打进包里导致服务启动即被版本守卫拒绝。这里从 tarball 内顶层目录名
+ * 解析 Node 版本，低于要求直接中断，避免交付一个必然启动失败的包。
+ */
+function assertBundledNodeRuntime() {
+  const offlineDir = path.join(pkg.server_dist, '..', 'offline')
+  const archive = path.join(offlineDir, 'node-linux-x64.tar.gz')
+  if (!fs.existsSync(archive)) {
+    throw new Error(`缺少捆绑 Node 运行时: ${archive}（按 README 下载 node-v22.24.0-linux-x64.tar.gz）`)
+  }
+  // Windows GNU tar 把 E:\... 当作远程主机（Cannot connect to E: resolve failed），
+  // 与 buildAppTgz 内其他 tar 调用一致：用 -C 到目录 + 相对文件名规避。
+  const listing = execSync('tar -tzf node-linux-x64.tar.gz', { cwd: offlineDir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+  const m = listing.match(/node-v(\d+)\.(\d+)\.(\d+)-linux-x64\//)
+  if (!m) throw new Error(`无法从 ${archive} 解析 Node 版本（期望 node-vX.Y.Z-linux-x64/ 顶层目录）`)
+  const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  if (major < 22 || (major === 22 && minor < 5)) {
+    throw new Error(`捆绑 Node v${major}.${minor}.${patch} 低于 SQLite 事务要求 v22.5，拒绝打包。请按 README 升级到 v22.24.0`)
+  }
+  console.log(`  捆绑 Node 运行时 v${major}.${minor}.${patch} 满足 SQLite 事务要求（>= v22.5）`)
+}
+
 function main() {
+  assertBundledNodeRuntime()
+
   // 不清整个 OUT_DIR（历史交付包可能被系统句柄锁定），只重建 stage，产物文件名含版本号天然不冲突
   rmrf(STAGE)
   ensureDir(OUT_DIR)

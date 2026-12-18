@@ -43,12 +43,13 @@ export const scanState: ScanState = {
 
 interface FileEntry { filePath: string, relPath: string }
 
-const walk = async (root: string, dir: string, depth: number, out: FileEntry[]): Promise<void> => {
+const walk = async (root: string, dir: string, depth: number, out: FileEntry[], strict: boolean): Promise<void> => {
   if (depth > MAX_DEPTH) return
   let entries
   try {
     entries = await fs.readdir(dir, { withFileTypes: true })
-  } catch {
+  } catch (err) {
+    if (strict) throw err
     return
   }
   for (const entry of entries) {
@@ -56,7 +57,7 @@ const walk = async (root: string, dir: string, depth: number, out: FileEntry[]):
     if (name.startsWith('.') || SKIP_DIRS.has(name)) continue
     const full = path.join(dir, name)
     if (entry.isDirectory()) {
-      await walk(root, full, depth + 1, out)
+      await walk(root, full, depth + 1, out, strict)
     } else if (entry.isFile() && isAudioFile(name)) {
       out.push({ filePath: full, relPath: path.relative(root, full) })
     }
@@ -80,7 +81,7 @@ export const runScan = async (dirs: string[], oldTracks: Map<string, TrackInfo>)
 }
 
 /** 使用外部 state 对象的扫描实现：多租户并发扫描时各自持有独立 ScanState */
-export const runScanWithState = async (dirs: string[], oldTracks: Map<string, TrackInfo>, state: ScanState): Promise<TrackInfo[]> => {
+export const runScanWithState = async (dirs: string[], oldTracks: Map<string, TrackInfo>, state: ScanState, strict = false): Promise<TrackInfo[]> => {
   if (state.scanning) throw new Error('扫描正在进行中')
   state.scanning = true
   state.error = null
@@ -94,15 +95,17 @@ export const runScanWithState = async (dirs: string[], oldTracks: Map<string, Tr
       const stat = await fs.stat(root).catch(() => null)
       if (!stat?.isDirectory()) {
         state.error = `目录不存在或无权限：${root}`
+        if (strict) throw new Error(state.error)
         continue
       }
-      await walk(root, root, 0, files)
+      await walk(root, root, 0, files, strict)
     }
     state.total = files.length
     const result: TrackInfo[] = []
     let cursor = 0
+    let failure: Error | undefined
     const worker = async(): Promise<void> => {
-      for (;;) {
+      while (!failure) {
         const idx = cursor++
         if (idx >= files.length) return
         const { filePath, relPath } = files[idx]
@@ -112,34 +115,42 @@ export const runScanWithState = async (dirs: string[], oldTracks: Map<string, Tr
           const mtime = Math.floor(stat.mtimeMs)
           const old = oldTracks.get(id)
           let meta: TrackMeta | null = null
-          if (old && old.size == stat.size && old.mtime == mtime) {
+          if (old && (!strict || old.filePath === filePath) && old.size == stat.size && old.mtime == mtime) {
             meta = old // 增量：未变化跳过标签读取
           } else {
-            meta = await readTrackMeta(filePath, relPath)
+            meta = await readTrackMeta(filePath, relPath, strict)
           }
-          result.push({
+          const track = {
             id,
             filePath,
             relPath,
             ext: path.extname(filePath).toLowerCase().replace(/^\./, ''),
             size: stat.size,
             mtime,
-            ...meta,
-          })
-        } catch {
-          // 单个文件失败不致命：若旧索引存在则保留
-          const old = oldTracks.get(id)
-          if (old) result.push(old)
+          }
+          result.push(strict ? { ...meta, ...track } : { ...track, ...meta })
+        } catch (err) {
+          if (strict) {
+            failure ??= new Error(`无法扫描曲目 ${filePath}：${(err as Error).message}`, { cause: err })
+          } else {
+            // 全局扫描沿用原行为：单个文件失败时保留相应旧记录。
+            const old = oldTracks.get(id)
+            if (old) result.push(old)
+          }
         } finally {
           state.done++
         }
       }
     }
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length || 1) }, () => worker()))
+    if (failure) throw failure
     result.sort((a, b) => a.singer.localeCompare(b.singer) || a.album.localeCompare(b.album) || (a.trackNum ?? 999) - (b.trackNum ?? 999) || a.name.localeCompare(b.name))
     return result
   } finally {
-    state.scanning = false
-    state.finishedAt = Date.now()
+    // 租户扫描由调用方在落盘（或回滚）后结束进度状态。
+    if (!strict) {
+      state.scanning = false
+      state.finishedAt = Date.now()
+    }
   }
 }

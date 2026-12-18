@@ -174,7 +174,20 @@ check "注册页密码文案为「至少 6 位」" "$(grep -c '密码（至少 6
 check "后台重置密码弹窗写明「至少 6 位」" "$(grep -c '新密码（至少 6 位）' "${APPDEST}/ui/dist/assets/admin.js")" "1"
 check "share.js 的 API 基址带前缀变量" "$(grep -c "var API = PREFIX + '/s/' + CODE" "${APPDEST}/ui/share/share.js")" "1"
 check "使用的是捆绑 Node 运行时" "$(grep -c 'Bundled node runtime is ready' "${PKGVAR}/info.log")" "1"
-if "${PKGVAR}/runtime/node/node" -v >/dev/null 2>&1; then ok "捆绑运行时可直接执行（$("${PKGVAR}/runtime/node/node" -v)）"; else bad "捆绑运行时无法执行"; fi
+NODE_VERSION="$("${PKGVAR}/runtime/node/node" -v 2>/dev/null || true)"
+if [ -n "${NODE_VERSION}" ]; then ok "捆绑运行时可直接执行（${NODE_VERSION}）"; else bad "捆绑运行时无法执行"; fi
+# SQLite 事务依赖内置 node:sqlite（Node >= 22.5）；运行时过低会让服务启动即失败
+NODE_VER_NUMS="$(printf '%s' "${NODE_VERSION}" | sed -n 's/^v\([0-9][0-9]*\)\.\([0-9][0-9]*\).*/\1 \2/p')"
+if [ -n "${NODE_VER_NUMS}" ]; then
+  set -- ${NODE_VER_NUMS}
+  if [ "$1" -gt 22 ] 2>/dev/null || { [ "$1" -eq 22 ] 2>/dev/null && [ "$2" -ge 5 ] 2>/dev/null; }; then
+    ok "捆绑 Node >= 22.5（SQLite 事务可用）"
+  else
+    bad "捆绑 Node ${NODE_VERSION} < 22.5，SQLite 事务启动守卫会拒绝启动"
+  fi
+else
+  bad "无法解析捆绑 Node 版本：${NODE_VERSION}"
+fi
 check "授权目录被识别为可读写" "$([ "$(grep -c 'AUTH_PATH_OK' "${PKGVAR}/info.log")" -ge 1 ] && echo yes || echo no)" "yes"
 SERVER_PID="$(cat "${PKGVAR}/app.pid" 2>/dev/null)"
 check "PID 文件有效" "$([ -n "${SERVER_PID}" ] && kill -0 "${SERVER_PID}" 2>/dev/null && echo yes || echo no)" "yes"
