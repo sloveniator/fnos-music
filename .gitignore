@@ -28,3 +28,7 @@ packaging/out/stage/
 packaging/*.fpk
 # local agent working notes
 .workbuddy/
+# 误生成的垃圾文件（ffprobe 报错重定向产物，Windows 下 >nul 变成实体文件）
+/nul
+# 本地调试夹具（抓包 JSON/截图/解密 m4a，体积大且可再生，不入库）
+.tmp-verify/

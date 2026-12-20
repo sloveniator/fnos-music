@@ -15,9 +15,11 @@ import { getAddress } from '@/utils/tools'
 import { buildSourceScript } from './source-script'
 import { resolveFromUserSources, listUserSources, saveUserSource, deleteUserSource, setUserSourceEnabled, testUserSource, getUserSource, readScript } from '@/online/user-source'
 import { listRemoteSources, applyRemoteSources, loadRegistries, addRegistry, removeRegistry } from '@/online/source-registry'
+import { getAutoUpdateState, setAutoUpdateEnabled, runAutoUpdate } from '@/online/auto-update'
 import { getTenantSettings, saveTenantSettings, saveAdminTenantDirs, startTenantScan, getTenantScanState, tenantLibraryStats, listTenants, safeUserName } from '@/library/tenant'
 import { findRegisteredUser, listRegisteredUsers } from '@/user/register'
 import { onlineSources } from '@/online'
+import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
 
 // ---------------------------------------------------------------------------
 // 曲库 HTTP 层
@@ -523,6 +525,33 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     return true
   }
 
+  // 汽水音乐登录态（Cookie）—— 第七阶段：粘贴 Cookie + 校验，不做扫码（4031 风控拦截，详见 soda-auth.ts）
+  if (method == 'GET' && p == '/admin/api/library/soda-auth') {
+    ok(res, sodaAuthStatus())
+    return true
+  }
+
+  if (method == 'POST' && p == '/admin/api/library/soda-auth') {
+    let body: any
+    try { body = JSON.parse(await readBody(req)) } catch { fail(res, 400, 'invalid body'); return true }
+    const cookie = String(body?.cookie ?? '').trim()
+    if (!cookie) { fail(res, 400, '请粘贴汽水 Cookie'); return true }
+    if (cookie.length > 64 * 1024) { fail(res, 400, 'Cookie 过长（>64KB）'); return true }
+    const status = await verifyAndSaveSodaCookie(cookie)
+    if (!status.verified?.ok) {
+      fail(res, 400, status.verified?.error ?? '校验失败')
+      return true
+    }
+    ok(res, status)
+    return true
+  }
+
+  if (method == 'DELETE' && p == '/admin/api/library/soda-auth') {
+    clearSodaCookie()
+    ok(res, sodaAuthStatus())
+    return true
+  }
+
   // ---------------- 下载目标管理 ----------------
   if (method == 'GET' && p == '/admin/api/library/targets') {
     const targets = getSettings().downloadTargets.map(t => ({
@@ -833,6 +862,23 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     const done = results.filter((r) => r.action === 'install' || r.action === 'upgrade').length
     const failed = results.filter((r) => r.action === 'fail').length
     ok(res, { results, summary: { total: results.length, done, skipped: results.filter((r) => r.action === 'skip').length, failed }, list: listUserSources() })
+    return true
+  }
+
+  // 音源自动更新（4 小时周期）状态 / 开关 / 手动触发
+  if (method == 'GET' && p == '/admin/api/library/auto-update') {
+    ok(res, { state: getAutoUpdateState(), sources: listUserSources().map((m) => ({ id: m.id, name: m.name, enabled: m.enabled, version: m.version, origin: m.origin, lastError: m.lastError })) })
+    return true
+  }
+  if (method == 'POST' && p == '/admin/api/library/auto-update/enable') {
+    let body: any
+    try { body = JSON.parse(await readBody(req)) } catch { body = {} }
+    ok(res, { state: setAutoUpdateEnabled(!!body?.enabled) })
+    return true
+  }
+  if (method == 'POST' && p == '/admin/api/library/auto-update/run') {
+    const r = await runAutoUpdate()
+    ok(res, { ...r, state: getAutoUpdateState() })
     return true
   }
 

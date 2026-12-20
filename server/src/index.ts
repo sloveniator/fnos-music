@@ -257,10 +257,27 @@ require('@/library').loadLibrary()
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 require('@/db').assertSqliteAvailable()
 
+// A4：启动时把旧 users.json 一次性只读导入 SQLite 账户表（原件保留）
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+require('@/db/accounts').ensureAccountsMigrated()
+
 // 启动下载队列（MVP）：把 downloading 任务归到 pending，起调度循环
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { initDownloads } = require('@/downloads/queue')
 initDownloads()
+
+// 音乐源自动更新：首次自动导入/探活落雪源，此后每 4 小时升级+校验+删除失效源。
+// 延迟首轮、异步执行，不阻塞服务启动；网络失败保留现有源。
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { startAutoUpdate } = require('@/online/auto-update')
+startAutoUpdate()
+
+// 汽水会员有效性预热（第十八阶段）：冷启动时 vipState 为空，vipActive() 保守返回 true
+// 会让「已到期会员」的 VIP 曲在首次搜索仍可见。此处异步探测一次，消除冷启动盲窗。
+// 仿 startAutoUpdate：不阻塞启动；probeSodaVip 内部已吞异常，外层再兜底以防意外。
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { probeSodaVip } = require('@/online/soda-auth')
+try { void probeSodaVip() } catch { /* 预热失败不影响启动，保守策略兜底 */ }
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { startServer } = require('@/server')

@@ -185,6 +185,16 @@
   <div class="dlg-btns"><button id="share-cancel">关闭</button><button id="share-ok" class="primary">生成链接</button></div>
 </div></div>
 
+<div id="soda-dialog" class="dialog" hidden><div class="dialog-box wide"><h3>汽水音乐登录</h3>
+  <p class="soda-status" id="soda-status">正在读取登录状态…</p>
+  <div class="soda-form">
+    <textarea id="soda-cookie" rows="4" spellcheck="false" placeholder="粘贴 Cookie：打开 music.douyin.com 或汽水 PC 客户端 → F12 → Network → 任意请求 → Request Headers → cookie（整段复制）"></textarea>
+    <p class="tag-hint">Cookie 等同密码，只存在服务端 data/soda-cookie.json，不会回显。登录后可听 VIP / 加密流曲目。</p>
+  </div>
+  <p id="soda-msg" class="tag-hint err" hidden></p>
+  <div class="dlg-btns"><button id="soda-clear" class="danger-btn">清除登录</button><button id="soda-cancel">关闭</button><button id="soda-save" class="primary">校验并保存</button></div>
+</div></div>
+
 <script src="assets/app.js"></script>
 </body>
 </html>

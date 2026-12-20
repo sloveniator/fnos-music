@@ -47,10 +47,11 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
     radial-gradient(520px 320px at 12% -8%, rgba(124,92,255,.16), transparent 60%),
     var(--bg); }
 .login-card { position: relative; overflow: hidden; width: min(380px, 92vw);
-  background: linear-gradient(180deg, rgba(26,31,46,.92), rgba(16,19,28,.94));
-  border: 1px solid var(--line-soft); border-top-color: rgba(255,255,255,.06);
+  background: linear-gradient(180deg, rgba(26,31,46,.94), rgba(16,19,28,.96));
+  border: 1px solid rgba(124,92,255,.22); border-top: 2px solid rgba(124,92,255,.55);
   border-radius: 24px; padding: 40px 34px 30px; text-align: center;
-  box-shadow: 0 24px 80px rgba(0,0,0,.5); backdrop-filter: blur(18px); }
+  box-shadow: 0 24px 80px rgba(0,0,0,.5), 0 0 0 1px rgba(79,140,255,.05), inset 0 1px 0 rgba(255,255,255,.04);
+  backdrop-filter: blur(18px); }
 .login-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 150px;
   background: radial-gradient(440px 160px at 50% -50%, rgba(79,140,255,.28), transparent 70%); pointer-events: none; }
 .login-logo { width: 72px; margin: 0 auto 16px; border-radius: 18px;
@@ -62,13 +63,23 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   border: 1px solid var(--line-soft); border-radius: 12px; padding: 13px 14px; color: var(--text);
   transition: border-color .2s, box-shadow .2s; }
 .login-card input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 4px rgba(79,140,255,.15); }
-.login-card button { width: 100%; margin-top: 28px; padding: 13px; border-radius: 99px; font-size: 16px; font-weight: 600; letter-spacing: 6px; }
+/* 登录主按钮：单独 .primary 类此前无背景规则（渐变只定义在 .btn.primary / .dlg-btns .primary），
+   全局 button{background:none} 使它渲染成裸文字 —— 这里给登录/注册/重试主按钮补齐全样式。 */
+.login-card button { width: 100%; margin-top: 26px; padding: 14px; border-radius: 99px;
+  font-size: 16px; font-weight: 600; letter-spacing: 6px; border: 0; cursor: pointer;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
+  box-shadow: 0 8px 22px rgba(79,140,255,.32); text-indent: 6px; /* 抵消 letter-spacing 造成的视觉左偏 */
+  transition: filter .16s, transform .16s, box-shadow .16s; }
+.login-card button:hover { filter: brightness(1.1); box-shadow: 0 10px 28px rgba(79,140,255,.45); }
+.login-card button:active { transform: translateY(1px) scale(.995); filter: brightness(.96); }
+.login-card button:disabled { opacity: .6; cursor: not-allowed; filter: none; }
 .login-err { color: var(--danger); font-size: 13px; margin-top: 14px; min-height: 18px; }
-/* 登录 ⇄ 注册 切换：卡片内的次要动作，不继承主按钮的整宽/字距 */
-.login-switch { margin-top: 16px; font-size: 13px; color: var(--muted); }
-.login-card .login-switch button { width: auto; margin: 0 0 0 4px; padding: 0; border: 0; background: none;
-  color: var(--accent); font-size: 13px; font-weight: 500; letter-spacing: 0; cursor: pointer; }
-.login-card .login-switch button:hover { text-decoration: underline; }
+/* 登录 ⇄ 注册 切换：卡片内的次要动作，不继承主按钮的整宽/字距/背景 */
+.login-switch { margin-top: 20px; font-size: 13px; color: var(--muted); }
+.login-card .login-switch button { width: auto; margin: 0 0 0 4px; padding: 2px 4px; border: 0; background: none;
+  color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0; cursor: pointer;
+  box-shadow: none; text-indent: 0; border-radius: 6px; transition: color .16s, background .16s; }
+.login-card .login-switch button:hover { text-decoration: none; color: #8fb4ff; background: rgba(79,140,255,.1); }
 
 /* ---------- 布局 ---------- */
 .shell { display: flex; height: 100%; }
@@ -496,6 +507,16 @@ h2.page { font-size: 24px; font-weight: 750; letter-spacing: .3px; margin-bottom
 .tag-form input { min-width: 0; }
 .tag-hint { color: var(--muted); font-size: 12px; margin-top: 6px; white-space: normal; }
 .tag-hint.err { color: #e2604f; }
+/* 汽水登录弹窗：状态行 + Cookie 粘贴框（textarea 复用 .dialog-box input 的底色/边框） */
+.soda-status { color: var(--muted); font-size: 13px; margin: 0 0 10px; line-height: 1.6; white-space: normal; }
+.soda-status.ok { color: #4cc38a; }
+.soda-status.bad { color: #e2604f; }
+.soda-form textarea { width: 100%; background: rgba(10,13,20,.8); border: 1px solid var(--line-soft);
+  border-radius: 11px; padding: 12px 13px; color: var(--text); font-size: 13px; line-height: 1.6;
+  resize: vertical; min-height: 84px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.soda-form textarea:focus { outline: none; border-color: var(--accent); }
+/* 在线音乐页「汽水登录」入口 chip：与音源 chip 同排，虚线边框区分「动作」与「切换」 */
+.chip.soda-login { border-style: dashed; border-color: var(--accent); color: var(--accent); margin-left: 6px; }
 
 /* ---------- 移动端 ---------- */
 .topbar { display: none; position: sticky; top: 0; z-index: 35; align-items: center; gap: 12px;
@@ -1354,6 +1375,18 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
 .fm-warn-tx { color: var(--gold); font-size: 13px; line-height: 1.5; flex: 1 1 240px; }
 .fm-warn .btn { flex: 0 0 auto; }
 .fm-auto-hint { color: var(--muted); font-size: 12px; flex: 1 1 260px; line-height: 1.5; }
+/* FM 顶部三 tab（对标汽水 APP：新鲜模式/熟悉模式/推荐频道） */
+.fm-tabbar { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.fm-tab { cursor: pointer; font-size: 13.5px; font-weight: 550; padding: 8px 18px; border-radius: 999px;
+  border: 1px solid var(--line-soft); background: var(--card); color: var(--muted);
+  transition: border-color .16s, color .16s, background .16s, box-shadow .16s; }
+.fm-tab:hover { border-color: #2e3648; color: var(--text); }
+.fm-tab.on { border-color: var(--accent); color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  box-shadow: 0 6px 18px rgba(79,140,255,.35); }
+/* 场景区块小标题（与顶部三 tab 区分） */
+.fm-section { margin: 4px 0 12px; font-size: 13px; font-weight: 550; color: var(--muted);
+  letter-spacing: .5px; }
 .fm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 14px; }
 .fm-card { position: relative; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
   background: linear-gradient(180deg, var(--card), #10131d); border: 1px solid var(--line-soft);
@@ -1575,6 +1608,8 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
   .fm-ds { font-size: var(--m-fs-sm); }
   .fm-tag, .fm-playing { font-size: var(--m-fs-xs); }
   .fm-auto-hint { font-size: var(--m-fs-sm); }
+  .fm-tab { font-size: var(--m-fs-md); padding: 7px 15px; }
+  .fm-section { font-size: var(--m-fs-sm); }
 
   /* —— 分享 / 弹窗 —— */
   .share-item-t, .share-k { font-size: var(--m-fs-md); }

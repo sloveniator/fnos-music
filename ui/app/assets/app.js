@@ -152,7 +152,16 @@
       }
       : { trackId: t.id }
     const d = await api('/api/love/toggle', { method: 'POST', body })
-    if (d.loved) loveIds.add(k); else loveIds.delete(k)
+    if (d.loved) {
+      loveIds.add(k)
+      // C1：收藏来自推荐的曲目记一笔，用于推荐收藏率（失败静默）
+      if (t._fromRecommend) {
+        const key = isOnlineTrack(t)
+          ? String(t.source || '') + '_' + String(t.rid || '').replace(/^MUSIC_/, '')
+          : String(t.name || '') + '|' + String(t.singer || '')
+        api('/api/listen-event', { method: 'POST', body: { event: 'recommend_love', trackKey: key, recommend: true } }).catch(() => {})
+      }
+    } else loveIds.delete(k)
     return !!d.loved
   }
   /** 心形按钮：初始态取自 loveIds，点完就地换样式并在「我喜欢」页重绘列表。
@@ -492,7 +501,7 @@
     opts = opts || {}
     const cells = {}
     // 首页推荐类列表不做勾选下载，故可省去多选列
-    if (opts.noSelect !== true) cells.sel = selRowCell(t)
+    if (opts.noSelect !== true) cells.sel = t.officialUrl ? el('td', 'sel') : selRowCell(t)
     cells.num = el('td', 'num', String(idx + 1))
     // NAS 曲库行内封面（hasCover 时懒加载；在线源行走 t.pic）
     const tdCov = el('td', 'cov')
@@ -513,6 +522,19 @@
     cells.love = love
     const dur = el('td', 'dur')
     cells.dur = dur
+    const playRow = () => {
+      const queue = musics.filter(m => !m.officialUrl)
+      if (queue.includes(t)) player.play(queue, queue.indexOf(t))
+    }
+    if (t.officialUrl) {
+      tdName.appendChild(officialShareLink(t.officialUrl))
+      if (opts.order) cells.order = orderCell(t, musics, idx)
+      if (opts.menu) {
+        cells.acts = el('td', 'acts')
+        cells.acts.appendChild(el('div', 'more-wrap'))
+      }
+      return trackRowEl(opts, cells)
+    }
     if (t.online) {
       // 在线音源行（手机端同步进歌单的，或 Web 端刚收藏进「我喜欢」的）：
       // 现在服务端能解析在线直链，所以这些行与在线音乐页一致——可播、可收藏、可移除。
@@ -529,7 +551,7 @@
         tr.onclick = () => toast('「' + t.name + '」缺少音源信息，无法播放', true)
         return tr
       }
-      tr.onclick = () => player.play(musics, idx)
+      tr.onclick = playRow
       return tr
     }
     // 死引用（歌单里指向已被删/改名的曲库文件）：灰显，只留菜单里的「从歌单移除」
@@ -544,8 +566,8 @@
       tr.onclick = () => toast('「' + t.name + '」的文件已不在曲库，用右侧「…」→「从歌单移除」清理', true)
       return tr
     }
-    tr.ondblclick = () => player.play(musics, idx)
-    tr.onclick = () => { player.play(musics, idx) }
+    tr.ondblclick = playRow
+    tr.onclick = playRow
     return tr
   }
 
@@ -674,6 +696,8 @@
     if (!track.online && track.id) {
       mk('重命名…', () => askRenameTrack(track))
       mk('编辑标签…', () => askEditTags(track))
+      mk('元数据候选…', () => askMetaCandidates(track)) // B1：多来源候选预览 + 锁定
+      mk('解除元数据锁定', () => askUnlockMeta(track))  // B1：清除人工锁定
     }
     // 删除：仅本地曲库曲目（在线曲目属于音源，服务端无对应文件）
     if (!track.online && track.id) mk('删除…', () => askDeleteTracks([track]))
@@ -1079,6 +1103,9 @@
     v.querySelectorAll('.sk-wrap').forEach(s => s.remove())
     const mix = (kind === 'guess' ? d.guess : d.daily) || { tracks: [] }
     const tracks = mix.tracks || []
+    // C1：标记推荐来源，播放器据此在 play/progress 事件带 recommend 标记；
+    // 收藏推荐曲目时补一笔 recommend_love 用于推荐收藏率。
+    tracks.forEach(t => { t._fromRecommend = true })
 
     const hero = el('div', 'fy-hero')
     hero.appendChild(fyCover(mix.cover, 'fy-cov big'))
@@ -1172,6 +1199,49 @@
     sk.remove()
   }
 
+  function officialShareLink(url) {
+    const a = el('a', 'btn ghost mini', '在汽水音乐打开')
+    a.href = url
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+    a.onclick = e => e.stopPropagation()
+    return a
+  }
+
+  function paintSodaShare(result, preview) {
+    const { info, list, officialUrl } = preview
+    result.appendChild(el('div', 'coll-name', info.name || '汽水音乐分享'))
+    result.appendChild(officialShareLink(officialUrl))
+    if (preview.unavailable || !list.length) {
+      result.appendChild(el('p', 'hint', '未获取到可导入的公开曲目，可前往官方页面查看。'))
+      return
+    }
+    result.appendChild(el('p', 'hint', '可导入 ' + list.length + ' 首公开曲目；不提供站内播放。' +
+      (info.trackCount > list.length ? ' 部分曲目缺少公开标识，未列入导入。' : '')))
+    const add = el('button', 'btn primary mini', '加入我的歌单')
+    add.onclick = async () => {
+      add.disabled = true
+      try {
+        const target = await pickPlaylist()
+        if (!target) return
+        const saved = await api('/api/playlists/' + encodeURIComponent(target.id) + '/add', {
+          method: 'POST', body: { shareUrl: officialUrl, trackIds: list.map(t => t.id) },
+        })
+        toast(saved.added ? '已新增 ' + saved.added + ' 首，不重复添加已有曲目' : '歌单中已有这些曲目')
+        void refreshPlaylists()
+      } catch (e) { toast(e.message, true) }
+      finally { add.disabled = false }
+    }
+    result.appendChild(add)
+    const ordered = el('ol')
+    for (const track of list) {
+      const row = el('li', null, track.name + (track.singer ? ' · ' + track.singer : '') + ' ')
+      row.appendChild(officialShareLink(track.officialUrl))
+      ordered.appendChild(row)
+    }
+    result.appendChild(ordered)
+  }
+
   // ---------------- 视图：专辑 / 歌手 ----------------
   // 侧边栏只留「歌单」一个入口，里面四个 tab；顺序按主人的说法排：
   // 我的歌单 / 歌手 / 专辑 / 导入歌单。tab 与 hash 双向绑定，刷新或分享链接能回到同一页。
@@ -1231,7 +1301,7 @@
       const guide = el('div', 'dl-paste-guide')
       guide.innerHTML = `
         <div class="pg-title">一键导入外部歌单</div>
-        <div class="pg-desc">粘贴网易云/酷我的歌单或专辑分享链接，拉取全量曲目后可直接播放或下载，不会写入本地曲库。</div>
+        <div class="pg-desc">支持汽水 App 分享文案或官方网页链接；先预览公开曲目，再选择是否加入歌单。也支持网易云、酷我和咪咕集合。</div>
         <pre class="pg-sample">music.163.com/#/playlist?id=12557423433
 kuwo.cn/playlist_detail/280301309</pre>
       `
@@ -1239,14 +1309,15 @@ kuwo.cn/playlist_detail/280301309</pre>
       const bar = el('div', 'dl-search-bar')
       const inp = el('input')
       inp.type = 'text'
-      inp.placeholder = '粘贴歌单/专辑分享链接…'
-      inp.maxLength = 512
-      const btn = el('button', 'btn primary', '🚀 一键导入')
+      inp.placeholder = '粘贴单曲、歌单或专辑分享链接…'
+      inp.maxLength = 1500
+      const btn = el('button', 'btn primary', '预览分享')
       bar.appendChild(inp); bar.appendChild(btn)
       area.appendChild(bar)
       const result = el('div', 'dl-import-result')
       area.appendChild(result)
       const run = async () => {
+        if (btn.disabled) return
         const url = inp.value.trim()
         if (!url) { toast('请先粘贴链接', true); return }
         btn.disabled = true; btn.textContent = '导入中…'
@@ -1256,6 +1327,7 @@ kuwo.cn/playlist_detail/280301309</pre>
           const info = d.info || {}
           const list = d.list || []
           result.innerHTML = ''
+          if (d.metadataOnly) { paintSodaShare(result, d); return }
           result.appendChild(el('div', 'coll-type', (d.type === 'album' ? '专辑' : '歌单') + ' · ' + (srcName(d.source) || d.source)))
           result.appendChild(el('div', 'coll-name', info.name || ''))
           result.appendChild(el('div', 'coll-sub', (info.creator || '') + ' · 共 ' + list.length + ' 首'))
@@ -1284,8 +1356,7 @@ kuwo.cn/playlist_detail/280301309</pre>
         } catch (e) {
           result.innerHTML = ''
           result.appendChild(el('div', 'empty', e.message))
-        }
-        btn.disabled = false; btn.textContent = '🚀 一键导入'
+        } finally { btn.disabled = false; btn.textContent = '预览分享' }
       }
       btn.onclick = run
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') run() })
@@ -1485,6 +1556,8 @@ kuwo.cn/playlist_detail/280301309</pre>
           id: m.id, kind: 'online', source: src,
           // 存的 id 是 <source>_<rid>；rid 用于拼 /web/media/online/<source>/<rid>
           rid: String(m.id || '').replace(/^[A-Za-z][A-Za-z0-9]*_/, ''),
+          officialUrl: src === 'soda' && m.meta?.shareOnly === true && /^soda_\d{1,24}$/.test(m.id)
+            ? 'https://music.douyin.com/qishui/share/track?track_id=' + m.id.slice(5) : '',
           name: m.name, singer: m.singer, album: (m.meta && m.meta.albumName) || '',
           interval: parseInterval(m.interval) * 1000,
           pic: (m.meta && m.meta.picUrl) || '',
@@ -1505,7 +1578,7 @@ kuwo.cn/playlist_detail/280301309</pre>
         _listId: id,
       }
     })
-    const playable = tracks.filter(t => !t.missing && (t.kind === 'online' ? !!t.rid : true))
+    const playable = tracks.filter(t => !t.missing && !t.officialUrl && (t.kind === 'online' ? !!t.rid : true))
     const deadCount = tracks.filter(t => t.missing).length
     const rmBtn = el('button', 'btn')
     rmBtn.textContent = '🗑 删除歌单'
@@ -1542,8 +1615,9 @@ kuwo.cn/playlist_detail/280301309</pre>
     if (!isFixed) extra.push(rnBtn)
     extra.push(clrBtn)
     if (!isFixed) extra.push(rmBtn)
-    const thirdCount = tracks.length - playable.length - deadCount
-    const metaText = tracks.length + ' 首'
+    const linkCount = tracks.filter(t => t.officialUrl).length
+    const thirdCount = tracks.length - playable.length - deadCount - linkCount
+    const metaText = tracks.length + ' 首' + (linkCount ? ' · ' + linkCount + ' 首在汽水打开' : '')
       + (thirdCount > 0 ? '（' + thirdCount + ' 首缺少音源信息，无法播放）' : '')
       + (deadCount > 0 ? '（' + deadCount + ' 首引用已失效，可从行内 × 移除）' : '')
     const shuf = shuffleBtn('随机播放')
@@ -1774,7 +1848,12 @@ kuwo.cn/playlist_detail/280301309</pre>
   let onlTabs = null
   let onlArea = null
   // view 默认 'plaza'（平台歌单广场）：进在线音乐先看歌单，想看搜索框点「搜索」tab
-  let ostate = { view: 'plaza', type: 'song', q: '', source: 'kw', page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false }
+  let ostate = { view: 'plaza', type: 'song', q: '', source: 'kw', page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false, perSource: {} }
+  let searchGeneration = 0
+  const resetSearch = () => {
+    searchGeneration++
+    Object.assign(ostate, { page: 0, list: [], total: 0, loading: false, perSource: {} })
+  }
   // 歌单广场缓存（按音源各存一份 batch/list/hint），切回来不必重放请求
   const plazaState = new Map()
 
@@ -2124,7 +2203,8 @@ kuwo.cn/playlist_detail/280301309</pre>
       $('#tag-cancel').onclick = () => done(null)
     })
   }
-  /** 编辑标签：留空 = 不修改，服务端合并式写入，内嵌封面等未提交字段原样保留 */
+  /** 编辑标签（B1）：留空 = 不修改。经 meta-lock 端点：SQLite 登记人工锁定值 + 尽力写回 mp3 标签，
+   *  重扫不再覆盖。非 mp3 仅索引生效，服务端会返回 warning。 */
   async function askEditTags(track) {
     const v = await tagForm({
       title: track.name || '',
@@ -2134,11 +2214,46 @@ kuwo.cn/playlist_detail/280301309</pre>
       trackNum: track.trackNum ? String(track.trackNum) : '',
     })
     if (!v) return
+    const fields = {}
+    if (v.title) fields.name = v.title
+    if (v.artist) fields.singer = v.artist
+    if (v.album) fields.album = v.album
+    if (v.year) fields.year = v.year
+    if (v.trackNum) fields.trackNum = Number(v.trackNum) || null
     try {
-      await api('/api/tracks/tags', { method: 'POST', body: { id: track.id, tags: v } })
-      toast('标签已保存')
+      const r = await api('/api/tracks/meta-lock', { method: 'POST', body: { id: track.id, fields } })
+      toast(r.warning ? ('已锁定（重扫不会覆盖）；' + r.warning) : '元数据已确认并锁定，重扫不会覆盖', !!r.warning)
     } catch (e) { toast(e.message, true); return }
     route()
+  }
+  /** B1 候选预览：拉取多来源候选，弹菜单让用户选一个 → 锁定其字段 */
+  async function askMetaCandidates(track) {
+    let cands
+    try { cands = (await api('/api/tracks/meta-candidates?id=' + encodeURIComponent(track.id))).candidates || [] }
+    catch (e) { toast(e.message, true); return }
+    if (!cands.length) { toast('没有可用候选'); return }
+    const label = (c) => {
+      const tag = { dir: '目录', filename: '文件名', tag: '内嵌标签' }[c.source] || c.source
+      return tag + '：' + [c.name, c.singer].filter(Boolean).join(' - ') + (c.album ? ' [' + c.album + ']' : '')
+    }
+    const anchor = $('#btn-next') // 任意稳定元素作菜单锚点
+    popMenu(anchor, cands.map(c => [label(c), () => {
+      api('/api/tracks/meta-lock', { method: 'POST', body: {
+        id: track.id,
+        fields: { name: c.name, singer: c.singer, album: c.album, year: c.year, trackNum: c.trackNum },
+      } }).then((r) => {
+        toast(r.warning ? ('已锁定；' + r.warning) : '已按候选锁定元数据', !!r.warning)
+        route()
+      }).catch(e => toast(e.message, true))
+    }]))
+  }
+  /** B1 解除锁定 */
+  async function askUnlockMeta(track) {
+    try {
+      const r = await api('/api/tracks/meta-unlock', { method: 'POST', body: { id: track.id } })
+      toast(r.removed ? '已解除锁定，下次重扫恢复文件解析值' : '该曲目没有锁定')
+      route()
+    } catch (e) { toast(e.message, true) }
   }
   // 在线集合（专辑/歌单）详情缓存：{ source,type,id } -> OnlineCollectionDetail
   let onlColl = null
@@ -2159,7 +2274,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     // 窄屏的「歌名最多两行 + 歌手省略号」密度规则要有个稳定的挂钩（见 app.css ≤560px）
     const tdName = el('td', 'name-col')
     tdName.appendChild(el('div', null, t.name))
-    tdName.appendChild(el('div', 'sub', t.singer || '未知歌手'))
+    tdName.appendChild(el('div', 'sub', (t.singer || '未知歌手') + (t.showSource ? ' · ' + srcName(t.source) : '')))
     cells.name = tdName
     cells.album = el('td', 'album-col ell', t.album || '—')
     // 收藏列：在线曲目与本地曲目共用「我喜欢」列表（服务端按 source+rid 存 MusicInfo）
@@ -2195,11 +2310,34 @@ kuwo.cn/playlist_detail/280301309</pre>
   const onTableHead = (thead) => {
     thead.appendChild(trackHead(ONLINE_TABLE_OPTS))
   }
-  const srcName = (id) => id === 'wy' ? '网易云音乐' : id === 'kw' ? '酷我音乐' : id === 'mg' ? '咪咕音乐' : id || ''
+  const srcName = (id) => ({ wy: '网易云音乐', kw: '酷我音乐', mg: '咪咕音乐', soda: '汽水音乐', all: '全源' }[id] || id || '')
+  const searchSummary = (unit) => {
+    if (!ostate.q) return ''
+    const query = '「' + ostate.q + '」 · ' + srcName(ostate.source)
+    if (ostate.source !== 'all') return query + ' · 共 ' + ostate.total + ' ' + unit
+    const reports = Object.values(ostate.perSource)
+    const failed = reports.filter(r => r.status === 'failed').map(r => srcName(r.source))
+    const count = ostate.list.length
+    const summary = count ? '已加载 ' + count + ' ' + unit : failed.length ? '暂无已返回的结果' : '没有匹配结果'
+    return query + ' · ' + summary + (failed.length ? ' · 查询失败：' + failed.join('、') : '')
+  }
+  const searchMore = (container, result) => {
+    const more = el('button', 'load-more')
+    if (ostate.source === 'all') {
+      const reports = Object.values(ostate.perSource)
+      more.hidden = !reports.some(r => r.next)
+      more.textContent = reports.some(r => r.status === 'failed') ? '继续加载 / 重试失败平台' : '加载更多'
+    } else {
+      more.hidden = ostate.total <= ostate.list.length
+      more.textContent = '加载更多（' + ostate.list.length + ' / ' + ostate.total + '）'
+    }
+    more.onclick = () => loadSearch(container)
+    result.appendChild(more)
+  }
   const paintSearchTable = (container) => {
     const info = container.querySelector('.res-info')
     const allBtn = container.querySelector('.play-all')
-    if (info) info.textContent = ostate.q ? '「' + ostate.q + '」 · ' + srcName(ostate.source) + ' · 共 ' + ostate.total + ' 首' : ''
+    if (info) info.textContent = searchSummary('首')
     if (allBtn) allBtn.hidden = !ostate.list.length
     const result = container.querySelector('.res')
     result.innerHTML = ''
@@ -2209,41 +2347,60 @@ kuwo.cn/playlist_detail/280301309</pre>
     ostate.list.forEach((t, i) => tbody.appendChild(onlineRow(t, i, ostate.list)))
     tbl.appendChild(tbody)
     result.appendChild(tbl)
-    const more = el('button', 'load-more')
-    more.hidden = ostate.total <= ostate.list.length
-    more.textContent = '加载更多（' + ostate.list.length + ' / ' + ostate.total + '）'
-    more.onclick = () => loadSearch(container)
-    result.appendChild(more)
+    searchMore(container, result)
   }
   const loadSearch = async (container) => {
     if (ostate.loading || !ostate.q) return
     ostate.loading = true
+    const generation = searchGeneration
+    const res = container.querySelector('.res')
     try {
       const isColl = ostate.type === 'album' || ostate.type === 'playlist'
       const isArtist = ostate.type === 'artist'
+      const all = ostate.source === 'all'
+      const cursor = all && ostate.page ? Object.values(ostate.perSource).filter(r => r.next).map(r => r.source + ':' + r.next).join(',') : ''
+      if (all && ostate.page && !cursor) return
       const d = await api('/api/online/search?source=' + encodeURIComponent(ostate.source) +
         '&q=' + encodeURIComponent(ostate.q) + '&type=' + ostate.type +
-        '&page=' + (ostate.page + 1) + '&size=' + ostate.size)
+        '&page=' + (ostate.page + 1) + '&size=' + ostate.size + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))
+      if (generation !== searchGeneration || !res?.isConnected) return
       ostate.page++
-      ostate.total = d.total
+      for (const report of d.perSource || []) ostate.perSource[report.source] = report
+      if (cursor) {
+        const returned = new Set((d.perSource || []).map(r => r.source))
+        for (const entry of cursor.split(',')) {
+          const id = entry.split(':')[0]
+          if (!returned.has(id)) delete ostate.perSource[id]
+        }
+      }
+      ostate.total = d.total || 0
       if (isColl || isArtist) {
-        ostate.list = ostate.page === 1 ? d.list : ostate.list.concat(d.list)
+        const seen = new Set(ostate.list.map(x => x.source + ':' + x.id))
+        ostate.list = ostate.list.concat(d.list.filter(x => {
+          const key = x.source + ':' + x.id
+          if (seen.has(key)) return false
+          seen.add(key); return true
+        }))
         if (ostate.page === 1) initSel(ostate.list); else rebindSel(ostate.list)
         if (isArtist) paintArtistGrid(container)
         else paintCollectionGrid(container)
       } else {
         const rows = d.list.map(x => ({
           id: x.source + '_' + x.id.replace(/^MUSIC_/, ''),
-          kind: 'online', source: x.source, rid: x.id,
+          kind: 'online', source: x.source, rid: x.id, showSource: all,
           name: x.name, singer: x.singer, album: x.album,
           interval: x.intervalMs, pic: x.pic,
         }))
-        ostate.list = ostate.page === 1 ? rows : ostate.list.concat(rows)
+        const seen = new Set(ostate.list.map(t => t.id))
+        ostate.list = ostate.list.concat(rows.filter(t => {
+          if (seen.has(t.id)) return false
+          seen.add(t.id); return true
+        }))
         if (ostate.page === 1) initSel(ostate.list); else rebindSel(ostate.list)
         paintSearchTable(container)
       }
-    } catch (e) { toast(e.message, true) }
-    ostate.loading = false
+    } catch (e) { if (generation === searchGeneration && res?.isConnected) toast(e.message, true) }
+    finally { if (generation === searchGeneration) ostate.loading = false }
   }
   const openBoard = async (b) => {
     ostate.view = 'board'
@@ -2410,7 +2567,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     const src = onlineSourcesCache.find(x => x.id === ostate.source)
     const ab = (src && src.abilities) || []
     const canAlbums = ab.includes('albums')
-    const canPlaylists = ab.includes('playlists')
+    const canPlaylists = ostate.source === 'all' ? onlineSourcesCache.some(x => x.enabled && x.abilities?.includes('playlists')) : ab.includes('playlists')
     const canArtists = ab.includes('artists')
     const typeDefs = [['song', '单曲']]
     if (canAlbums) typeDefs.push(['album', '专辑'])
@@ -2420,7 +2577,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     if (!typeDefs.some(t => t[0] === ostate.type)) ostate.type = 'song'
     for (const [key, label] of typeDefs) {
       const c = el('button', 'chip' + (ostate.type === key ? ' on' : ''), label)
-      c.onclick = () => { ostate.type = key; ostate.page = 0; ostate.list = []; ostate.total = 0; renderSearch() }
+      c.onclick = () => { ostate.type = key; resetSearch(); renderSearch() }
       typeBox.appendChild(c)
     }
     onlArea.appendChild(typeBox)
@@ -2434,7 +2591,11 @@ kuwo.cn/playlist_detail/280301309</pre>
     const run = () => {
       const q = input.value.trim()
       if (!q) return
-      ostate.q = q; ostate.page = 0; ostate.list = []
+      ostate.q = q; resetSearch()
+      onlArea.querySelector('.res').textContent = '正在搜索…'
+      onlArea.querySelector('.res-info').textContent = ''
+      onlArea.querySelector('.play-all').hidden = true
+      initSel([])
       pushHist('gusi-oh', ostate.source + ':' + ostate.type + ':' + q)
       const old = onlArea.querySelector('.s-hist')
       if (old) old.remove()
@@ -2465,7 +2626,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       // 点歌手卡片进来：直接按歌手名搜该源的歌曲（不需要用户再按一次搜索）
       ostate.autoRun = false
       loadSearch(onlArea)
-    } else if (ostate.list.length) {
+    } else if (ostate.page) {
       if (ostate.type === 'song') paintSearchTable(onlArea)
       else if (ostate.type === 'artist') paintArtistGrid(onlArea)
       else paintCollectionGrid(onlArea)
@@ -2501,11 +2662,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       grid.appendChild(card)
     }
     result.appendChild(grid)
-    const more = el('button', 'load-more')
-    more.hidden = ostate.total <= ostate.list.length
-    more.textContent = '加载更多（' + ostate.list.length + ' / ' + ostate.total + '）'
-    more.onclick = () => loadSearch(container)
-    result.appendChild(more)
+    searchMore(container, result)
   }
   const renderChips = () => {
     onlChips.innerHTML = ''
@@ -2517,8 +2674,8 @@ kuwo.cn/playlist_detail/280301309</pre>
       onlTabs.innerHTML = ''
       return
     }
-    if (!enabled.some(s => s.id === ostate.source)) { ostate.source = enabled[0].id; ostate.boards = [] }
-    for (const s of enabled) {
+    if (ostate.source !== 'all' && !enabled.some(s => s.id === ostate.source)) { ostate.source = enabled[0].id; ostate.boards = []; resetSearch() }
+    for (const s of [...enabled, { id: 'all', name: '全源搜索' }]) {
       const c = el('button', 'chip' + (s.id === ostate.source ? ' on' : ''), s.name)
       c.onclick = () => {
         if (s.id === ostate.source) return
@@ -2527,19 +2684,33 @@ kuwo.cn/playlist_detail/280301309</pre>
         ostate.bid = ''
         // 榜单是按源注册的，切源后榜单视图没有意义，退回默认的「歌单广场」
         if (ostate.view === 'boards' || ostate.view === 'board') ostate.view = 'plaza'
+        if (s.id === 'all') ostate.view = 'search'
         if (ostate.view === 'search') { ostate.q = ''; ostate.type = 'song' }
-        ostate.list = []; ostate.page = 0; ostate.total = 0; ostate.autoRun = false
+        resetSearch(); ostate.autoRun = false
         onlColl = null
         renderChips(); renderTabs(); renderArea()
       }
       onlChips.appendChild(c)
+    }
+    // 汽水选中时追加「汽水登录」入口（Cookie 粘贴，扫码被风控拦截）
+    if (ostate.source === 'soda') {
+      const login = el('button', 'chip soda-login', '汽水登录')
+      login.title = '粘贴汽水 Cookie，登录后可听 VIP / 加密流曲目'
+      login.onclick = () => sodaDialog()
+      onlChips.appendChild(login)
     }
   }
   const renderTabs = () => {
     onlTabs.innerHTML = ''
     // 默认 tab 是「歌单广场」：进页面先看平台歌单，搜索框只在「搜索」tab 里出现
     const pt = el('button', 'otab' + (ostate.view === 'plaza' ? ' on' : ''), '歌单广场')
-    pt.onclick = () => { ostate.view = 'plaza'; renderTabs(); renderArea() }
+    pt.onclick = () => {
+      if (ostate.source === 'all') {
+        ostate.source = onlineSourcesCache.find(s => s.enabled)?.id || ''
+        ostate.q = ''; resetSearch(); renderChips()
+      }
+      ostate.view = 'plaza'; renderTabs(); renderArea()
+    }
     onlTabs.appendChild(pt)
     const st = el('button', 'otab' + (ostate.view === 'search' ? ' on' : ''), '搜索')
     st.onclick = () => { ostate.view = 'search'; renderTabs(); renderArea() }
@@ -2555,7 +2726,7 @@ kuwo.cn/playlist_detail/280301309</pre>
   const paintCollectionGrid = (container) => {
     const info = container.querySelector('.res-info')
     const allBtn = container.querySelector('.play-all')
-    if (info) info.textContent = ostate.q ? '「' + ostate.q + '」 · ' + srcName(ostate.source) + ' · 共 ' + ostate.total + ' 个' : ''
+    if (info) info.textContent = searchSummary('个')
     if (allBtn) allBtn.hidden = true
     const result = container.querySelector('.res')
     if (!result) return
@@ -2571,15 +2742,13 @@ kuwo.cn/playlist_detail/280301309</pre>
       card.appendChild(cov)
       card.appendChild(el('div', 't', c0.name))
       card.appendChild(el('div', 's', (c0.creator ? c0.creator + ' · ' : '') + (c0.trackCount ? c0.trackCount + ' 首' : '歌单/专辑')))
-      card.onclick = () => openCollection(ostate.source, ostate.type, c0)
+      const source = c0.source || ostate.source
+      if (ostate.source === 'all') card.appendChild(el('div', 's', srcName(source)))
+      card.onclick = () => openCollection(source, ostate.type, c0)
       grid.appendChild(card)
     }
     result.appendChild(grid)
-    const more = el('button', 'load-more')
-    more.hidden = ostate.total <= ostate.list.length
-    more.textContent = '加载更多（' + ostate.list.length + ' / ' + ostate.total + '）'
-    more.onclick = () => loadSearch(container)
-    result.appendChild(more)
+    searchMore(container, result)
   }
   const openCollection = async (source, type, c0) => {
     const src = onlineSourcesCache.find(x => x.id === source)
@@ -2605,9 +2774,11 @@ kuwo.cn/playlist_detail/280301309</pre>
     onlArea.appendChild(skeletonRows(8))
     try {
       const d = await api('/api/online/collection?source=' + encodeURIComponent(source) + '&type=' + type + '&id=' + encodeURIComponent(c0.id))
+      if (!hd.isConnected) return
       onlColl = d
       renderCollectionDetail()
     } catch (e) {
+      if (!hd.isConnected) return
       onlArea.innerHTML = ''
       onlArea.appendChild(hd)
       onlArea.appendChild(el('div', 'empty', e.message))
@@ -2741,6 +2912,63 @@ kuwo.cn/playlist_detail/280301309</pre>
     }
     btn.onclick = run
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') run() })
+  }
+  // ---- 汽水音乐登录（Cookie 粘贴）----
+  // 扫码被 passport 风控拦截（4031，见 soda-auth.ts），故只支持粘贴 Cookie。
+  // 状态行只读服务端 sodaAuthStatus()，不回显 Cookie 原文。
+  const sodaDialog = () => {
+    const box = $('#soda-dialog')
+    if (!box) return
+    const status = $('#soda-status'), msg = $('#soda-msg')
+    const cookie = $('#soda-cookie'), saveBtn = $('#soda-save'), clearBtn = $('#soda-clear'), cancelBtn = $('#soda-cancel')
+    msg.hidden = true
+    cookie.value = ''
+    saveBtn.disabled = false; saveBtn.textContent = '校验并保存'
+    clearBtn.disabled = false
+    box.hidden = false
+    const paintStatus = (st) => {
+      status.className = 'soda-status'
+      if (!st || !st.saved) { status.textContent = '未登录：粘贴汽水 Cookie 后可听 VIP / 加密流曲目。'; return }
+      const v = st.verified
+      if (v && v.ok) {
+        status.classList.add('ok')
+        status.textContent = '已登录' + (v.nickname ? '：' + v.nickname : '') + (v.isVip ? '（VIP' + (v.vipStage ? ' · ' + v.vipStage : '') + '）' : '')
+      } else if (v && v.ok === false) {
+        status.classList.add('bad')
+        status.textContent = '已保存，但最近一次校验失败：' + (v.error || '未知错误')
+      } else {
+        status.textContent = '已保存 Cookie（本次会话尚未重新校验）'
+      }
+    }
+    const loadStatus = async () => {
+      try { paintStatus(await api('/api/online/soda-auth')) } catch { status.textContent = '读取登录状态失败' }
+    }
+    loadStatus()
+    const close = () => { box.hidden = true; saveBtn.onclick = clearBtn.onclick = cancelBtn.onclick = null }
+    cancelBtn.onclick = close
+    saveBtn.onclick = async () => {
+      const c = cookie.value.trim()
+      if (!c) { msg.textContent = '请先粘贴 Cookie'; msg.hidden = false; return }
+      saveBtn.disabled = true; saveBtn.textContent = '校验中…'
+      try {
+        const st = await api('/api/online/soda-auth', { method: 'POST', body: { cookie: c } })
+        paintStatus(st)
+        toast('汽水登录成功')
+      } catch (e) {
+        msg.textContent = e.message
+        msg.hidden = false
+      }
+      saveBtn.disabled = false; saveBtn.textContent = '校验并保存'
+    }
+    clearBtn.onclick = async () => {
+      clearBtn.disabled = true
+      try {
+        await api('/api/online/soda-auth', { method: 'DELETE' })
+        cookie.value = ''
+        paintStatus({ saved: false, verified: null })
+        toast('已清除汽水登录')
+      } finally { clearBtn.disabled = false }
+    }
   }
   routes.online = async () => {
     setActiveNav('online')
@@ -3465,9 +3693,10 @@ kuwo.cn/playlist_detail/280301309</pre>
     await load()
   }
 
-  // ---------------- FM 电台（汽水「听歌模式」→ 自动续播频道） ----------------
-  // 频道来自汽水 /luna/pc/feed/mode（45 个听歌模式，服务端实时拉取并缓存 1h）；
-  // 每个频道的曲目由服务端按「频道名 + 配方词」从汽水歌单/搜索合成，仅保留免登录可播的免费全曲。
+  // ---------------- FM 电台（汽水「听歌模式」频道 → 酷我内容池 → 自动续播） ----------------
+  // 频道来自汽水 /luna/pc/feed/mode（45 个听歌模式，服务端实时拉取并缓存 1h，该接口仍正常）；
+  // 频道的曲目由服务端按「频道名 + 配方词」从酷我歌单/搜索合成（2026-12-18 起：汽水 search 接口
+  // 已变更、建池恒为空，改用免登录可用的酷我源），返回的曲目自带 source='kw'，播放链路直接兼容。
   let fmChannelsCache = []
 
   const fmAutoOn = () => localStorage.getItem('gusi-fm-auto') !== '0'
@@ -3479,50 +3708,22 @@ kuwo.cn/playlist_detail/280301309</pre>
     return fmChannelsCache
   }
 
-  /** 可选音源校验：汽水源被关掉时 FM 不可用（避免开台后整队播不出来） */
-  function fmSourceEnabled() {
-    const s = onlineSourcesCache.find(x => x.id === 'soda')
-    return !s || s.enabled
-  }
-
-  /** 重拉在线源清单：主人在后台刚打开汽水开关时，不必整页刷新就能开台 */
-  async function refreshOnlineSources() {
+  /**
+   * 刷新在线音乐源清单（onlineSourcesCache，在线搜索/播放页共用）。
+   * 2026-12-20 架构修正：FM 内容源栈固定（汽水优先→酷我兜底），不再受 onlineSources 开关影响，
+   * 故 FM 页不再依赖返回的 fmSources 做「源未启用」判断；此函数仅用于同步在线源缓存。
+   */
+  async function refreshFmSources() {
     try {
       const d = await api('/api/online/sources')
-      if (d.sources && d.sources.length) onlineSourcesCache = d.sources
-    } catch {}
-  }
-
-  /**
-   * 汽水源被关掉时的可操作提示条。
-   * FM 全部频道都来自汽水，「源未启用」光提示一句用户找不到开关在哪儿
-   * （后台「音源与代理 → 在线音乐源」），所以这里直接给一条能点走的深链。
-   */
-  function fmWarnBar() {
-    const w = el('div', 'fm-warn')
-    // 后台入口只对站长可见：别的账户给一句交代，不给点进去撞锁的深链
-    const admin = isAdminAccount()
-    w.appendChild(el('span', 'fm-warn-tx', '⚠ 汽水音乐源未启用，FM 电台无法开台。' + (admin ? '' : '请联系管理员开启。')))
-    if (admin) {
-      const a = el('a', 'btn', '去管理后台开启 →')
-      a.href = BASE + '/admin/#sources'
-      a.target = '_blank'
-      a.rel = 'noopener'
-      w.appendChild(a)
-    }
-    return w
+      if (Array.isArray(d.sources)) onlineSourcesCache = d.sources
+      return Array.isArray(d.fmSources) ? d.fmSources : null
+    } catch { return null }
   }
 
   /** 开台：拉首批曲目交给播放器（FM 语义：顺序播放、队列见底自动续、按频道变速） */
   async function startFm(key, opts) {
     const o = opts || {}
-    if (!fmSourceEnabled()) {
-      // 可能只是本地缓存旧（后台刚开启）：重拉一次再判，真没开才拦 + 撤掉提示条
-      await refreshOnlineSources()
-      if (!fmSourceEnabled()) { toast('汽水音乐源未启用，请到管理后台「音源与代理」开启', true); return }
-      const w = document.querySelector('.fm-warn')
-      if (w) w.remove()
-    }
     try {
       if (!o.silent) toast('正在接入频道…')
       const d = await api('/api/fm/next?key=' + encodeURIComponent(key) + '&limit=20')
@@ -3564,6 +3765,35 @@ kuwo.cn/playlist_detail/280301309</pre>
       if (on && !badge) c.insertBefore(el('span', 'fm-playing', '播放中'), c.firstChild)
       if (!on && badge) badge.remove()
     })
+    paintFmTab()
+  }
+
+  /**
+   * FM 顶部三 tab（对标汽水 APP：新鲜模式/熟悉模式/推荐频道）。
+   * 点 tab = 开台对应频道；当前播放频道若在三 tab 内则高亮对应 tab。
+   */
+  function fmTabBar(tabs) {
+    const bar = el('div', 'fm-tabbar')
+    for (const ch of tabs) {
+      const b = el('button', 'fm-tab', ch.name)
+      b.dataset.key = ch.key
+      b.onclick = () => { startFm(ch.key) }
+      bar.appendChild(b)
+    }
+    return bar
+  }
+
+  /** tab 高亮跟随当前播放频道（开台/换台后调用；不在三 tab 内则全部取消高亮） */
+  function paintFmTab() {
+    const cur = player.fm ? player.fm.key : ''
+    document.querySelectorAll('.fm-tab').forEach((b) => {
+      b.classList.toggle('on', !!cur && b.dataset.key === cur)
+    })
+  }
+
+  /** 场景区块小标题（与顶部三 tab 区分，对标汽水 APP 的「场景模式」分区） */
+  function fmSectionTitle(text) {
+    return el('div', 'fm-section', text)
   }
 
   /** 无手势自动播放被浏览器拦截时的「继续收听」浮条（点一下即恢复，符合 autoplay 策略） */
@@ -3599,11 +3829,10 @@ kuwo.cn/playlist_detail/280301309</pre>
   routes.fm = async () => {
     setActiveNav('fm')
     const v = $('#view')
-    // 顶部介绍横幅已删除（同上）：进来直接是「自动播放开关 + 频道网格」
-    // 汽水源没开时先摆提示条（否则用户只会看到一排开不了台的频道卡）；
-    // 进页面重拉一次源清单，后台刚改完开关不必整页刷新
-    await refreshOnlineSources()
-    if (!fmSourceEnabled()) v.appendChild(fmWarnBar())
+    // 顶部介绍横幅已删除（同上）：进来直接是「自动播放开关 + 频道网格」。
+    // FM 内容源栈固定（汽水优先→酷我兜底，2026-12-20 架构修正），不受在线音乐源开关影响，
+    // 故不再需要「在线源未启用」警告条；进页面仍重拉一次源清单刷新 onlineSourcesCache（在线搜索页共用）。
+    await refreshFmSources()
 
     const row = el('div', 'fm-autorow')
     const lbl = el('label', 'set-toggle')
@@ -3622,13 +3851,23 @@ kuwo.cn/playlist_detail/280301309</pre>
 
     const grid = el('div', 'fm-grid')
     v.appendChild(grid)
-    grid.appendChild(el('div', 'fm-loading', '正在拉取汽水「听歌模式」…'))
+    grid.appendChild(el('div', 'fm-loading', '正在拉取 FM 频道…'))
     try {
       const list = await loadFmChannels()
       grid.innerHTML = ''
       if (!list.length) {
-        grid.appendChild(el('div', 'fm-empty', '未取到频道（汽水接口可能已变更）'))
+        grid.appendChild(el('div', 'fm-empty', '未取到频道'))
         return
+      }
+      // 对标汽水 APP：顶部三 tab（新鲜模式/熟悉模式/推荐频道）+ 下方场景模式网格。
+      // 三频道由服务端按 tab 字段标记并前置于目录（fresh/fm/familiar），此处按 tab 分流。
+      const tabs = list.filter(c => c.tab)
+      const scenes = list.filter(c => !c.tab)
+      if (tabs.length) {
+        v.insertBefore(fmTabBar(tabs), grid)
+      }
+      if (scenes.length) {
+        v.insertBefore(fmSectionTitle('场景模式'), grid)
       }
       for (const ch of list) grid.appendChild(fmCard(ch))
       paintFmCurrent()
@@ -4153,7 +4392,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.audio.volume = (parseInt(localStorage.getItem('gusi-vol') ?? '80', 10)) / 100
       $('#vol').value = Math.round(this.audio.volume * 100)
       this.audio.addEventListener('timeupdate', () => this.tick())
-      this.audio.addEventListener('ended', () => this.next(true))
+      this.audio.addEventListener('ended', () => { this._reportEvent('complete'); this.next(true) })
       this.audio.addEventListener('pause', () => this.setPlayIcon(false))
       this.audio.addEventListener('playing', () => { this.setPlayIcon(true); this.applyFmRate(); this.onPlayOk() })
       this.audio.addEventListener('error', () => this.onPlayError())
@@ -4490,12 +4729,34 @@ kuwo.cn/playlist_detail/280301309</pre>
       this._skips = []
       this._errSeq = 0
     },
+    // C1：行为质量事件上报（失败静默，绝不影响播放）。trackKey 用稳定身份：
+    // 在线曲 source_rid，本地曲 name|singer（与服务端口味画像口径一致）。
+    _eventKey(t) {
+      if (!t) return ''
+      if (t.kind === 'online' || t.online) return String(t.source || '') + '_' + String(t.rid || '')
+      return String(t.name || '') + '|' + String(t.singer || '')
+    },
+    _reportEvent(event, extra) {
+      const t = this.cur
+      if (!t) return
+      const body = Object.assign({
+        trackKey: this._eventKey(t),
+        event,
+        positionMs: Math.round((this.audio.currentTime || 0) * 1000),
+        durationMs: Math.round((this.audio.duration || 0) * 1000),
+        recommend: !!(t && t._fromRecommend),
+      }, extra || {})
+      api('/api/listen-event', { method: 'POST', body }).catch(() => {})
+    },
     start() {
       const t = this.queue[this.index]
       if (!t) return
       this.cur = t
+      this._lastReportT = 0 // C1：每首曲目重置进度上报节流
       $('#player').hidden = false
       document.body.classList.add('has-player')
+      // C1：开始播放记一笔（推荐来源曲目带 recommend 标记，用于推荐收藏率）
+      this._reportEvent('play')
       if (t.kind === 'online') {
         // 在线源：经 NAS 中转拉流（第三方直链不暴露给浏览器）
         this.audio.src = BASE + '/web/media/online/' + encodeURIComponent(t.source) + '/' + encodeURIComponent(t.rid) + '?k=' + encodeURIComponent(token)
@@ -4531,12 +4792,18 @@ kuwo.cn/playlist_detail/280301309</pre>
       if (this.mode === 'shuffle') ni = this._nextShuffle()
       else ni = (this.index + 1) % this.queue.length
       if (!auto && ni === this.index && this.queue.length === 1) return
+      // C1：手动切走且未听完（进度 < 80%）记一次 skip；自动续播(ended)不计
+      if (!auto && this.audio.duration && this.audio.currentTime < this.audio.duration * 0.8) {
+        this._reportEvent('skip')
+      }
       this.index = ni
       this.start()
     },
     prev() {
       if (!this.queue.length) return
       if (this.audio.currentTime > 3) { this.audio.currentTime = 0; return }
+      // C1：手动上一首同样视为跳过（进度已 < 3s，仍是中途放弃）
+      if (this.audio.duration) this._reportEvent('skip')
       this.index = (this.index - 1 + this.queue.length) % this.queue.length
       this.start()
     },
@@ -4577,6 +4844,8 @@ kuwo.cn/playlist_detail/280301309</pre>
         try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d) }) } catch {}
       }
       if (!this._lastSaveT || c - this._lastSaveT > 15) { this._lastSaveT = c; this.saveQ(c) }
+      // C1：每 15 秒上报一次进度，作为「有效收听」判据（≥30s 或完播）
+      if (!this._lastReportT || c - this._lastReportT >= 15) { this._lastReportT = c; this._reportEvent('progress') }
       syncLyric(this)
     },
     renderNp() {

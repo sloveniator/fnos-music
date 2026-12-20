@@ -1396,6 +1396,44 @@ const loadRegistry = async (refresh) => {
 
 $('#btn-reg-refresh').addEventListener('click', () => loadRegistry(true))
 
+// ⚡ 一键更新：调用后端 auto-update/run，自动完成 刷新清单→升级已装→导入候选并启用→探活筛选→删除失效源。
+// 该接口含逐源探活（每源最多 12s、并发 4），全程可能 10~40 秒，按钮置灰防重复点击。
+$('#btn-reg-auto').addEventListener('click', async () => {
+  const btn = $('#btn-reg-auto')
+  if (btn.disabled) return
+  btn.disabled = true
+  const oldTxt = btn.textContent
+  btn.textContent = '更新中…'
+  $('#reg-note').textContent = '⚡ 正在一键更新：刷新清单 → 升级已装 → 导入候选 → 探活筛选…（约 10~40 秒）'
+  try {
+    const r = await api('/admin/api/library/auto-update/run', { method: 'POST' })
+    const d = r.data || {}
+    if (d.ok === false) {
+      $('#reg-note').innerHTML = '<span style="color:var(--danger)">❌ ' + esc(d.error || '更新失败') + '</span>'
+      toast('一键更新失败: ' + (d.error || '未知错误'), 4200)
+    } else {
+      const res = d.result || {}
+      const parts = []
+      if (res.imported) parts.push('导入 ' + res.imported)
+      if (res.upgraded) parts.push('升级 ' + res.upgraded)
+      if (res.removed && res.removed.length) parts.push('删除失效 ' + res.removed.length)
+      if (res.kept) parts.push('保留可用 ' + res.kept.length)
+      const summary = parts.length ? parts.join(' · ') : '源已是最新，无需变更'
+      toast('一键更新完成：' + summary, 4200)
+      $('#reg-note').innerHTML = '✅ ' + esc(summary) + ' · ' + new Date().toLocaleString('zh-CN')
+      // 刷新清单与已安装列表，让状态立刻反映结果
+      await loadUserSources()
+      await loadRegistry(false)
+    }
+  } catch (err) {
+    $('#reg-note').innerHTML = '<span style="color:var(--danger)">❌ ' + esc(err.message) + '</span>'
+    toast('一键更新失败: ' + err.message, 4200)
+  } finally {
+    btn.disabled = false
+    btn.textContent = oldTxt
+  }
+})
+
 $('#reg-tbody').addEventListener('change', (e) => {
   if (e.target.classList.contains('reg-ck')) updateRegApply()
 })
