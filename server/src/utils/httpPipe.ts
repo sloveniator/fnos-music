@@ -55,6 +55,66 @@ const contentDisposition = (filename: string): string => {
  */
 export interface PipeOptions { download?: boolean, filename?: string, contentType?: string }
 
+/**
+ * 整包拉取一个上游 URL（跟随 3xx，上限 maxBytes），返回响应体与最终 Content-Type。
+ * 供「需要完整文件才能处理」的场景复用（汽水加密流解密：必须解析 moov 样本表 + senc，
+ * 无法像 pipeHttpStream 那样逐块透传）。与流式透传分离，避免把整包缓冲塞进 pipe 路径。
+ */
+export const fetchWholeBuffer = async (
+  target: string,
+  extraHeaders: Record<string, string> = {},
+  maxBytes = 200 * 1024 * 1024,
+): Promise<{ buf: Buffer, contentType: string }> => {
+  let u: URL
+  try {
+    u = new URL(target)
+  } catch {
+    throw new Error('Bad upstream url')
+  }
+  if (u.protocol != 'http:' && u.protocol != 'https:') throw new Error('Bad upstream protocol')
+  const headers: http.OutgoingHttpHeaders = {
+    'User-Agent': UA,
+    Accept: '*/*',
+    'Accept-Encoding': 'identity',
+    ...extraHeaders,
+  }
+  let lastContentType = 'application/octet-stream'
+  for (let hop = 0; hop < 6; hop++) {
+    const m = u.protocol == 'https:' ? https : http
+    const pr = await new Promise<http.IncomingMessage>((resolve, reject) => {
+      const rq = m.request(u, { method: 'GET', headers, timeout: 30_000 }, (r) => resolve(r))
+      rq.on('timeout', () => rq.destroy(new Error('upstream timeout')))
+      rq.on('error', reject)
+      rq.end()
+    })
+    const sc = pr.statusCode ?? 0
+    const loc = typeof pr.headers.location == 'string' ? pr.headers.location : ''
+    const ct = pr.headers['content-type'] ?? 'application/octet-stream'
+    if (sc >= 300 && sc < 400) {
+      if (!loc || hop >= 5) { pr.resume(); throw new Error('upstream redirect not followed') }
+      let next: URL
+      try { next = new URL(loc, u) } catch { pr.resume(); throw new Error('Bad upstream redirect url') }
+      if (next.protocol != 'http:' && next.protocol != 'https:') { pr.resume(); throw new Error('Bad upstream redirect protocol') }
+      lastContentType = ct
+      pr.resume()
+      u = next
+      continue
+    }
+    if (sc >= 400) { pr.resume(); throw new Error('上游返回 ' + sc) }
+    const chunks: Buffer[] = []
+    let received = 0
+    for await (const value of pr as any as AsyncIterable<Buffer>) {
+      if (!value?.length) continue
+      received += value.length
+      if (received > maxBytes) { pr.destroy(new Error('文件超过大小上限')); throw new Error('文件超过大小上限') }
+      chunks.push(Buffer.from(value))
+    }
+    if (received <= 0) throw new Error('下载内容为空')
+    return { buf: Buffer.concat(chunks), contentType: ct }
+  }
+  throw new Error('upstream redirect loop')
+}
+
 export const pipeHttpStream = (
   req: http.IncomingMessage,
   res: http.ServerResponse,

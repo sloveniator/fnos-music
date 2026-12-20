@@ -59,7 +59,34 @@ const eapiPost = async (url: string, data: unknown): Promise<any> => {
 
 const joinSinger = (ar: any[]): string => (Array.isArray(ar) ? ar.map((a) => String(a?.name ?? '')).filter(Boolean).join('、') : '')
 
-export const wySearch = async (keyword: string, page: number, size: number): Promise<OnlineSearchResult> => {
+// 网易云单曲搜索。2026-12-19 实测：eapi /api/search/song/list/page 已失效（恒 code=400、0 资源），
+// 迁移到 weapi /weapi/search/get（type=1，实测 code=200、返回 songs+songCount）；eapi 保留为降级。
+const wySearchFromWeapi = async (keyword: string, page: number, size: number): Promise<OnlineSearchResult> => {
+  const json = await weapiPost('/weapi/search/get', {
+    s: keyword,
+    type: 1,
+    offset: size * (page - 1),
+    limit: size,
+    total: page == 1 ? true : false,
+  })
+  const songs: any[] = Array.isArray(json.result?.songs) ? json.result.songs : []
+  const list: OnlineItem[] = []
+  for (const s of songs) {
+    if (!s?.id) continue
+    list.push({
+      source: 'wy',
+      id: String(s.id),
+      name: String(s.name || '未知歌曲'),
+      singer: joinSinger(Array.isArray(s.artists) ? s.artists : s.ar),
+      album: String(s.album?.name || ''),
+      intervalMs: parseInt(String(s.duration ?? s.dt ?? '0'), 10) || 0,
+      pic: /^https?:\/\//.test(String(s.album?.picUrl ?? '')) ? String(s.album.picUrl) : null,
+    })
+  }
+  return { list, total: parseInt(String(json.result?.songCount ?? '0'), 10) || list.length, page, size }
+}
+
+const wySearchFromEapi = async (keyword: string, page: number, size: number): Promise<OnlineSearchResult> => {
   const json = await eapiPost('/api/search/song/list/page', {
     keyword,
     needCorrect: '1',
@@ -85,6 +112,15 @@ export const wySearch = async (keyword: string, page: number, size: number): Pro
     })
   }
   return { list, total: parseInt(String(json.data?.totalCount ?? '0'), 10) || 0, page, size }
+}
+
+export const wySearch = async (keyword: string, page: number, size: number): Promise<OnlineSearchResult> => {
+  try {
+    return await wySearchFromWeapi(keyword, page, size)
+  } catch {
+    // weapi 失效时降级 eapi（历史通道）；两者都失败才向上抛
+    return await wySearchFromEapi(keyword, page, size)
+  }
 }
 
 /** 网易云专辑搜索（公开老 API /api/search/get/web，type=10） */

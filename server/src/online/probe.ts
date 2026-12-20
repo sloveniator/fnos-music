@@ -16,13 +16,41 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 const PROBE_TIMEOUT = 5000
 const DEAD_HOST_TTL = 5 * 60 * 1000
+const AUDIO_EXTENSION_RE = /\.(?:mp3|m4a|aac|flac|wav|ogg|oga|opus|webm|mp4)$/i
+const GENERIC_BINARY_TYPES = new Set(['application/octet-stream', 'binary/octet-stream'])
 
 /** hostname → 判死时间戳（黑名单内直接判不可用，不再探） */
 const deadHosts = new Map<string, number>()
 
+const responseFileName = (res: Response, u: URL): string => {
+  const disposition = res.headers.get('content-disposition') || ''
+  const encoded = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(disposition)?.[1]
+  if (encoded) {
+    const raw = encoded.trim().replace(/^"|"$/g, '')
+    try { return decodeURIComponent(raw) } catch { return raw }
+  }
+  const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(disposition)?.[1]
+  return plain || u.pathname
+}
+
 /**
- * 探活：能取到 2xx/3xx 落地的音频类响应即视为可用。
- * HTML 响应（错误页/防盗链页）判不可用——第三方源处理失效时普遍返回这种。
+ * 正向判定：2xx 之外，还必须有可识别的媒体证据。
+ * 优先信任明确的 audio/*；无 MIME 或通用二进制时，只接受 URL/Content-Disposition
+ * 中明确的音频扩展名。JSON、HTML、纯文本等错误响应一律拒绝。
+ */
+const isPlayableResponse = (res: Response, u: URL): boolean => {
+  if (res.status !== 200 && res.status !== 206) return false
+  const ct = String(res.headers.get('content-type') ?? '').toLowerCase().split(';')[0].trim()
+  if (ct.startsWith('audio/')) return true
+  const name = responseFileName(res, u)
+  if ((ct === 'video/mp4' || ct === 'application/mp4') && AUDIO_EXTENSION_RE.test(name)) return true
+  if ((!ct || GENERIC_BINARY_TYPES.has(ct)) && AUDIO_EXTENSION_RE.test(name)) return true
+  return false
+}
+
+/**
+ * 探活：能取到落地且具备音频证据的响应才视为可用。
+ * 只排除 HTML 会把 JSON 错误页等响应误判为音频，导致播放器拿到错误内容。
  */
 export const probePlayableUrl = async (rawUrl: string, referer?: string): Promise<boolean> => {
   let u: URL
@@ -39,8 +67,7 @@ export const probePlayableUrl = async (rawUrl: string, referer?: string): Promis
     const ct = String(res.headers.get('content-type') ?? '').toLowerCase()
     // 只关心响应头：立刻取消，避免把整首歌拉下来
     try { await res.body?.cancel() } catch { /* ignore */ }
-    // 200 正常、206 部分内容；304/3xx 已被 follow 消化。text/html = 错误页
-    const ok = (res.status === 200 || res.status === 206) && !ct.includes('text/html')
+    const ok = isPlayableResponse(res, u)
     if (!ok) {
       deadHosts.set(u.hostname, Date.now())
       accessLog.warn(`直链探活失败（${res.status} ${ct || 'no-ct'}）：${u.hostname}${u.pathname.substring(0, 60)}`)
