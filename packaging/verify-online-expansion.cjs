@@ -159,32 +159,34 @@ test('FM channel directory falls back to static list when Qishui feed/mode fails
   assert.ok(cached.some(c => c.key === 'scene_mode_emo'), 'channel cache stays within TTL')
   fmClearChannelCache()
   const recovered = await fmChannels()
-  // 第二十一阶段：FM 顶部三频道（fresh/fm/familiar）恒定前置于场景目录，
-  // 不依赖 feed/mode（客户端硬编码 + discover/mix），故恢复目录 = 三频道 + 汽水动态 one/two
+  // 2026-12-20 主人拍板：FM 页不再显示顶部三频道卡，但三频道保留为隐藏频道
+  // （isFmTab 仍识别、fm/next 仍可开台，兼容历史 gusi-fm-key），故目录顺序不变。
   assert.deepEqual(recovered.map(c => c.key), ['fresh', 'fm', 'familiar', 'one', 'two'],
-    'recovered directory must lead with the three FM tabs then Qishui feed/mode channels')
+    'recovered directory keeps hidden FM tabs then Qishui feed/mode channels')
 })
 
-test('FM three tabs (fresh/fm/familiar) always present and ordered ahead of scene channels (stage 21)', async () => {
-  const { fmChannels, fmClearChannelCache, isFmTab } = require(root + 'online/fm')
+test('FM three tabs stay hidden but resolvable (2026-12-20 UI removal)', async () => {
+  const { fmChannels, fmClearChannelCache, isFmTab, fmChannel } = require(root + 'online/fm')
   fmClearChannelCache()
-  // 汽水 feed/mode 完全失效时，三频道仍必须在目录最前（对标汽水 APP 顶部 tab）
   feedModes = false
   let list = await fmChannels()
+  // 三频道仍在目录最前（隐藏频道，前端不再渲染 tab 条）
   assert.deepEqual(list.slice(0, 3).map(c => c.key), ['fresh', 'fm', 'familiar'],
-    'three FM tabs must lead the directory even when feed/mode is dead')
+    'hidden FM tabs must still lead the directory even when feed/mode is dead')
   assert.equal(list[0].name, '新鲜模式')
   assert.equal(list[1].name, '推荐频道')
   assert.equal(list[2].name, '熟悉模式')
   assert.ok(list.slice(0, 3).every(c => c.tab), 'three tabs must carry tab marker')
   assert.ok(list.slice(3).every(c => !c.tab), 'scene channels must not carry tab marker')
   assert.ok(['fresh', 'fm', 'familiar'].every(isFmTab) && !isFmTab('scene_mode_emo'), 'isFmTab must recognize exactly the three tabs')
-  // 汽水恢复后三频道仍前置，且场景频道跟在其后（mock feed/mode 返回 one/two）
+  // 隐藏频道仍可单独解析（历史 gusi-fm-key 恢复依赖）
+  assert.equal((await fmChannel('familiar'))?.name, '熟悉模式')
+  // 汽水恢复后三频道仍在，且场景频道跟在其后（mock feed/mode 返回 one/two）
   feedModes = true
   fmClearChannelCache()
   list = await fmChannels()
   assert.deepEqual(list.slice(0, 3).map(c => c.key), ['fresh', 'fm', 'familiar'],
-    'three FM tabs must lead even when feed/mode is alive')
+    'hidden FM tabs must still lead even when feed/mode is alive')
   assert.ok(list.some(c => c.key === 'one') && list.some(c => c.key === 'two'), 'scene channels must follow the tabs')
 })
 

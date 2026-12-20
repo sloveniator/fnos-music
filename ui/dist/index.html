@@ -208,36 +208,32 @@
         </div>
 
         <div class="card mt">
-          <div class="page-head"><h3>第三方 JS 音源（服务端执行）</h3><div class="btns">
-            <button id="btn-us-add" class="btn primary">＋ 添加脚本</button>
-          </div></div>
-          <p class="muted-note">社区音源脚本（Flower/Huibq/LX/QDY/SixYin 等）在服务端沙箱执行，Web / 移动端共用解析链。启用即后台预热。</p>
-          <table class="table">
-            <thead><tr><th>名称</th><th>能力</th><th>状态</th><th>操作</th></tr></thead>
-            <tbody id="us-tbody"></tbody>
-          </table>
-        </div>
-
-        <div class="card mt">
-          <div class="page-head"><h3>公开源仓库（批量抓取 / 升级）</h3><div class="btns">
-            <button id="btn-reg-auto" class="btn primary">⚡ 一键更新</button>
+          <div class="page-head"><h3>音源配置</h3><div class="btns">
+            <button id="btn-us-add" class="btn">＋ 添加脚本</button>
             <button id="btn-reg-refresh" class="btn">刷新列表</button>
-            <button id="btn-reg-apply" class="btn" disabled>导入 / 升级所选</button>
+            <button id="btn-reg-auto" class="btn primary">⚡ 一键更新</button>
           </div></div>
-          <p class="muted-note"><b>一键更新</b>：自动完成刷新清单 → 升级已装源 → 导入候选并启用 → 探活筛选 → 删除失效源，全程无需手动勾选。下面的手动勾选导入为高级选项。</p>
+          <p class="muted-note">所有音源（公开仓库导入 / 手动添加 / 网页下载的脚本）统一列在这张表里。社区音源脚本（Flower/Huibq/LX/QDY/SixYin 等）在服务端沙箱执行，Web / 移动端共用解析链，启用即后台预热。</p>
+          <p class="muted-note"><b>⚡ 一键更新</b>：自动完成刷新清单 → 升级已装源 → 导入候选并启用 → 探活筛选 → 删除失效源，全程无需手动勾选。</p>
           <div class="chips" id="reg-repos"></div>
-          <div class="in-row">
-            <input id="reg-add-repo" placeholder="追加仓库：owner/repo 或 GitHub 仓库地址">
-            <button id="btn-reg-add" class="btn">添加仓库</button>
-          </div>
+          <details class="reg-adv">
+            <summary>高级选项（手动勾选导入 / 升级 · 管理仓库）</summary>
+            <div class="in-row">
+              <input id="reg-add-repo" placeholder="追加仓库：owner/repo 或 GitHub 仓库地址">
+              <button id="btn-reg-add" class="btn">添加仓库</button>
+            </div>
+            <div class="in-row" style="margin-top:8px">
+              <button id="btn-reg-apply" class="btn" disabled>导入 / 升级所选</button>
+              <label class="reg-enable"><input type="checkbox" id="reg-enable"> 新入库的源直接启用（默认只入库、不启用）</label>
+            </div>
+          </details>
           <table class="table">
             <thead><tr>
-              <th class="chk"><input type="checkbox" id="reg-all" title="全选可入库 / 可升级的源"></th>
-              <th>音源</th><th>本地版本</th><th>仓库版本</th><th>体积</th><th>状态</th><th>来源</th>
+              <th class="chk"></th>
+              <th>音源</th><th>来源</th><th>版本</th><th>状态</th><th>操作</th>
             </tr></thead>
-            <tbody id="reg-tbody"></tbody>
+            <tbody id="src-tbody"></tbody>
           </table>
-          <label class="reg-enable"><input type="checkbox" id="reg-enable"> 新入库的源直接启用（默认只入库、不启用）</label>
           <p class="muted-note" id="reg-note"></p>
         </div>
       </section>

@@ -14,7 +14,7 @@ import { getTargetUsage } from '@/library/usage'
 import { getAddress } from '@/utils/tools'
 import { buildSourceScript } from './source-script'
 import { resolveFromUserSources, listUserSources, saveUserSource, deleteUserSource, setUserSourceEnabled, testUserSource, getUserSource, readScript } from '@/online/user-source'
-import { listRemoteSources, applyRemoteSources, loadRegistries, addRegistry, removeRegistry } from '@/online/source-registry'
+import { listRemoteSources, applyRemoteSources, loadRegistries, addRegistry, removeRegistry, repatchRegistryCache } from '@/online/source-registry'
 import { getAutoUpdateState, setAutoUpdateEnabled, runAutoUpdate } from '@/online/auto-update'
 import { getTenantSettings, saveTenantSettings, saveAdminTenantDirs, startTenantScan, getTenantScanState, tenantLibraryStats, listTenants, safeUserName } from '@/library/tenant'
 import { findRegisteredUser, listRegisteredUsers } from '@/user/register'
@@ -851,11 +851,20 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     return true
   }
 
-  // POST /admin/api/library/source-registries/apply  { keys: [...], enable?, refresh? }
+  // POST /admin/api/library/source-registries/apply  { keys: [...], enable?, refresh?, action? }
   // 批量下载并入库：新装按 enable 决定启用与否，升级保留原有启用状态。
+  // action=remove 时 keys 传仓库 id（owner/repo），只从仓库清单移除，不动已装脚本。
   if (method == 'POST' && p == '/admin/api/library/source-registries/apply') {
     let body: any
     try { body = JSON.parse(await readBody(req)) } catch { fail(res, 400, 'invalid body'); return true }
+    if (String(body?.action ?? '') === 'remove') {
+      const id = String(body?.id ?? '').trim()
+      if (!id) { fail(res, 400, '缺少仓库 id'); return true }
+      const removed = removeRegistry(id)
+      repatchRegistryCache()
+      ok(res, { removed, registries: loadRegistries(), list: listUserSources() })
+      return true
+    }
     const keys = Array.isArray(body?.keys) ? body.keys.map((x: any) => String(x)) : []
     if (!keys.length) { fail(res, 400, '未选择要处理的音源'); return true }
     const results = await applyRemoteSources(keys, { enable: !!body?.enable, refresh: !!body?.refresh })
@@ -878,6 +887,7 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
   }
   if (method == 'POST' && p == '/admin/api/library/auto-update/run') {
     const r = await runAutoUpdate()
+    // result.list 可能含快照（listUserSources），直接透传供前端刷新合并列表
     ok(res, { ...r, state: getAutoUpdateState() })
     return true
   }

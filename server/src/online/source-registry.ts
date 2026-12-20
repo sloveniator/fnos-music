@@ -412,6 +412,12 @@ const repatchCacheLocalState = (): void => {
   if (changed) persistCache(c)
 }
 
+/** 仓库配置变化（移除仓库）后让缓存失效，下次 GET 重新抓取 */
+export const repatchRegistryCache = (): void => {
+  cache = null
+  try { fs.unlinkSync(cacheFile()) } catch { /* 不存在就算了 */ }
+}
+
 /**
  * 批量入库 / 升级。key 为仓库目录名（与本地 id 对齐，升级即原地覆盖）。
  * enable 只对「新装」生效：升级永远保留用户当前的启用状态。

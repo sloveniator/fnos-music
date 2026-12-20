@@ -111,8 +111,9 @@ const mapLimit = async <T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
   return out
 }
 
-/** 一轮更新：首次导入 + 升级 + 探活删除。返回是否成功（失败不动现有源） */
-export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; result?: AutoUpdateState['lastResult'] }> => {
+/** 一轮更新：首次导入 + 升级 + 探活删除。返回是否成功（失败不动现有源）
+ *  result.list = 本轮结束后的已装源快照（供后台「一键更新」后直接刷新合并列表） */
+export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; result?: AutoUpdateState['lastResult'] & { list?: ReturnType<typeof listUserSources> } }> => {
   state.lastRunAt = Date.now()
   state.runCount++
   try {
@@ -160,6 +161,8 @@ export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; re
       removed: safeToRemove,
       kept,
     }
+    // 快照：本轮结束后的已装源列表，后台一键更新后直接用它刷新合并表格
+    ;(result as AutoUpdateState['lastResult'] & { list?: any }).list = listUserSources()
     state.lastResult = result
     state.lastSuccessAt = Date.now()
     state.lastError = undefined

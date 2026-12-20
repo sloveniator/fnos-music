@@ -3699,6 +3699,8 @@ kuwo.cn/playlist_detail/280301309</pre>
   // 已变更、建池恒为空，改用免登录可用的酷我源），返回的曲目自带 source='kw'，播放链路直接兼容。
   let fmChannelsCache = []
 
+  // 2026-12-20 主人拍板：自动播放恒开，开关 UI 全部移除（FM 页 + 设置页）。
+  // 保留对历史 gusi-fm-auto='0' 的兼容：旧版本手动关过的用户仍尊重其选择。
   const fmAutoOn = () => localStorage.getItem('gusi-fm-auto') !== '0'
 
   async function loadFmChannels(force) {
@@ -3765,35 +3767,6 @@ kuwo.cn/playlist_detail/280301309</pre>
       if (on && !badge) c.insertBefore(el('span', 'fm-playing', '播放中'), c.firstChild)
       if (!on && badge) badge.remove()
     })
-    paintFmTab()
-  }
-
-  /**
-   * FM 顶部三 tab（对标汽水 APP：新鲜模式/熟悉模式/推荐频道）。
-   * 点 tab = 开台对应频道；当前播放频道若在三 tab 内则高亮对应 tab。
-   */
-  function fmTabBar(tabs) {
-    const bar = el('div', 'fm-tabbar')
-    for (const ch of tabs) {
-      const b = el('button', 'fm-tab', ch.name)
-      b.dataset.key = ch.key
-      b.onclick = () => { startFm(ch.key) }
-      bar.appendChild(b)
-    }
-    return bar
-  }
-
-  /** tab 高亮跟随当前播放频道（开台/换台后调用；不在三 tab 内则全部取消高亮） */
-  function paintFmTab() {
-    const cur = player.fm ? player.fm.key : ''
-    document.querySelectorAll('.fm-tab').forEach((b) => {
-      b.classList.toggle('on', !!cur && b.dataset.key === cur)
-    })
-  }
-
-  /** 场景区块小标题（与顶部三 tab 区分，对标汽水 APP 的「场景模式」分区） */
-  function fmSectionTitle(text) {
-    return el('div', 'fm-section', text)
   }
 
   /** 无手势自动播放被浏览器拦截时的「继续收听」浮条（点一下即恢复，符合 autoplay 策略） */
@@ -3829,25 +3802,11 @@ kuwo.cn/playlist_detail/280301309</pre>
   routes.fm = async () => {
     setActiveNav('fm')
     const v = $('#view')
-    // 顶部介绍横幅已删除（同上）：进来直接是「自动播放开关 + 频道网格」。
+    // 2026-12-20 主人拍板：顶部介绍横幅、自动播放开关、三频道 tab、「场景模式」标题全部移除，
+    // 进来直接是频道网格；自动播放恒开（fmAutoOn 仅兼容历史 gusi-fm-auto=0 的旧值）。
     // FM 内容源栈固定（汽水优先→酷我兜底，2026-12-20 架构修正），不受在线音乐源开关影响，
     // 故不再需要「在线源未启用」警告条；进页面仍重拉一次源清单刷新 onlineSourcesCache（在线搜索页共用）。
     await refreshFmSources()
-
-    const row = el('div', 'fm-autorow')
-    const lbl = el('label', 'set-toggle')
-    const cb = document.createElement('input')
-    cb.type = 'checkbox'
-    cb.checked = fmAutoOn()
-    cb.onchange = () => {
-      localStorage.setItem('gusi-fm-auto', cb.checked ? '1' : '0')
-      toast(cb.checked ? '已开启：打开应用自动播放 FM' : '已关闭：打开应用自动播放 FM')
-    }
-    lbl.appendChild(cb)
-    lbl.appendChild(el('span', 'set-toggle-track'))
-    row.appendChild(lbl)
-    row.appendChild(el('span', 'fm-auto-hint', '打开网页/APP 自动播放（无手势时浏览器会拦截，点一下浮条「继续收听」即可）'))
-    v.appendChild(row)
 
     const grid = el('div', 'fm-grid')
     v.appendChild(grid)
@@ -3859,17 +3818,10 @@ kuwo.cn/playlist_detail/280301309</pre>
         grid.appendChild(el('div', 'fm-empty', '未取到频道'))
         return
       }
-      // 对标汽水 APP：顶部三 tab（新鲜模式/熟悉模式/推荐频道）+ 下方场景模式网格。
-      // 三频道由服务端按 tab 字段标记并前置于目录（fresh/fm/familiar），此处按 tab 分流。
-      const tabs = list.filter(c => c.tab)
+      // 三频道（fresh/fm/familiar，服务端 tab 标记）不再显示，只渲染场景频道网格。
+      // 三频道仍保留为隐藏频道（历史 gusi-fm-key 指向它们时自动播放可恢复）。
       const scenes = list.filter(c => !c.tab)
-      if (tabs.length) {
-        v.insertBefore(fmTabBar(tabs), grid)
-      }
-      if (scenes.length) {
-        v.insertBefore(fmSectionTitle('场景模式'), grid)
-      }
-      for (const ch of list) grid.appendChild(fmCard(ch))
+      for (const ch of scenes) grid.appendChild(fmCard(ch))
       paintFmCurrent()
     } catch (e) {
       grid.innerHTML = ''
@@ -3951,22 +3903,10 @@ kuwo.cn/playlist_detail/280301309</pre>
     pbPref.appendChild(pbGrid)
     v.appendChild(pbPref)
 
-    // FM 电台
+    // FM 电台（2026-12-20 主人拍板：自动播放恒开，开关移除）
     const fmSec = el('section', 'set-section')
     fmSec.appendChild(el('h3', 'set-sec-h', 'FM 电台'))
     const fmGrid = el('div', 'set-grid')
-    fmGrid.appendChild(el('span', 'set-k', '打开自动播放'))
-    const fmToggle = el('label', 'set-toggle')
-    const fmCb = document.createElement('input')
-    fmCb.type = 'checkbox'
-    fmCb.checked = fmAutoOn()
-    fmCb.onchange = () => {
-      localStorage.setItem('gusi-fm-auto', fmCb.checked ? '1' : '0')
-      toast(fmCb.checked ? '已开启：打开应用自动播放 FM' : '已关闭：打开应用自动播放 FM')
-    }
-    fmToggle.appendChild(fmCb)
-    fmToggle.appendChild(el('span', 'set-toggle-track'))
-    fmGrid.appendChild(fmToggle)
     fmGrid.appendChild(el('span', 'set-k', '上次频道'))
     fmGrid.appendChild(el('span', 'set-v', localStorage.getItem('gusi-fm-name') || '未开台'))
     fmGrid.appendChild(el('span', 'set-k', '频道目录'))
@@ -4392,10 +4332,10 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.audio.volume = (parseInt(localStorage.getItem('gusi-vol') ?? '80', 10)) / 100
       $('#vol').value = Math.round(this.audio.volume * 100)
       this.audio.addEventListener('timeupdate', () => this.tick())
-      this.audio.addEventListener('ended', () => { this._reportEvent('complete'); this.next(true) })
+      this.audio.addEventListener('ended', () => { console.warn('[FM-DIAG] ended', { idx: this.index, dur: this.audio.duration, cur: this.audio.currentTime, qLen: this.queue.length }); this._reportEvent('complete'); this.next(true) })
       this.audio.addEventListener('pause', () => this.setPlayIcon(false))
-      this.audio.addEventListener('playing', () => { this.setPlayIcon(true); this.applyFmRate(); this.onPlayOk() })
-      this.audio.addEventListener('error', () => this.onPlayError())
+      this.audio.addEventListener('playing', () => { console.warn('[FM-DIAG] playing', { idx: this.index }); this.setPlayIcon(true); this.applyFmRate(); this.onPlayOk() })
+      this.audio.addEventListener('error', () => { const e = this.audio.error; console.warn('[FM-DIAG] error', { idx: this.index, code: e && e.code, msg: e && e.message, src: (this.audio.src||'').slice(-60) }); this.onPlayError() })
       // 断点恢复：元数据就绪后跳回上次位置（仅一次）
       this.audio.addEventListener('loadedmetadata', () => {
         if (this._pendingAt && this.audio.duration && this._pendingAt > 1 && this._pendingAt < this.audio.duration - 1) {
@@ -4704,7 +4644,19 @@ kuwo.cn/playlist_detail/280301309</pre>
     onPlayError() {
       const t = this.cur
       if (!t) return
+      console.warn('[FM-DIAG] onPlayError', { name: t.name, kind: t.kind, qLen: this.queue.length, errSeq: this._errSeq, retried: this._errRetry })
       if (!this._skips) this._skips = []
+      // 修复①：同一首在线曲因网络抖动/瞬时错误失败时，先原地重试 1 次（换 src 触发重新加载），
+      // 避免一首偶发失败就把整队列快速扫完。重试只针对在线曲（本地曲失败多半是真坏了）。
+      if (t.kind === 'online' && !this._errRetry) {
+        this._errRetry = String(t.rid || t.id)
+        console.warn('[FM-DIAG] retry same track', t.name)
+        this.audio.load() // 重新加载当前 src
+        this.audio.play().catch(() => {})
+        return
+      }
+      // 已经重试过（或本地曲）：记跳过，换下一首
+      this._errRetry = null
       if (this._skips.length < 6) this._skips.push(t.name)
       if (this.queue.length <= 1) {
         this.audio.pause()
@@ -4713,9 +4665,23 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
       this.index = (this.index + 1) % this.queue.length
       if (++this._errSeq >= this.queue.length) {
-        this.audio.pause()
+        // 修复②：FM 队列扫完一圈仍无一首可播 → 主动向服务端要新批次，而不是直接暂停卡死。
+        // 只有非 FM（普通队列）或 refill 也救不回来时才暂停。
         this._errSeq = 0
         this._skips = []
+        if (this.fm && !this.fm.refilling) {
+          console.warn('[FM-DIAG] queue exhausted, refilling')
+          this.fmRefill()
+          // 给 refill 一点时间；若 1.5s 后队列仍无新增且当前曲仍报错，再暂停
+          setTimeout(() => {
+            if (this._errSeq === 0 && this.audio.error) {
+              this.audio.pause()
+              toast('FM 暂时取不到可播曲目，请稍后再试', true)
+            }
+          }, 1500)
+          return
+        }
+        this.audio.pause()
         toast('队列里没有可播放的曲目（已尝试全部）', true)
         return
       }
@@ -4751,7 +4717,9 @@ kuwo.cn/playlist_detail/280301309</pre>
     start() {
       const t = this.queue[this.index]
       if (!t) return
+      console.warn('[FM-DIAG] start', { idx: this.index, name: t.name, kind: t.kind, qLen: this.queue.length, fm: !!this.fm })
       this.cur = t
+      this._errRetry = null // 修复①：切歌时清除「同一首重试」标记，避免上一首的重试状态残留
       this._lastReportT = 0 // C1：每首曲目重置进度上报节流
       $('#player').hidden = false
       document.body.classList.add('has-player')

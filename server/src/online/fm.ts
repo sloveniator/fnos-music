@@ -201,8 +201,9 @@ export const fmChannels = async (): Promise<FmChannel[]> => {
     list = FALLBACK_CHANNELS
   }
   if (!list.length) list = FALLBACK_CHANNELS
-  // 三频道前置（对标汽水 APP 顶部 tab）。三频道是客户端硬编码 + discover/mix，不依赖 feed/mode，
-  // 故无论 feed/mode 是否失效都恒定存在；同时过滤场景目录里可能重复的同名 key（防呆）。
+  // 2026-12-20 主人拍板：FM 页不再显示顶部三频道卡（新鲜/熟悉/推荐）与「场景模式」标题，
+  // 只保留场景频道网格；但三频道本身保留为隐藏频道（isFmTab 仍识别、fm/next 仍可开台），
+  // 兼容历史 gusi-fm-key 指向它们时的自动播放恢复。
   const tabKeys = new Set(FM_TABS.map((t) => t.key))
   list = [...FM_TABS, ...list.filter((c) => !tabKeys.has(c.key))]
   // 兜底频道也缓存（同 TTL）：汽水恢复后下次过期重新探活即可切回，避免失效期反复打坏接口

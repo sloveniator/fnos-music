@@ -1081,7 +1081,8 @@ const loadSources = async () => {
       sourceState.scriptSources = [...sel]
     })
     await loadUserSources()
-    if (!regState.list.length) await loadRegistry(false)
+    // 合并列表：先读本地缓存的公开清单渲染，缓存没有再抓一次（后台打开即见全量）
+    await loadRegistry(false)
   } catch (err) {
     toast('音源配置加载失败: ' + err.message)
   }
@@ -1140,32 +1141,40 @@ $('#btn-script-download').addEventListener('click', () => {
   document.body.appendChild(a); a.click(); a.remove()
 })
 
-// 第三方 JS 音源
+// 第三方 JS 音源（本地已装脚本）
 const loadUserSources = async () => {
   try {
     const r = await api('/admin/api/library/user-sources', { method: 'GET' })
     sourceState.userSources = r.data.list || []
-    renderUserSources()
+    renderSourcesTable()
   } catch (err) { toast(err.message) }
 }
 
-const renderUserSources = () => {
-  const tb = $('#us-tbody')
-  const list = sourceState.userSources
-  if (!list.length) {
-    tb.innerHTML = '<tr><td colspan="4" class="empty">未添加第三方音源脚本。点击右上「添加脚本」，粘贴社区音源（如 Flower / Huibq / LX / QDY / SixYin）后启用。</td></tr>'
-    return
-  }
-  tb.innerHTML = list.map(s => {
+// ==================== 音源合并列表 ====================
+// 三个列表合并后的唯一渲染入口：本地已装脚本（手机导入 / 一键更新入库 / 手动添加 / 网页下载）
+// 与公开仓库清单（未装）合在一张表里。行分两类：
+//   data-us    → 已装行，操作列是 启用/停用·测活·编辑·删除
+//   data-reg   → 未装行，操作列是 入库（勾选后可用「导入 / 升级所选」批量处理）
+const renderSourcesTable = () => {
+  const tb = $('#src-tbody')
+  if (!tb) return
+  const local = sourceState.userSources || []
+  const remote = regState.list || []
+  const localKeys = new Set(local.map(s => s.id))
+  const statusMap = { ready: '就绪', boot: '启动中', dead: '异常', cold: '未启动' }
+  const rows = []
+  // —— 已装行（全部本地脚本：仓库导入 origin=仓库/目录，手动/网页添加 origin 为空）
+  for (const s of local) {
     const caps = Object.keys(s.capabilities || {}).filter(k => SOURCE_NAMES[k]).map(k => `<span class="chip">${SOURCE_NAMES[k]}</span>`).join('')
-    const statusMap = { ready: '就绪', boot: '启动中', dead: '异常', cold: '未启动' }
-    return `
+    rows.push(`
     <tr data-us="${esc(s.id)}">
+      <td></td>
       <td><span class="t-name">${esc(s.name)}</span>
-        <div class="t-sub">${esc(s.id)}${s.version ? ' · v' + esc(s.version) : ''} · ${fmtBytes(s.bytes)} · 更新 ${fmtDate(s.updatedAt)}${s.origin ? ' · 来自 ' + esc(s.origin) : ''}</div>
+        <div class="t-sub">${esc(s.id)} · ${fmtBytes(s.bytes)} · 更新 ${fmtDate(s.updatedAt)}</div>
         ${s.lastError ? '<div class="t-sub" style="color:var(--danger)">' + esc(s.lastError) + '</div>' : ''}
         ${s.lastAlert?.log ? '<div class="t-sub" style="color:var(--gold)">⚠ ' + esc(s.lastAlert.log) + '</div>' : ''}</td>
-      <td>${caps || '<span class="t-sub">—</span>'}</td>
+      <td><span class="t-sub">${s.origin ? '公开仓库 · ' + esc(s.origin) : (s.origin === '' ? '手动添加' : esc(s.origin || '手动添加'))}</span>${caps ? '<div style="margin-top:4px">' + caps + '</div>' : ''}</td>
+      <td>${s.version ? 'v' + esc(s.version) : '<span class="t-sub">未标注</span>'}</td>
       <td><span class="dl-status ${s.enabled ? 'done' : 'queued'}">${s.enabled ? '启用' : '停用'} · ${statusMap[s.status] || s.status}</span></td>
       <td>
         <div class="row-acts">
@@ -1175,53 +1184,110 @@ const renderUserSources = () => {
           <button class="btn mini danger us-del">删除</button>
         </div>
       </td>
-    </tr>`
-  }).join('')
+    </tr>`)
+  }
+  // —— 未装行（仓库清单里本地还没有的；state=new 可入库，其余仅展示）
+  for (const s of remote) {
+    if (localKeys.has(s.key)) continue
+    const st = REG_STATE[s.state] || { txt: s.state, cls: '' }
+    const inst = s.installed
+    rows.push(`
+    <tr data-reg="${esc(s.key)}">
+      <td>${s.state === 'new' || s.state === 'upgrade' || s.state === 'changed' ? `<input type="checkbox" class="reg-ck" data-key="${esc(s.key)}" title="勾选后可用「导入 / 升级所选」批量处理">` : ''}</td>
+      <td><span class="t-name">${esc(s.name)}</span>
+        <div class="t-sub">${esc(s.key)}${s.author ? ' · ' + esc(s.author) : ''}</div>
+        ${s.description ? '<div class="t-sub">' + esc(s.description).substring(0, 90) + '</div>' : ''}</td>
+      <td><span class="t-sub">${esc(s.registryName || s.registry || '')}${s.repo ? ' · ' + esc(s.repo) : ''}</span></td>
+      <td><span class="t-sub">${esc(s.versionRaw || '未标注')}</span></td>
+      <td><span class="reg-pill ${st.cls}">${st.txt}</span></td>
+      <td>
+        <div class="row-acts">
+          <button class="btn mini reg-inst" ${s.state === 'new' ? '' : 'disabled'}>入库</button>
+          <button class="btn mini danger reg-del">删除</button>
+        </div>
+      </td>
+    </tr>`)
+  }
+  if (!rows.length) {
+    tb.innerHTML = '<tr><td colspan="6" class="empty">还没有任何音源。点右上「⚡ 一键更新」自动导入，或「＋ 添加脚本」手动添加，或在「高级选项」里勾选仓库音源入库。</td></tr>'
+    return
+  }
+  tb.innerHTML = rows.join('')
 }
 
-$('#us-tbody').addEventListener('click', async (e) => {
+$('#src-tbody').addEventListener('click', async (e) => {
   const tr = e.target.closest('tr')
   if (!tr) return
+  // 已装行：data-us = 本地脚本 id
   const id = tr.dataset.us
-  const src = sourceState.userSources.find(x => x.id === id)
-  if (!src) return
-  if (e.target.closest('.us-toggle')) {
-    try {
-      await api('/admin/api/library/user-sources/enable', { method: 'POST', body: { id, enabled: !src.enabled } })
-      toast(src.enabled ? '已停用' : '已启用（后台预热中）')
-      loadUserSources()
-    } catch (err) { toast(err.message) }
-  } else if (e.target.closest('.us-test')) {
-    openModal('测活：' + src.name, `
-      <label>源平台<select id="us-t-source"><option value="wy">网易云</option><option value="kw">酷我</option><option value="mg">咪咕</option><option value="kg">酷狗</option><option value="tx">QQ音乐</option></select></label>
-      <label>歌曲 ID<input type="text" id="us-t-id" placeholder="例如 1842025914（晴天）"></label>
-      <div class="btns"><button class="btn" data-close>取消</button><button class="btn primary" id="us-t-ok">测活</button></div>
-      <p class="muted-note" id="us-t-res" style="margin-top:12px"></p>
-    `, (body) => {
-      body.querySelector('#us-t-ok').addEventListener('click', async () => {
-        const resEl = body.querySelector('#us-t-res')
-        resEl.textContent = '测活中…'
-        try {
-          const r = await api('/admin/api/library/user-sources/test', {
-            method: 'POST',
-            body: { id, probe: { source: body.querySelector('#us-t-source').value, id: body.querySelector('#us-t-id').value.trim() || '1842025914', type: '128k' } },
-          })
-          const d = r.data
-          resEl.innerHTML = d.ok ? '<span style="color:var(--ok)">✅ 成功</span> ' + esc(d.url || '') + '（' + (d.ms || '—') + 'ms）' : '<span style="color:var(--danger)">❌ ' + esc(d.error || '失败') + '</span>'
-        } catch (err) { resEl.textContent = '测活失败: ' + err.message }
+  if (id) {
+    const src = sourceState.userSources.find(x => x.id === id)
+    if (!src) return
+    if (e.target.closest('.us-toggle')) {
+      try {
+        await api('/admin/api/library/user-sources/enable', { method: 'POST', body: { id, enabled: !src.enabled } })
+        toast(src.enabled ? '已停用' : '已启用（后台预热中）')
+        loadUserSources()
+      } catch (err) { toast(err.message) }
+    } else if (e.target.closest('.us-test')) {
+      openModal('测活：' + src.name, `
+        <label>源平台<select id="us-t-source"><option value="wy">网易云</option><option value="kw">酷我</option><option value="mg">咪咕</option><option value="kg">酷狗</option><option value="tx">QQ音乐</option></select></label>
+        <label>歌曲 ID<input type="text" id="us-t-id" placeholder="例如 1842025914（晴天）"></label>
+        <div class="btns"><button class="btn" data-close>取消</button><button class="btn primary" id="us-t-ok">测活</button></div>
+        <p class="muted-note" id="us-t-res" style="margin-top:12px"></p>
+      `, (body) => {
+        body.querySelector('#us-t-ok').addEventListener('click', async () => {
+          const resEl = body.querySelector('#us-t-res')
+          resEl.textContent = '测活中…'
+          try {
+            const r = await api('/admin/api/library/user-sources/test', {
+              method: 'POST',
+              body: { id, probe: { source: body.querySelector('#us-t-source').value, id: body.querySelector('#us-t-id').value.trim() || '1842025914', type: '128k' } },
+            })
+            const d = r.data
+            resEl.innerHTML = d.ok ? '<span style="color:var(--ok)">✅ 成功</span> ' + esc(d.url || '') + '（' + (d.ms || '—') + 'ms）' : '<span style="color:var(--danger)">❌ ' + esc(d.error || '失败') + '</span>'
+          } catch (err) { resEl.textContent = '测活失败: ' + err.message }
+        })
       })
-    })
-  } else if (e.target.closest('.us-edit')) {
+    } else if (e.target.closest('.us-edit')) {
+      try {
+        const r = await api('/admin/api/library/user-sources/' + encodeURIComponent(id), { method: 'GET' })
+        openUserSourceModal(r.data)
+      } catch (err) { toast(err.message) }
+    } else if (e.target.closest('.us-del')) {
+      if (!confirm('删除音源 ' + src.name + '？')) return
+      try {
+        await api('/admin/api/library/user-sources/' + encodeURIComponent(id), { method: 'DELETE' })
+        toast('已删除')
+        loadUserSources()
+        loadRegistry(false)
+      } catch (err) { toast(err.message) }
+    }
+    return
+  }
+  // 未装行：data-reg = 仓库目录名（key）
+  const key = tr.dataset.reg
+  if (!key) return
+  const rs = regState.list.find(x => x.key === key)
+  if (!rs) return
+  if (e.target.closest('.reg-inst')) {
     try {
-      const r = await api('/admin/api/library/user-sources/' + encodeURIComponent(id), { method: 'GET' })
-      openUserSourceModal(r.data)
+      const r = await api('/admin/api/library/source-registries/apply', { method: 'POST', body: { keys: [key], enable: true, refresh: false } })
+      const act = (r.data.results || [])[0]
+      if (!act || act.action === 'fail') throw new Error(act?.error || '入库失败')
+      toast(act.action === 'upgrade' ? '已升级' : '已入库并启用')
+      await loadUserSources()
+      loadRegistry(false)
     } catch (err) { toast(err.message) }
-  } else if (e.target.closest('.us-del')) {
-    if (!confirm('删除音源 ' + src.name + '？')) return
+  } else if (e.target.closest('.reg-del')) {
+    if (!confirm('删除仓库音源 ' + rs.name + '？（本地未装，仅从列表移除）')) return
     try {
-      await api('/admin/api/library/user-sources/' + encodeURIComponent(id), { method: 'DELETE' })
-      toast('已删除')
-      loadUserSources()
+      const r = await api('/admin/api/library/source-registries/apply', { method: 'POST', body: { action: 'remove', id: rs.registry, refresh: false } })
+      const d = r.data || {}
+      if (d.removed === false) throw new Error('仓库不存在或不可移除')
+      toast('已移除仓库')
+      regState.list = []
+      loadRegistry(true)
     } catch (err) { toast(err.message) }
   }
 })
@@ -1330,41 +1396,22 @@ const renderRegistries = () => {
 
 const renderRegistry = () => {
   renderRegistries()
-  const tb = $('#reg-tbody')
-  const list = regState.list
-  if (!list.length) {
-    tb.innerHTML = '<tr><td colspan="7" class="empty">还没有拉到音源清单。点右上「刷新列表」从公开仓库抓取。</td></tr>'
-  } else {
-    tb.innerHTML = list.map(s => {
-      const st = REG_STATE[s.state] || { txt: s.state, cls: '' }
-      const inst = s.installed
-      const localVer = inst ? (inst.version ? esc(inst.version) : '未标注') + '<div class="t-sub">' + esc(inst.id) + ' · ' + fmtBytes(inst.bytes) + ' · ' + (inst.enabled ? '已启用' : '未启用') + '</div>' : '<span class="t-sub">—</span>'
-      const remoteVer = (s.versionRaw ? esc(s.versionRaw) : '未标注') + '<div class="t-sub">' + esc(s.path) + '</div>'
-      return `<tr data-key="${esc(s.key)}" class="${regSelectable(s) ? 'reg-can' : ''}">
-        <td class="chk">${regSelectable(s) ? `<input type="checkbox" class="reg-ck" data-key="${esc(s.key)}">` : ''}</td>
-        <td><span class="t-name">${esc(s.name)}</span>
-          <div class="t-sub">${esc(s.key)}${s.author ? ' · ' + esc(s.author) : ''}</div>
-          ${s.description ? '<div class="t-sub">' + esc(s.description).substring(0, 90) + '</div>' : ''}</td>
-        <td>${localVer}</td>
-        <td>${remoteVer}</td>
-        <td>${fmtBytes(s.bytes)}</td>
-        <td><span class="reg-pill ${st.cls}">${st.txt}</span></td>
-        <td><a href="https://github.com/${esc(s.repo)}" target="_blank" rel="noopener">${esc(s.registryName)}</a></td>
-      </tr>`
-    }).join('')
-  }
-  const canCnt = list.filter(regSelectable).length
-  $('#reg-all').checked = false
+  renderSourcesTable()
   updateRegApply()
+  const list = regState.list || []
+  const localCnt = (sourceState.userSources || []).length
   const when = regState.fetchedAt ? new Date(regState.fetchedAt).toLocaleString('zh-CN') : '—'
+  const canCnt = list.filter(regSelectable).length
   $('#reg-note').innerHTML = list.length
-    ? `共 ${list.length} 个音源 · 其中 ${canCnt} 个可入库/升级 · 抓取时间 ${esc(when)}${regState.cached ? '（本地缓存）' : ''}`
+    ? `已装 ${localCnt} 个 · 公开仓库共 ${list.length} 个音源（其中 ${canCnt} 个未装可入库）· 抓取时间 ${esc(when)}${regState.cached ? '（本地缓存）' : ''}`
     : ''
 }
 
+// 高级勾选：合并表里 data-reg 行带 reg-ck 复选框（未装且可入库/升级/有变才可选）
 const updateRegApply = () => {
-  const n = document.querySelectorAll('#reg-tbody input.reg-ck:checked').length
+  const n = document.querySelectorAll('#src-tbody input.reg-ck:checked').length
   const btn = $('#btn-reg-apply')
+  if (!btn) return
   btn.disabled = !n || regState.loading
   btn.textContent = n ? `导入 / 升级所选（${n}）` : '导入 / 升级所选'
 }
@@ -1421,7 +1468,11 @@ $('#btn-reg-auto').addEventListener('click', async () => {
       const summary = parts.length ? parts.join(' · ') : '源已是最新，无需变更'
       toast('一键更新完成：' + summary, 4200)
       $('#reg-note').innerHTML = '✅ ' + esc(summary) + ' · ' + new Date().toLocaleString('zh-CN')
-      // 刷新清单与已安装列表，让状态立刻反映结果
+      // 合并列表刷新：优先用 run 结果自带的已装快照（一次网络往返），再拉清单
+      if (Array.isArray(res.list) && res.list.length) {
+        sourceState.userSources = res.list
+        renderSourcesTable()
+      }
       await loadUserSources()
       await loadRegistry(false)
     }
@@ -1434,13 +1485,8 @@ $('#btn-reg-auto').addEventListener('click', async () => {
   }
 })
 
-$('#reg-tbody').addEventListener('change', (e) => {
+$('#src-tbody').addEventListener('change', (e) => {
   if (e.target.classList.contains('reg-ck')) updateRegApply()
-})
-
-$('#reg-all').addEventListener('change', (e) => {
-  document.querySelectorAll('#reg-tbody input.reg-ck').forEach((ck) => { ck.checked = e.target.checked })
-  updateRegApply()
 })
 
 $('#reg-repos').addEventListener('click', async (e) => {
@@ -1473,7 +1519,7 @@ $('#btn-reg-add').addEventListener('click', async () => {
 })
 
 $('#btn-reg-apply').addEventListener('click', async () => {
-  const keys = [...document.querySelectorAll('#reg-tbody input.reg-ck:checked')].map((x) => x.dataset.key)
+  const keys = [...document.querySelectorAll('#src-tbody input.reg-ck:checked')].map((x) => x.dataset.key)
   if (!keys.length) return toast('请先勾选要处理的音源')
   const upd = keys.filter((k) => {
     const s = regState.list.find((x) => x.key === k)

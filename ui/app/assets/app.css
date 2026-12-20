@@ -1367,28 +1367,19 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
 }
 /* ---------- FM 电台（汽水听歌模式频道） ---------- */
 /* .fm-banner / .fm-b-title / .fm-b-sub 已删除（2026-09-15 主人：点开后不要介绍标签） */
-.fm-autorow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 16px; }
+/* 2026-12-20 主人拍板：自动播放开关、顶部三频道 tab、「场景模式」标题全部移除，
+   .fm-autorow / .fm-auto-hint / .fm-tabbar / .fm-tab / .fm-section 随之删除。 */
 /* 汽水源未启用提示条（FM 全部频道依赖汽水，配一条到后台的可点深链） */
 .fm-warn { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px;
   padding: 11px 14px; border-radius: var(--radius); border: 1px solid rgba(255,196,86,.35);
   background: rgba(255,196,86,.08); }
 .fm-warn-tx { color: var(--gold); font-size: 13px; line-height: 1.5; flex: 1 1 240px; }
 .fm-warn .btn { flex: 0 0 auto; }
-.fm-auto-hint { color: var(--muted); font-size: 12px; flex: 1 1 260px; line-height: 1.5; }
-/* FM 顶部三 tab（对标汽水 APP：新鲜模式/熟悉模式/推荐频道） */
-.fm-tabbar { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
-.fm-tab { cursor: pointer; font-size: 13.5px; font-weight: 550; padding: 8px 18px; border-radius: 999px;
-  border: 1px solid var(--line-soft); background: var(--card); color: var(--muted);
-  transition: border-color .16s, color .16s, background .16s, box-shadow .16s; }
-.fm-tab:hover { border-color: #2e3648; color: var(--text); }
-.fm-tab.on { border-color: var(--accent); color: #fff;
-  background: linear-gradient(135deg, var(--accent), var(--accent2));
-  box-shadow: 0 6px 18px rgba(79,140,255,.35); }
-/* 场景区块小标题（与顶部三 tab 区分） */
-.fm-section { margin: 4px 0 12px; font-size: 13px; font-weight: 550; color: var(--muted);
-  letter-spacing: .5px; }
+/* 频道网格：等宽卡片（minmax 固定列宽），48 个场景框尺寸完全一致 */
 .fm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 14px; }
+/* 频道卡 = 固定高度 96px：文字行数再多也不撑大卡片（超出隐藏），保证所有卡片同尺寸 */
 .fm-card { position: relative; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+  height: 96px; overflow: hidden;
   background: linear-gradient(180deg, var(--card), #10131d); border: 1px solid var(--line-soft);
   border-radius: var(--radius); padding: 13px 13px 15px;
   transition: transform .16s, border-color .16s, box-shadow .16s; }
@@ -1397,10 +1388,10 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
 /* 频道卡纯文字：上游 pic 是近纯白图（原因见 app.js fmCard 注释），不再渲染头像 */
 /* 「播放中」角标绝对定位在右上角，标题改成第一行后要给它让位，否则长频道名会压到角标下 */
 .fm-card.on .fm-nm { padding-right: 54px; }
-.fm-nm { font-size: 14px; font-weight: 550; }
-.fm-ds { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.fm-nm { font-size: 14px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-ds { color: var(--muted); font-size: 11.5px; line-height: 1.45; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-tag { align-self: flex-start; margin-top: 2px; font-size: 10.5px; padding: 2px 7px; border-radius: 8px;
-  background: rgba(79,140,255,.16); color: #9dbdff; }
+  background: rgba(79,140,255,.16); color: #9dbdff; white-space: nowrap; }
 .fm-playing { position: absolute; top: 9px; right: 9px; font-size: 10.5px; padding: 2px 7px; border-radius: 8px;
   background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(79,140,255,.4); }
 .fm-loading, .fm-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
@@ -1412,7 +1403,7 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
 .fm-unlock.show { display: block; }
 @media (max-width: 560px) {
   .fm-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-  .fm-card { padding: 11px 11px 13px; }
+  .fm-card { padding: 11px 11px 13px; height: 88px; }
 }
 
 
@@ -1603,13 +1594,10 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
   .fm-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(118px, 32vw, 158px), 1fr));
     gap: var(--m-grid-gap); }
   .fm-card { padding: clamp(10px, 2.8vw, 13px) clamp(10px, 2.8vw, 13px) clamp(11px, 3.2vw, 15px);
-    gap: clamp(4px, 1.4vw, 6px); }
+    gap: clamp(4px, 1.4vw, 6px); height: clamp(84px, 24vw, 96px); }
   .fm-nm { font-size: var(--m-fs-lg); }
   .fm-ds { font-size: var(--m-fs-sm); }
   .fm-tag, .fm-playing { font-size: var(--m-fs-xs); }
-  .fm-auto-hint { font-size: var(--m-fs-sm); }
-  .fm-tab { font-size: var(--m-fs-md); padding: 7px 15px; }
-  .fm-section { font-size: var(--m-fs-sm); }
 
   /* —— 分享 / 弹窗 —— */
   .share-item-t, .share-k { font-size: var(--m-fs-md); }
