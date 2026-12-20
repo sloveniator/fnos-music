@@ -2,8 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ID3 from 'node-id3'
 import { runScanWithState, trackId, type ScanState, type TrackInfo } from './scan'
+import { buildMetaCandidates, writeTrackTags } from './metadata'
 import { hasCachedCover, dropCoverCache } from './cover-cache'
 import { clearTenantLibrary, commitTenantSettings, commitTenantTracks, readTenantLibrary } from '@/db/tenant-library'
+import { type MetaOverride, setOverride, getOverride, listOverrides, removeOverride, applyOverrides } from '@/db/track-meta'
 
 // 租户曲库索引与设置以 SQLite 为准，内存只缓存已提交的快照和扫描进度。
 
@@ -147,12 +149,15 @@ const loadTenant = (rawUser: string): TenantState => {
   const safeUser = safeName(rawUser)
   const snapshot = readTenantLibrary(rawUser, safeUser)
   tenantDir(safeUser)
+  // B1：人工锁定的元数据以 SQLite 为权威，载入时覆盖解析值（重扫不覆盖）。
+  const tracks = applyOverrides(snapshot.tracks, listOverrides(rawUser))
   const t: TenantState = {
     ...snapshot,
     safeUser,
-    tracksById: new Map(snapshot.tracks.map(x => [x.id, x])),
+    tracks,
+    tracksById: new Map(tracks.map(x => [x.id, x])),
     scanState: emptyScanState(),
-    maxMtime: trackMaxMtime(snapshot.tracks),
+    maxMtime: trackMaxMtime(tracks),
   }
   applyCoverFlags(t)
   tenants.set(rawUser, t)
@@ -673,6 +678,67 @@ export const updateTenantTrackTags = (rawUser: string, id: string, patch: TrackT
   return { track: next }
 }
 
+// ---------------------------------------------------------------------------
+// 第三阶段 B1：人工锁定元数据（SQLite 权威 + 尽力写回 mp3 标签）
+//   - 锁定后重扫不再覆盖（loadTenant / startTenantScan 均应用 override）。
+//   - 写回标签尽力而为：mp3 走 ID3，非 mp3 返回 warning 但锁定仍生效。
+//   - 仅认本人索引中的 id，且文件必须在扫描目录内（与编辑标签一致的安全阀）。
+// ---------------------------------------------------------------------------
+
+export interface LockMetaResult {
+  track: TrackInfo
+  override: MetaOverride
+  tagWrite: { ok: boolean, reason?: string }
+  warning?: string
+}
+
+/** 锁定曲目的元数据字段：登记 SQLite 权威 → 尽力写回标签 → 更新内存索引。 */
+export const lockTenantTrackMeta = async(rawUser: string, id: string, patch: MetaOverride): Promise<LockMetaResult> => {
+  const t = loadTenant(rawUser)
+  const tr = t.tracksById.get(String(id))
+  if (!tr) throw new Error('曲目不存在')
+  if (!ownerDirOf(rawUser, t, tr.filePath)) throw new Error('文件不在该用户曲库目录内')
+
+  // 1) SQLite 登记人工确认值（权威，重扫不覆盖）
+  const override = setOverride(rawUser, tr.id, patch)
+
+  // 2) 尽力写回 mp3 标签（非 mp3 / 写失败不影响锁定生效）
+  const tagWrite = writeTrackTags(tr.filePath, {
+    title: patch.name,
+    artist: patch.singer,
+    album: patch.album,
+    year: patch.year ?? undefined,
+    trackNum: patch.trackNum,
+  })
+
+  // 3) 立即把锁定值反映到内存索引（无需等重扫）
+  const single = applyOverrides([tr], { [tr.id]: override })[0]
+  const st = fs.existsSync(tr.filePath) ? fs.statSync(tr.filePath) : null
+  const next: TrackInfo = { ...tr, ...single, ...(st ? { size: st.size, mtime: Math.floor(st.mtimeMs) } : {}) }
+  commitTracks(rawUser, t, t.tracks.map(x => x.id === tr.id ? next : x))
+
+  return {
+    track: next,
+    override,
+    tagWrite,
+    ...(!tagWrite.ok ? { warning: tagWrite.reason } : {}),
+  }
+}
+
+/** 清除曲目元数据锁定：删除权威记录并让索引回到解析值（需重扫或重载）。 */
+export const unlockTenantTrackMeta = (rawUser: string, id: string): boolean => removeOverride(rawUser, String(id))
+
+/** 读取曲目当前锁定值（无锁定返回 null）。 */
+export const getTenantTrackMetaOverride = (rawUser: string, id: string): MetaOverride | null =>
+  getOverride(rawUser, String(id)) ?? null
+
+/** 候选预览：多来源只读候选（目录/文件名/内嵌标签），不改文件、不写索引。 */
+export const getTenantTrackMetaCandidates = async(rawUser: string, id: string) => {
+  const tr = loadTenant(rawUser).tracksById.get(String(id))
+  if (!tr || !ownerDirOf(rawUser, loadTenant(rawUser), tr.filePath)) throw new Error('曲目不存在或不在曲库目录内')
+  return buildMetaCandidates(tr.filePath, tr.relPath)
+}
+
 /** 触发该用户的扫描（若已在扫描则忽略） */
 export const startTenantScan = (rawUser: string): { accepted: boolean, reason?: string, scanState: ScanState } => {
   const t = loadTenant(rawUser)
@@ -684,10 +750,13 @@ export const startTenantScan = (rawUser: string): { accepted: boolean, reason?: 
   const revision = t.revision
   const scan = async(): Promise<void> => {
     try {
-      const result = await runScanWithState(dirs, t.tracksById, t.scanState, true)
+      const scanned = await runScanWithState(dirs, t.tracksById, t.scanState, true)
       if (tenants.get(rawUser) !== t || t.revision !== revision) throw new Error('扫描期间曲库设置或索引已变更，请重新扫描')
       // 扫描可能跨越目录下线或授权撤销，再次校验后才允许替换整份快照。
       validateTenantDirs(rawUser, dirs)
+      // B1：重扫结果合并人工锁定值后再提交——这是「重扫不覆盖人工确认值」的关键。
+      // 注意用当前用户的锁定表即时读取，避免缓存漂移。
+      const result = applyOverrides(scanned, listOverrides(rawUser))
       applyCoverFlags({ ...t, tracks: result })
       commitTracks(rawUser, t, result, Date.now())
     } catch (err) {

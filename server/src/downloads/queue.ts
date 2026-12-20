@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { resolveCover, fetchLyricFor, writeAudioTags } from './tags'
-import { onlineResolvePlayUrl, onlineSearch, onlineAudioExt, onlineDownloadReferer, onlineSources } from '@/online'
+import { onlineResolvePlayUrl, onlineSearch, onlineAudioExt, onlineDownloadReferer, onlineSources, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
 import type { OnlineItem } from '@/online/kw'
 import { getSettings } from '@/library'
 import { getTenantSettings, startTenantScan, validateTenantDirs, isTenantPathAuthorized } from '@/library/tenant'
@@ -258,6 +258,40 @@ const fetchToTemp = async (task: DownloadTask, url: string, tmp: string): Promis
     if (length > MAX_BYTES) throw new Error('文件超过大小上限')
     if (!resp.body) throw new Error('上游返回空 body')
     if (length > 0) growReservation(task, length)
+
+    // 需要整包变换（汽水加密流解密）时：先收齐整包 → 变换 → 一次性写盘。
+    // 解密要读 moov 里的样本表 + senc，必须拿到完整文件，无法流式。
+    const transform = downloadTransformFor(task.source, url)
+    if (transform) {
+      const chunks: Buffer[] = []
+      let received = 0
+      const reader = resp.body.getReader()
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          if (!value?.length) continue
+          const next = received + value.length
+          if (next > MAX_BYTES) throw new Error('超出大小上限')
+          chunks.push(Buffer.from(value))
+          received = next
+          growReservation(task, next)
+          task.bytes = received
+        }
+      } finally {
+        reader.releaseLock()
+      }
+      if (received <= 0) throw new Error('下载内容为空')
+      const out = await fs.promises.open(tmp, 'wx', 0o600)
+      try {
+        await out.writeFile(transform(Buffer.concat(chunks), url))
+      } finally {
+        await out.close()
+      }
+      task.bytes = received
+      return received
+    }
+
     const out = await fs.promises.open(tmp, 'wx', 0o600)
     let received = 0
     const reader = resp.body.getReader()
@@ -283,6 +317,18 @@ const fetchToTemp = async (task: DownloadTask, url: string, tmp: string): Promis
     clearTimeout(timer)
     ctl.abort()
   }
+}
+
+/**
+ * 该下载任务是否需要「整包落盘前变换」，需要则返回变换函数，否则返回 null（走流式路径）。
+ * 目前只有汽水加密流（直链带 #soda-auth= 密钥）需要整包解密。
+ */
+const downloadTransformFor = (
+  source: string,
+  url: string,
+): ((buf: Buffer, fullUrl: string) => Buffer) | null => {
+  if (!onlineUrlNeedsDecrypt(source, url)) return null
+  return (buf, fullUrl) => onlineDecryptStream(buf, fullUrl)
 }
 
 const tagTempFile = async (task: DownloadTask, p: Publication, received: number): Promise<string | null> => {

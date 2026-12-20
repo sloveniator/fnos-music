@@ -35,6 +35,10 @@ function child(dir, body, expectedStatus = 0) {
       onlineAudioExt: () => 'm4a',
       onlineResolvePlayUrl: async () => new Promise(() => {}),
       onlineDownloadReferer: () => '',
+      // queue.ts 在整包解密分支会调用这两个（见 downloads/queue.ts downloadTransformFor）。
+      // 夹具用 source:'soda' 但直链不带 #soda-auth=，返回 false 即走流式路径，与真实行为一致。
+      onlineUrlNeedsDecrypt: () => false,
+      onlineDecryptStream: (buf) => buf,
     };
     require.cache[onlinePath] = { exports: sources };
     const tenant = require(${JSON.stringify(tenantPath)});

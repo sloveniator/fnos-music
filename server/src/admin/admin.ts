@@ -14,6 +14,8 @@ import {
 import { getQuota } from '@/user/quota'
 import { setListBroadcaster } from '@/web/playlists'
 import { purgeTenantLibrary, safeUserName } from '@/library/tenant'
+import { clearListenEvents } from '@/db/listen-events'
+import { clearOverrides } from '@/db/track-meta'
 import { listShares, removeShares, isExpired as isShareExpired } from '@/share/store'
 import { auditDestructive } from '@/utils/audit'
 import { getIP } from '@/utils/tools'
@@ -388,7 +390,11 @@ const handleApi = async(req: http.IncomingMessage, res: http.ServerResponse, url
         if (!global.lx.config.users.some(u => u.name == name)) {
           // 网页自助注册用户：从 users.json 摘掉（内置用户走 adminRemoveUser）
           if (!findRegisteredUser(name)) throw new Error('用户不存在')
-          if (purge) purgeTenantLibrary(name)
+          if (purge) {
+            purgeTenantLibrary(name)
+            clearListenEvents(name)
+            clearOverrides(name)
+          }
           if (!removeRegisteredUser(name)) throw new Error('用户不存在')
           if (purge) {
             fs.rmSync(path.join(global.lx.userPath, getUserDirname(name)), { recursive: true, force: true })

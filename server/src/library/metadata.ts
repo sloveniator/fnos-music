@@ -101,7 +101,7 @@ export const parsePathMeta = (relPath: string): PathMeta => {
 // 内嵌标签
 // ---------------------------------------------------------------------------
 
-interface RawTags {
+export interface RawTags {
   title?: string
   artist?: string
   album?: string
@@ -726,5 +726,75 @@ export const extractLyric = async (filePath: string): Promise<string | null> => 
   const entry: LyricEntry = lyric ? { text: lyric } : { miss: true }
   LYRIC_CACHE.set(key, entry, { ttl: lyric ? LYRIC_TTL : MISS_TTL })
   return lyric
+}
+
+// ---------------------------------------------------------------------------
+// 第三阶段 B1：候选预览 + 元数据写回
+//   - buildMetaCandidates：多来源（目录/文件名/内嵌标签）生成候选，纯只读，
+//     不改文件、不写索引。UI 让用户挑一个值 → 经锁定层确认（setOverride）。
+//   - writeTrackTags：把人工确认值写回 mp3 的 ID3 标签（尽力而为）；非 mp3
+//     返回 ok=false 与原因。SQLite 锁定值始终是权威，写回失败不影响"重扫不覆盖"。
+// ---------------------------------------------------------------------------
+
+export interface MetaCandidate {
+  /** 值来源：dir=目录层级、filename=文件名、tag=内嵌标签 */
+  source: 'dir' | 'filename' | 'tag'
+  name: string
+  singer: string
+  album: string
+  year: string | null
+  trackNum: number | null
+}
+
+/** 只读：从路径层级、文件名、内嵌标签各生成一个候选（去重、过滤空值）。 */
+export const buildMetaCandidates = async (filePath: string, relPath: string): Promise<MetaCandidate[]> => {
+  const pathMeta = parsePathMeta(relPath)
+  const fnMeta = parseFileName(path.basename(relPath))
+  const ext = path.extname(filePath).toLowerCase()
+  let raw: RawTags = {}
+  try {
+    const { fd, head, size } = await openHead(filePath)
+    try {
+      raw = ext == '.m4a' || ext == '.aac'
+        ? await parseMp4WithTail(fd, head, size)
+        : parseTagsByExt(ext, head, size)
+    } finally {
+      await fd.close()
+    }
+  } catch { /* 读不到标签时只给路径/文件名候选 */ }
+
+  const out: MetaCandidate[] = []
+  const seen = new Set<string>()
+  const push = (source: MetaCandidate['source'], name: string, singer: string, album: string, year: string | null, trackNum: number | null): void => {
+    if (!name && !singer && !album) return
+    const key = [name, singer, album, year, trackNum].join('\u0000')
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push({ source, name: name || '', singer: singer || '', album: album || '', year: year ?? null, trackNum: trackNum ?? null })
+  }
+  push('dir', pathMeta.title, pathMeta.artist ?? '', pathMeta.album ?? '', null, pathMeta.track)
+  push('filename', fnMeta.title, fnMeta.artist ?? '', '', null, fnMeta.track)
+  push('tag', raw.title ?? '', raw.artist ?? '', raw.album ?? '', raw.year ?? null, raw.track ?? null)
+  return out
+}
+
+/** 尽力写回 mp3 ID3 标签；返回是否成功与原因（非 mp3 明确失败）。 */
+export const writeTrackTags = (filePath: string, patch: {
+  title?: string, artist?: string, album?: string, year?: string, trackNum?: number | null
+}): { ok: boolean, reason?: string } => {
+  if (path.extname(filePath).toLowerCase() != '.mp3') {
+    return { ok: false, reason: '仅 mp3 支持写回 ID3 标签，锁定值已在索引生效' }
+  }
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const ID3 = require('node-id3') as typeof import('node-id3')
+  const tags: Record<string, string> = {}
+  if (patch.title) tags.title = patch.title
+  if (patch.artist) tags.artist = patch.artist
+  if (patch.album) tags.album = patch.album
+  if (patch.year) tags.year = patch.year
+  if (patch.trackNum != null) tags.trackNumber = String(patch.trackNum)
+  if (!Object.keys(tags).length) return { ok: false, reason: '没有可写回的字段' }
+  const r = ID3.update(tags, filePath)
+  return r === true ? { ok: true } : { ok: false, reason: (r as Error)?.message ?? String(r) }
 }
 

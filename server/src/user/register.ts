@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
-// 运行时注册用户存储（网页端自助注册 / 无预置用户时首个用户注册）
+// 运行时注册用户（网页端自助注册 / 无预置用户时首个用户注册）
 //   - 密码用 node:crypto.scrypt 加盐哈希（N=16384, r=8, p=1, keylen=64）
-//   - 数据文件：dataPath/users.json
-//   - 字段：{ name, passwordHash, salt, email, createdAt, registrationYear }
+//   - A4：账户权威已迁入 SQLite（见 db/accounts.ts）；旧 users.json 一次性只读
+//     导入后原件保留。所有 read-modify-write 在 SQLite 事务内完成，消除
+//     「readAll -> await scrypt -> writeAll(旧快照)」跨 await 的覆盖竞态。
 //   - 与 config.js 预置用户并存：login 先查 config，未命中再查此表
 //   - 注册默认开放（首个用户注册即可用）；需要关闭时设 GS_REGISTER_DISABLED=1
 // ---------------------------------------------------------------------------
@@ -10,25 +11,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { saveTenantSettings, safeUserName } from '@/library/tenant'
+import {
+  type RegisteredUser,
+  listAccounts, findAccount, countAccounts,
+  emailTaken as dbEmailTaken, insertAccount,
+  updateAccountMaxGb as dbUpdateAccountMaxGb,
+  updateAccountPassword, removeAccount as dbRemoveAccount,
+} from '@/db/accounts'
 
-export interface RegisteredUser {
-  name: string
-  passwordHash: string   // scrypt hex
-  salt: string           // random hex
-  /** 注册邮箱（管理后台可见，用于联系/找回；老数据可能没有） */
-  email?: string
-  createdAt: number      // epoch ms
-  registrationYear: number
-  /** 可选：管理员手工提额（GB），优先于年度计算 */
-  maxGb?: number
-}
-
-interface UsersFile {
-  version: 1
-  users: RegisteredUser[]
-}
-
-const FILE = () => path.join(global.lx.dataPath, 'users.json')
+export type { RegisteredUser } from '@/db/accounts'
 
 const SCRYPT_PARAMS = { cost: 16384, blockSize: 8, parallelization: 1, keylen: 64 } as const
 
@@ -48,36 +39,11 @@ export const verifyPassword = async (password: string, salt: string, hash: strin
   return crypto.timingSafeEqual(a, b)
 }
 
-const readAll = (): UsersFile => {
-  try {
-    const text = fs.readFileSync(FILE(), 'utf8')
-    const j = JSON.parse(text)
-    if (j && Array.isArray(j.users)) return { version: 1, users: j.users }
-    return { version: 1, users: [] }
-  } catch {
-    return { version: 1, users: [] }
-  }
-}
+export const listRegisteredUsers = (): RegisteredUser[] => listAccounts()
 
-const writeAll = (data: UsersFile): void => {
-  const file = FILE()
-  const tmp = file + '.tmp'
-  const fd = fs.openSync(tmp, 'w')
-  try {
-    fs.writeSync(fd, JSON.stringify(data, null, 2))
-    fs.fsyncSync(fd)
-  } finally {
-    fs.closeSync(fd)
-  }
-  fs.renameSync(tmp, file)
-}
+export const findRegisteredUser = (name: string): RegisteredUser | undefined => findAccount(name)
 
-export const listRegisteredUsers = (): RegisteredUser[] => readAll().users
-
-export const findRegisteredUser = (name: string): RegisteredUser | undefined =>
-  readAll().users.find(u => u.name === name)
-
-export const countRegisteredUsers = (): number => readAll().users.length
+export const countRegisteredUsers = (): number => countAccounts()
 
 /**
  * 注册模式是否开放。
@@ -121,8 +87,7 @@ export const regSuccess = (ip: string): void => {
 }
 
 /** 邮箱是否已被别的账号占用（老数据可能没邮箱，跳过） */
-export const emailTaken = (email: string, exceptName = ''): boolean =>
-  readAll().users.some(u => u.name !== exceptName && (u.email ?? '').toLowerCase() === email.toLowerCase())
+export const emailTaken = (email: string, exceptName = ''): boolean => dbEmailTaken(email, exceptName)
 
 export const registerUser = async (
   name: string,
@@ -156,12 +121,8 @@ export const registerUser = async (
     registrationYear: new Date(now).getFullYear(),
   }
 
-  // 写入前先再检一次，避免并发注册
-  const all = readAll()
-  if (all.users.some(u => u.name === name)) return { ok: false, reason: '用户名已被占用' }
-  if (all.users.some(u => (u.email ?? '').toLowerCase() === email.toLowerCase())) return { ok: false, reason: '该邮箱已被注册' }
-  all.users.push(user)
-  writeAll(all)
+  // 原子插入：name 主键与 email 唯一索引在事务内保证并发查重与写入一致
+  if (!insertAccount(user)) return { ok: false, reason: '用户名或邮箱已被占用' }
 
   // 预创建用户数据目录
   try {
@@ -179,36 +140,17 @@ export const registerUser = async (
   return { ok: true, user }
 }
 
-export const updateUserMaxGb = (name: string, maxGb: number | undefined): RegisteredUser | undefined => {
-  const all = readAll()
-  const u = all.users.find(x => x.name === name)
-  if (!u) return undefined
-  if (maxGb === undefined || maxGb === null) {
-    delete u.maxGb
-  } else {
-    u.maxGb = maxGb
-  }
-  writeAll(all)
-  return u
-}
+export const updateUserMaxGb = (name: string, maxGb: number | undefined): RegisteredUser | undefined =>
+  dbUpdateAccountMaxGb(name, maxGb)
 
-/** 管理后台重置已注册用户的密码（重新加盐哈希，明文不落盘） */
+/** 管理后台重置已注册用户的密码（重新加盐哈希，明文不落盘）。
+ *  先算哈希再按 name 单条 UPDATE，不再整表覆盖：并发删号后 UPDATE 影响 0 行即返回 false，
+ *  不会让被删账号复活（A4 账户根因修复）。 */
 export const setRegisteredPassword = async (name: string, password: string): Promise<boolean> => {
-  const all = readAll()
-  const u = all.users.find(x => x.name === name)
-  if (!u) return false
+  if (!findRegisteredUser(name)) return false
   const salt = crypto.randomBytes(16).toString('hex')
-  u.salt = salt
-  u.passwordHash = await hashPassword(password, salt)
-  writeAll(all)
-  return true
+  const passwordHash = await hashPassword(password, salt)
+  return updateAccountPassword(name, passwordHash, salt)
 }
 
-export const removeRegisteredUser = (name: string): boolean => {
-  const all = readAll()
-  const before = all.users.length
-  all.users = all.users.filter(u => u.name !== name)
-  if (all.users.length === before) return false
-  writeAll(all)
-  return true
-}
+export const removeRegisteredUser = (name: string): boolean => dbRemoveAccount(name)
