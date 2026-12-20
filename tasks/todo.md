@@ -1342,3 +1342,53 @@ FM 页要接入汽水 APP「新鲜/熟悉/推荐」三 tab → 三频道真数�
 ### 教训（端口冲突，下次直接照做）
 - 判断「某个 node 进程是不是本应用的」，用 `pgrep -u <包用户> -f "node index.js"` 比 cwd 匹配可靠。
 - 部署后必须用 `ss -lntp | grep <端口>` 确认端口持有者 PID == 期望 PID，不能只看 HTTP 200（app.pid 可能写了新 PID 但旧进程仍占端口）。
+
+## 第二十六阶段 · UI 整合批（2026-12-20）
+
+### 需求（用户拍板）
+1. 管理后台「音源与代理」三个列表（手机列表、配置列表、一键更新列表）合并为一个列表。
+2. 只需点击「一键更新」就完成全部配置，所有音源配置（手机/内置服务端/网页下载）都在一个表中显示。
+3. 网页/应用「打开时自动播放」默认开启，隐藏相关开关或提示。
+4. 删除顶部「新鲜模式」「熟悉模式」「推荐模式」三张卡片。
+5. 删除「场景模式」卡片或入口，仅保留下方 48 个场景模式项。
+6. 48 个场景模式展示框统一为相同格式和尺寸，固定宽高、样式和间距。
+
+### 决策记录
+- 音源合并：已装行（data-us）+ 未装行（data-reg）同表显示，高级选项（手动勾选/仓库管理）折叠到 `<details>`。
+- FM 三频道：服务端保留为隐藏频道（isFmTab 仍识别、fm/next 仍可开台），前端不再渲染 tab 条与「场景模式」标题。
+- 自动播放：恒开（fmAutoOn 仅兼容历史 gusi-fm-auto=0 旧值），开关 UI 全部移除。
+- 卡片固定尺寸：height: 96px + overflow: hidden，文字超出省略。
+
+### 文件计划
+| 文件 | 改什么 |
+| --- | --- |
+| server/src/online/auto-update.ts | runAutoUpdate 返回体附带 list 快照 |
+| server/src/admin/library.ts | apply 路由支持 action=remove；import repatchRegistryCache |
+| server/src/online/source-registry.ts | 导出 repatchRegistryCache |
+| server/src/online/fm.ts | 注释更新：三频道保留为隐藏频道 |
+| ui/dist/index.html | 三卡片合并为单卡片「音源配置」 |
+| ui/dist/assets/admin.js | renderSourcesTable 合并渲染；事件绑定更新 |
+| ui/app/assets/app.js | 删 fmTabBar/paintFmTab/fmSectionTitle/autorow；fmAutoOn 恒开 |
+| ui/app/assets/app.css | 删 .fm-autorow/.fm-auto-hint/.fm-tabbar/.fm-tab/.fm-section；.fm-card 固定高度 |
+| packaging/build-fpk.js | 1.0.39/0040 → 1.0.40/0041 |
+| packaging/verify-online-expansion.cjs | 三频道断言改为「隐藏但保留」 |
+
+### 验证记录
+- `npm run build` 退出 0；`node --check` 两文件语法 OK。
+- `node packaging/verify-online-expansion.cjs` → 8/8 通过（含新测试「FM three tabs stay hidden but resolvable」）。
+- 打包：`gusi-music-1.0.40-fnos-cn-x86_64.fpk`（59.2MB，md5 `ca9450ee...`，合规审计全过）。
+- 部署验证（飞牛 192.168.2.77:365）：
+  - base64 分块上传 1035 块，远端 md5 `ca9450ee36ab1be0d51e31fea4407d6e` 与本地一致 ✅
+  - 解压 → `cmd/main start` → 新进程 PID 2936852 独占端口 43000 ✅
+  - HTTP 200（/admin/ 与 /）✅
+  - admin 登录 → token OK；user-sources 17 个；source-registries 18 个（cached）✅
+  - auto-update enabled=true, runCount=493 ✅
+  - web 登录 tester → `/web/api/fm/modes` 返回 48 频道（3 tabs + 45 scenes）✅
+  - admin.js 含 renderSourcesTable/src-tbody/data-us/data-reg（13 处）✅
+  - app.js 无 fmTabBar/fmSectionTitle/fm-autorow（0 处）✅
+  - app.css `.fm-card { height: 96px; overflow: hidden; }` ✅
+- git commit `ef2007f`：10 files changed, 243 insertions(+), 223 deletions(-)。
+
+### 遗留
+- 飞牛 manifest 版本仍显示 1.0.35（fnOS 应用中心元数据未同步，不影响功能）。
+- 飞牛签名链路需 linux-x64 的 bdms.node + metasecml.so（另批处理）。
