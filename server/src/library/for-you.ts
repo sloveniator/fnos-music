@@ -3,6 +3,7 @@ import { getTenantTracks } from '@/library/tenant'
 import { getPlayed, getPlayedOnline, tasteLibrary } from '@/web/playlists'
 import { listTasks } from '@/downloads/queue'
 import { onlineSearch, onlineSources } from '@/online'
+import { getUserSpace } from '@/user'
 
 /**
  * 为你推荐：按账户的听歌喜好生成「今日推荐」与「猜你喜欢」。
@@ -74,6 +75,68 @@ const prng = (seed: number): (() => number) => {
 const dayKey = (d = new Date()): string =>
   d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
 
+// ---------------------------------------------------------------------------
+// 第三阶段 C2：负反馈集合 + 探索
+//   洛雪 dislike 规则是逐行 `歌名@歌手`（分隔符 @ 或 #）。这里把"明确不喜欢"
+//   解析成可判定的集合：整曲键(name|singer)与歌手集合，用于选曲排除与画像降权。
+//   解析为纯函数，便于隔离回归（不依赖 userSpace / 快照加载时序）。
+// ---------------------------------------------------------------------------
+
+export interface DislikeSet {
+  /** 整曲否定：norm(name)+'|'+norm(singer) */
+  tracks: Set<string>
+  /** 歌手否定：norm(singer)（仅当该行给了歌手） */
+  singers: Set<string>
+}
+
+/** 纯函数：从 dislike 规则字符串解析否定集合。 */
+export const parseDislikeSet = (rules: string | null | undefined): DislikeSet => {
+  const tracks = new Set<string>()
+  const singers = new Set<string>()
+  if (!rules) return { tracks, singers }
+  for (const line of String(rules).split(/\r?\n/)) {
+    const raw = line.trim()
+    if (!raw) continue
+    // 分隔符固定为 '@'（filterRules 只按 @ 切分）；'#' 是内容里 @ 的转义，
+    // 不是分隔符——所以只按第一个 '@' 切，name/singer 里的 '#' 原样保留。
+    const at = raw.indexOf('@')
+    if (at > 0) {
+      const name = norm(raw.substring(0, at))
+      const singer = norm(raw.substring(at + 1))
+      if (name && singer) {
+        tracks.add(name + '|' + singer)
+        singers.add(singer)
+      } else if (name) {
+        tracks.add(name + '|')
+      }
+    } else {
+      // 没有 '@'：整条当作「仅歌名」否定（匹配任意歌手）
+      tracks.add(norm(raw) + '|')
+    }
+  }
+  return { tracks, singers }
+}
+
+/** 判定一首候选是否命中负反馈（整曲或歌手）。 */
+export const isDisliked = (name: string, singer: string, set: DislikeSet): boolean => {
+  const n = norm(name)
+  const s = norm(singer)
+  return set.tracks.has(n + '|' + s) || set.tracks.has(n + '|') || (!!s && set.singers.has(s))
+}
+
+/** 从用户空间读取当前 dislike 规则（异步加载可能尚未就绪，短重试对齐 cold start）。 */
+const loadDislikeSet = async(userName: string): Promise<DislikeSet> => {
+  try {
+    const manage = getUserSpace(userName).dislikeManage
+    let rules = await manage.getDislikeRules()
+    for (let i = 0; i < 5 && !rules; i++) {
+      await new Promise(r => setTimeout(r, 20))
+      rules = await manage.getDislikeRules()
+    }
+    return parseDislikeSet(rules)
+  } catch { return { tracks: new Set(), singers: new Set() } }
+}
+
 /** 给第三方搜索加超时：宁可退化成本地推荐，不让首页等它 */
 const withTimeout = async <T>(p: Promise<T>, ms: number): Promise<T | null> => {
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -117,7 +180,7 @@ export interface TasteProfile {
 
 interface Acc { w: number, plays: number, loved: number, dl: number }
 
-interface ProfileInternal {
+export interface ProfileInternal {
   pub: TasteProfile
   singerW: Map<string, number>
   albumW: Map<string, number>
@@ -137,7 +200,7 @@ const bump = (m: Map<string, Acc>, key: string, w: number, kind: 'play' | 'love'
  * 建画像。recentOnly 时只看最近 RECENT_WINDOW 条播放（猜你喜欢用）。
  * 全部数据来自本用户：播放历史 / 在线播放记录 / 我喜欢 / 自建歌单，互不串账户。
  */
-const buildProfile = async (userName: string, recentOnly: boolean): Promise<ProfileInternal> => {
+const buildProfile = async (userName: string, recentOnly: boolean, dislike: DislikeSet): Promise<ProfileInternal> => {
   const singers = new Map<string, Acc>()
   const albums = new Map<string, Acc>()
   const display = new Map<string, string>()
@@ -153,6 +216,7 @@ const buildProfile = async (userName: string, recentOnly: boolean): Promise<Prof
   const played = getPlayed(userName).slice(0, window)
   signals.played = played.length
   played.forEach((t, i) => {
+    if (isDisliked(t.name, t.singer, dislike)) return // C2：负反馈曲目不作正信号
     const w = 1.2 * Math.pow(DECAY, i)
     bump(singers, show(t.singer), w, 'play')
     bump(albums, show(t.album), w * 0.5, 'play')
@@ -162,6 +226,7 @@ const buildProfile = async (userName: string, recentOnly: boolean): Promise<Prof
   const playedOnline = getPlayedOnline(userName).slice(0, window)
   signals.playedOnline = playedOnline.length
   playedOnline.forEach((t, i) => {
+    if (isDisliked(t.name, t.singer, dislike)) return
     const w = 1.0 * Math.pow(DECAY, i)
     bump(singers, show(t.singer), w, 'play')
     bump(albums, show(t.album), w * 0.5, 'play')
@@ -170,6 +235,7 @@ const buildProfile = async (userName: string, recentOnly: boolean): Promise<Prof
   // 3) 我喜欢（强信号）
   const lib = await tasteLibrary(userName)
   for (const m of lib.loved) {
+    if (isDisliked(m.name, (m as any)?.singer, dislike)) continue // C2：负反馈曲目不作正信号
     signals.loved++
     const s = (m as any)?.singer
     const a = (m as any)?.album
@@ -184,6 +250,7 @@ const buildProfile = async (userName: string, recentOnly: boolean): Promise<Prof
     for (const m of list) {
       const s = (m as any)?.singer
       if (!s) continue
+      if (isDisliked(m.name, s, dislike)) continue // C2
       const k = show(s)
       if (seen.has(k)) continue
       seen.add(k)
@@ -198,6 +265,7 @@ const buildProfile = async (userName: string, recentOnly: boolean): Promise<Prof
     if (task.status != 'done') continue
     const k = trackKey(task.name, task.singer)
     if (!k || dlSeen.has(k)) continue
+    if (isDisliked(task.name, task.singer, dislike)) continue // C2
     dlSeen.add(k)
     signals.downloaded++
     if (task.singer) bump(singers, show(task.singer), 1.5, 'dl')
@@ -260,31 +328,56 @@ const stripLocal = (t: TrackInfo): MixRow => {
 }
 
 /** 本地候选打分：歌手权重为主、专辑次之，再叠一点点「新入库」分与随机抖动 */
-const pickLocal = (
+export const pickLocal = (
   tracks: TrackInfo[],
   prof: ProfileInternal,
-  opts: { limit: number, seed: number, perSingerMax: number, exclude?: Set<string>, novelty?: Map<string, number> },
+  opts: { limit: number, seed: number, perSingerMax: number, exclude?: Set<string>, novelty?: Map<string, number>, dislike?: DislikeSet, explore?: number },
 ): TrackInfo[] => {
   const rand = prng(opts.seed)
   const ranked = tracks
     .filter((t) => !opts.exclude?.has(t.id))
+    .filter((t) => !opts.dislike || !isDisliked(t.name, t.singer, opts.dislike)) // C2：负反馈曲目不进候选
     .map((t) => {
       const sw = prof.singerW.get(norm(t.singer)) ?? 0
       const aw = prof.albumW.get(norm(t.album)) ?? 0
       const nv = opts.novelty?.get(t.id) ?? 0
       // 抖动在这里算（遍历顺序固定 → 同一 seed 结果稳定）
       const jitter = rand() * 0.6
-      return { t, score: 3.2 * sw + 1.4 * aw + nv + jitter }
+      return { t, score: 3.2 * sw + 1.4 * aw + nv + jitter, weight: sw }
     })
     .sort((a, b) => b.score - a.score)
   const out: TrackInfo[] = []
   const perSinger = new Map<string, number>()
-  for (const { t } of ranked) {
+  const take = ({ t }: { t: TrackInfo }): boolean => {
     const s = norm(t.singer)
-    if ((perSinger.get(s) ?? 0) >= opts.perSingerMax) continue
+    if ((perSinger.get(s) ?? 0) >= opts.perSingerMax) return false
     perSinger.set(s, (perSinger.get(s) ?? 0) + 1)
     out.push(t)
-    if (out.length >= opts.limit) break
+    return true
+  }
+  // C2 探索：先按权重取 (1-explore) 名额，余下名额从"画像外"(weight=0)候选里取，
+  // 保证一部分位置留给新口味，而不是全被头部歌手占满。种子确定 → 结果稳定。
+  const exploreN = opts.explore ? Math.max(1, Math.floor(opts.limit * opts.explore)) : 0
+  const fitLimit = opts.limit - exploreN
+  for (const row of ranked) {
+    if (out.length >= fitLimit) break
+    take(row)
+  }
+  if (exploreN) {
+    const used = new Set(out.map(t => t.id))
+    const explorePool = ranked.filter(r => !used.has(r.t.id) && r.weight === 0)
+    for (const row of explorePool) {
+      if (out.length >= opts.limit) break
+      take(row)
+    }
+    // 画像外候选不够时，用剩余候选补齐（宁可重复听也不空推荐）
+    if (out.length < opts.limit) {
+      for (const row of ranked) {
+        if (out.length >= opts.limit) break
+        if (used.has(row.t.id)) continue
+        take(row)
+      }
+    }
   }
   return out
 }
@@ -335,7 +428,7 @@ const pickOnline = async (
   prof: TasteProfile,
   opts: {
     singers: string[], limit: number, exclude: Set<string>, perSingerMax: number, seed: number,
-    pool?: Map<string, any[]>,
+    pool?: Map<string, any[]>, dislike?: DislikeSet,
   },
 ): Promise<MixRow[]> => {
   const enabled = enabledOnlineIds()
@@ -362,6 +455,7 @@ const pickOnline = async (
     const tokens = singerTokens(singer).sort((a, b) => b.length - a.length)
     const query = tokens[0] || singer
     const ok = (x: any) => x?.id && Number(x.intervalMs) > 0 && tokens.some((tk) => norm(x.singer).includes(norm(tk)))
+      && !(opts.dislike && isDisliked(x.name, x.singer, opts.dislike)) // C2：负反馈曲目不进在线候选
     const got: any[] = []
     for (let page = 1; page <= ONLINE_MAX_PAGES; page++) {
       const res: any = await withTimeout(onlineSearch(source, query, page, 20), 5000)
@@ -469,9 +563,15 @@ const build = async (userName: string): Promise<ForYou> => {
   // 也共享同一个歌手候选池：在线源对重复查询会返回空，一天只抓一次
   const onlinePool = new Map<string, any[]>()
   const usedOnline = new Set(localKeys)
+  // C2：读取负反馈（dislike）集合；探索比例默认 15%，可用全局配置覆盖
+  const dislike = await loadDislikeSet(userName)
+  const explore = (() => {
+    const raw = Number((global.lx.config as any)?.['recommend.exploreRatio'])
+    return Number.isFinite(raw) && raw >= 0 && raw <= 0.5 ? raw : 0.15
+  })()
 
-  const broad = await buildProfile(userName, false)
-  const recent = await buildProfile(userName, true)
+  const broad = await buildProfile(userName, false, dislike)
+  const recent = await buildProfile(userName, true, dislike)
   const cold = broad.pub.cold
   const strength = profileStrength(broad.pub.signals)
   const playedAll = getPlayed(userName)
@@ -479,26 +579,26 @@ const build = async (userName: string): Promise<ForYou> => {
   // ---- 今日推荐：整体口味，每天一份，跳过最近刚听过的 ----
   const dailySeed = hash(day + ':' + userName + ':daily')
   const justPlayed = new Set(playedAll.slice(0, 6).map((t) => t.id))
-  let dailyLocal = pickLocal(all, broad, { limit: DAILY_LOCAL_MAX, seed: dailySeed, perSingerMax: DAILY_LOCAL_PER_SINGER, exclude: justPlayed, novelty })
+  let dailyLocal = pickLocal(all, broad, { limit: DAILY_LOCAL_MAX, seed: dailySeed, perSingerMax: DAILY_LOCAL_PER_SINGER, exclude: justPlayed, novelty, dislike, explore })
   // 曲库小时「跳过最近听过」会把候选掏空，此时放宽（宁可重复听，也不要空推荐）
-  if (dailyLocal.length < 8) dailyLocal = pickLocal(all, broad, { limit: DAILY_LOCAL_MAX, seed: dailySeed, perSingerMax: DAILY_LOCAL_PER_SINGER, novelty })
+  if (dailyLocal.length < 8) dailyLocal = pickLocal(all, broad, { limit: DAILY_LOCAL_MAX, seed: dailySeed, perSingerMax: DAILY_LOCAL_PER_SINGER, novelty, dislike, explore })
   // 在线补歌的目标是「整份推荐 MIX_SIZE 首」：本地曲库空/小时在线多补，本地充足时只补缺口。
   // 之前固定 limit 8 + 5 位歌手 × 4 首、整份只有 20 首，遇到「没有本地曲库」的账户
   // （在线听歌为主）看着就像没做功能。
   const dailySingers = topSingers(broad.pub, DAILY_ONLINE_SINGERS)
   const dailyOnline = cold || !dailySingers.length
     ? []
-    : await pickOnline(broad.pub, { singers: dailySingers, limit: Math.max(8, MIX_SIZE - dailyLocal.length), exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: dailySeed, pool: onlinePool })
+    : await pickOnline(broad.pub, { singers: dailySingers, limit: Math.max(8, MIX_SIZE - dailyLocal.length), exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: dailySeed, pool: onlinePool, dislike })
 
   // ---- 猜你喜欢：只看最近在听的窗口，偏向头部歌手的其他作品 ----
   const guessSeed = hash(day + ':' + userName + ':guess')
   const heardAll = new Set(playedAll.map((t) => t.id))
-  let guessLocal = pickLocal(all, recent, { limit: GUESS_LOCAL_MAX, seed: guessSeed, perSingerMax: GUESS_LOCAL_PER_SINGER, exclude: heardAll, novelty })
-  if (guessLocal.length < 4) guessLocal = pickLocal(all, recent, { limit: GUESS_LOCAL_MAX, seed: guessSeed, perSingerMax: 2, novelty })
+  let guessLocal = pickLocal(all, recent, { limit: GUESS_LOCAL_MAX, seed: guessSeed, perSingerMax: GUESS_LOCAL_PER_SINGER, exclude: heardAll, novelty, dislike, explore })
+  if (guessLocal.length < 4) guessLocal = pickLocal(all, recent, { limit: GUESS_LOCAL_MAX, seed: guessSeed, perSingerMax: 2, novelty, dislike, explore })
   const guessSingers = topSingers(recent.pub, GUESS_ONLINE_SINGERS)
   const guessOnline = cold || !guessSingers.length
     ? []
-    : await pickOnline(recent.pub, { singers: guessSingers, limit: Math.max(10, MIX_SIZE - guessLocal.length), exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: guessSeed, pool: onlinePool })
+    : await pickOnline(recent.pub, { singers: guessSingers, limit: Math.max(10, MIX_SIZE - guessLocal.length), exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: guessSeed, pool: onlinePool, dislike })
 
   const dailyTracks = interleave(dailyLocal.map(stripLocal), dailyOnline)
   const guessTracks = interleave(guessLocal.map(stripLocal), guessOnline)

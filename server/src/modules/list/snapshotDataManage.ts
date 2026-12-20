@@ -1,10 +1,16 @@
-import { throttle } from '@/utils/common'
 import fs from 'node:fs'
 import path from 'node:path'
 import { syncLog } from '@/utils/log4js'
 import { checkAndCreateDirSync } from '@/utils'
 import { getUserConfig, type UserDataManage } from '@/user/data'
 import { File } from '@/constants'
+import { loadUserListState, seedUserListState, persistInfo } from '@/db/user-lists'
+
+/** 重启后读取 SQLite 中已提交的列表内容（A4 权威源）。 */
+export const getAuthoritativeListData = (userName: string): LX.Sync.List.ListData | null => {
+  const state = loadUserListState(userName)
+  return state?.listData ?? null
+}
 
 interface SnapshotInfo {
   latest: string | null
@@ -19,7 +25,11 @@ export class SnapshotDataManage {
   snapshotInfoFilePath: string
   snapshotInfo: SnapshotInfo
   clientSnapshotKeys: string[]
-  private readonly saveSnapshotInfoThrottle: () => void
+
+  /** 把当前内存中的 snapshotInfo 原子提交到 SQLite（替代旧的 throttle 异步写文件）。 */
+  private readonly commit = () => {
+    persistInfo(this.userDataManage.userName, this.snapshotInfo)
+  }
 
   isIncluedsDevice = (key: string) => {
     return this.clientSnapshotKeys.includes(key)
@@ -49,7 +59,7 @@ export class SnapshotDataManage {
     client.snapshotKey = key
     client.lastSyncDate = Date.now()
     this.clientSnapshotKeys.push(key)
-    this.saveSnapshotInfoThrottle()
+    this.commit()
   }
 
   getDeviceCurrentSnapshotKey = async(clientId: string) => {
@@ -64,7 +74,7 @@ export class SnapshotDataManage {
 
   saveSnapshotInfo = (info: SnapshotInfo) => {
     this.snapshotInfo = info
-    this.saveSnapshotInfoThrottle()
+    this.commit()
   }
 
   removeSnapshotInfo = (clientId: string) => {
@@ -73,7 +83,7 @@ export class SnapshotDataManage {
     if (client.snapshotKey) this.clientSnapshotKeys.splice(this.clientSnapshotKeys.indexOf(client.snapshotKey), 1)
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
     delete this.snapshotInfo.clients[clientId]
-    this.saveSnapshotInfoThrottle()
+    this.commit()
   }
 
   getSnapshot = async(name: string) => {
@@ -92,7 +102,10 @@ export class SnapshotDataManage {
     syncLog.info('saveSnapshot', this.userDataManage.userName, name)
     const filePath = path.join(this.snapshotDir, `snapshot_${name}`)
     try {
-      fs.writeFileSync(filePath, data)
+      // 内容寻址投影：原子写（tmp + rename），避免正文写一半被读到
+      const tmp = filePath + '.tmp'
+      fs.writeFileSync(tmp, data)
+      fs.renameSync(tmp, filePath)
     } catch (err) {
       syncLog.error(err)
       throw err
@@ -109,7 +122,6 @@ export class SnapshotDataManage {
     }
   }
 
-
   constructor(userDataManage: UserDataManage) {
     this.userDataManage = userDataManage
 
@@ -120,23 +132,39 @@ export class SnapshotDataManage {
     checkAndCreateDirSync(this.snapshotDir)
 
     this.snapshotInfoFilePath = path.join(this.listDir, File.listSnapshotInfoJSON)
-    this.snapshotInfo = fs.existsSync(this.snapshotInfoFilePath)
-      ? JSON.parse(fs.readFileSync(this.snapshotInfoFilePath).toString())
-      : { latest: null, time: 0, list: [], clients: {} }
 
-    this.saveSnapshotInfoThrottle = throttle(() => {
-      fs.writeFile(this.snapshotInfoFilePath, JSON.stringify(this.snapshotInfo), 'utf8', (err) => {
-        if (err) console.error(err)
-        void this.clearOldSnapshot()
-      })
-    })
+    // A4：SQLite 是 latest/clients 的权威。首次运行时把旧 snapshotInfo.json
+    // （配合 latest 快照内容）一次性只读导入；原件保留不删。
+    const state = loadUserListState(userDataManage.userName)
+    if (state) {
+      this.snapshotInfo = {
+        latest: state.latestKey,
+        time: state.time,
+        list: state.snapshots,
+        clients: state.clients as SnapshotInfo['clients'],
+      }
+    } else {
+      let legacy: SnapshotInfo = { latest: null, time: 0, list: [], clients: {} }
+      try {
+        if (fs.existsSync(this.snapshotInfoFilePath)) {
+          legacy = JSON.parse(fs.readFileSync(this.snapshotInfoFilePath, 'utf8')) as SnapshotInfo
+        }
+      } catch (err) {
+        syncLog.warn('读取旧 snapshotInfo.json 失败，按空状态导入', err)
+      }
+      this.snapshotInfo = legacy
+      // 一次性导入：把列表内容也写进 SQLite，作为重启后的权威来源。
+      // 读取失败时按空列表导入，不影响服务启动。
+      let listData: LX.Sync.List.ListData = { defaultList: [], loveList: [], userList: [] }
+      if (legacy.latest) {
+        const p = path.join(this.snapshotDir, `snapshot_${legacy.latest}`)
+        try {
+          listData = JSON.parse(fs.readFileSync(p, 'utf8')) as LX.Sync.List.ListData
+        } catch { /* 旧正文缺失/损坏按空列表处理 */ }
+      }
+      seedUserListState(userDataManage.userName, listData, legacy)
+    }
 
     this.clientSnapshotKeys = Object.values(this.snapshotInfo.clients).map(device => device.snapshotKey).filter(k => k)
   }
 }
-// type UserDataManages = Map<string, UserDataManage>
-
-// export const createUserDataManage = (user: LX.UserConfig) => {
-//   const manage = Object.create(userDataManage) as typeof userDataManage
-//   manage.userDir = user.dataPath
-// }

@@ -1,6 +1,6 @@
 import { arrPush, arrPushByPosition, arrUnshift } from '@/utils/common'
 import { LIST_IDS } from '@/constants'
-import { type SnapshotDataManage } from './snapshotDataManage'
+import { type SnapshotDataManage, getAuthoritativeListData } from './snapshotDataManage'
 
 export class ListDataManage {
   snapshotDataManage: SnapshotDataManage
@@ -20,7 +20,10 @@ export class ListDataManage {
 
     let listData: LX.Sync.List.ListData | null
     this.ready = this.snapshotDataManage.getSnapshotInfo().then(async(snapshotInfo) => {
-      if (snapshotInfo.latest) listData = await this.snapshotDataManage.getSnapshot(snapshotInfo.latest)
+      // A4：优先读 SQLite 权威状态（强杀后不丢最新歌单）；仅在无任何权威行时
+      // 回退到快照文件（兼容尚未导入的历史数据）。
+      listData = getAuthoritativeListData(this.snapshotDataManage.userDataManage.userName)
+      if (!listData && snapshotInfo.latest) listData = await this.snapshotDataManage.getSnapshot(snapshotInfo.latest)
       if (!listData) listData = { defaultList: [], loveList: [], userList: [] }
       this.allMusicList.set(LIST_IDS.DEFAULT, listData.defaultList)
       this.allMusicList.set(LIST_IDS.LOVE, listData.loveList)
