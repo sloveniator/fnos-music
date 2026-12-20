@@ -14,11 +14,13 @@ import { mgSearch, mgPlayUrl, mgLyric, mgSearchPlaylists, mgSearchArtists, mgPla
 import {
   sodaSearch, sodaPlayUrl, sodaLyric, sodaSearchAlbums, sodaSearchPlaylists, sodaSearchArtists,
   sodaAlbumDetail, sodaPlaylistDetail, SODA_REFERER, SODA_AUDIO_EXT,
+  extractSodaAuth, sodaUrlNeedsDecrypt, decryptSodaStream,
 } from './soda'
 import { getSettings } from '@/library'
 import { accessLog } from '@/utils/log4js'
-import { resolveFromUserSources } from './user-source'
+import { iterateUserSourceUrls } from './user-source'
 import { probePlayableUrl } from './probe'
+import { findSodaShare, previewSodaShare } from './share-link'
 
 /** 平台定义（注册即候选，启用与否由管理后台 settings.onlineSources 决定） */
 export interface OnlineSourceDef {
@@ -154,6 +156,65 @@ export const onlineSearchPlaylists = async (source: string, keyword: string, pag
   return REGISTRY[source].searchPlaylists!(keyword, page, size)
 }
 
+// 跨源单曲去重的行标识（歌名 + 歌手）。与 downloads/queue.ts 的 dlRowKey 同语义，
+// 但独立实现以避免 online → downloads 的反向依赖（queue.ts 已 import @/online）。
+// 归一化规则对齐：小写、去空白、歌手侧去括号附注、去常见标点。
+const mergeKey = (name: string, singer: string): string => {
+  const norm = (s: string, stripBracket = false): string => {
+    let t = String(s ?? '').toLowerCase().replace(/[\s\u3000]+/g, '')
+    if (stripBracket) t = t.replace(/[（(【\[][^）)】\]]*[）)】\]]/g, '')
+    return t.replace(/[·・.,，、;；:：!！?？'"’‘“”`~^&+*#@$%|/\\\-–—_]/g, '')
+  }
+  return norm(name) + '|' + norm(singer, true)
+}
+
+/**
+ * 全源搜索合并：各源独立分页（失败平台可单独重试同一页），单曲按「歌名|歌手」跨源去重。
+ * 同一首歌多源命中时只保留一行，来源取首次出现（源顺序即 REGISTRY 注册顺序 kw→wy→mg→soda，
+ * 与下载搜索的 SRC_PRIORITY 一致）；歌单/专辑/歌手等集合类型不做跨源去重（id 空间不同，
+ * 同名歌单属于不同平台，合并反而丢信息）。
+ */
+export const mergeOnlineSearch = async <T extends { source?: string }>(
+  inputs: { source: string; page: number; search: () => Promise<{ list: T[]; total: number; size: number }> }[],
+  dedupe = false,
+) => {
+  const results = await Promise.all(inputs.map(async ({ source, page, search }) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const result = await Promise.race([Promise.resolve().then(search), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), 7000)
+      })])
+      const next = page < 9999 && result.size > 0 && page * result.size < result.total ? page + 1 : null
+      return { source, list: result.list, next, status: result.list.length ? 'ok' as const : 'empty' as const }
+    } catch {
+      return { source, list: [] as T[], next: page, status: 'failed' as const }
+    } finally { if (timer) clearTimeout(timer) }
+  }))
+  let list = results.flatMap(r => r.list)
+  if (dedupe) {
+    const seen = new Set<string>()
+    list = list.filter((item) => {
+      const key = mergeKey(String((item as any).name ?? ''), String((item as any).singer ?? ''))
+      if (!key.replace('|', '')) return true
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
+  return { list, perSource: results.map(({ source, next, status }) => ({ source, next, status })) }
+}
+
+export const onlineSearchAll = (type: 'song' | 'playlist', keyword: string, page: number, size: number, cursor?: Record<string, number>) => {
+  const tasks = enabledIds().flatMap(source => {
+    const adapter = REGISTRY[source]
+    const search = type === 'playlist' ? adapter.searchPlaylists : adapter.search
+    const p = cursor ? (Object.hasOwn(cursor, source) ? cursor[source] : 0) : page
+    return search && p ? [{ source, page: p, search: () => search(keyword, p, size) as Promise<{ list: (OnlineItem | OnlineCollection)[]; total: number; size: number }> }] : []
+  })
+  // 单曲跨源按「歌名|歌手」去重；歌单不去重（各平台 id 空间独立，同名歌单是不同对象）
+  return mergeOnlineSearch(tasks, type === 'song')
+}
+
 export const onlineSearchArtists = async (source: string, keyword: string, page: number, size: number) => {
   if (!isOnlineSource(source) || !REGISTRY[source].searchArtists) throw new Error('该源不支持歌手搜索')
   return REGISTRY[source].searchArtists!(keyword, page, size)
@@ -168,12 +229,12 @@ export const onlineCollection = async (source: string, type: 'album' | 'playlist
 
 export const onlineResolvePlayUrl = async (source: string, id: string): Promise<string> => {
   if (!isOnlineSource(source)) throw new Error('在线源未启用或不存在：' + source)
-  // 第三方 JS 源优先（服务端承载；用户确认过的脚本），但必须探活：
+  // 第三方 JS 源优先（服务端承载；用户确认过的脚本），但必须逐个探活：
   // 脚本返回字符串 ≠ 地址可用（实测有整站 404 的通道），死链会让 <audio> 报错并触发自动跳歌。
-  const attempt = await resolveFromUserSources(source, id)
-  if (attempt) {
+  // 探活失败只淘汰当前候选，继续尝试后续已启用源；全部失败后才回退内置适配器。
+  for await (const attempt of iterateUserSourceUrls(source, id)) {
     if (await probePlayableUrl(attempt.url, onlineStreamReferer(source))) return attempt.url
-    accessLog.warn(`第三方直链不可用，回退内置适配器：source=${source} rid=${id} via=${attempt.via} url=${attempt.url.substring(0, 120)}`)
+    accessLog.warn(`第三方直链不可用，尝试下一个源：source=${source} rid=${id} via=${attempt.via} url=${attempt.url.substring(0, 120)}`)
   }
   return REGISTRY[source].resolvePlayUrl(id)
 }
@@ -203,19 +264,10 @@ export const onlineBoardList = async (source: string, bid: string, limit: number
  * 自动识别平台（网易云 / 酷我 / 咪咕）与类型（playlist / album），
  * 仅当该源提供详情能力时返回曲目列表。
  */
-export const importOnlineUrl = async (rawUrl: string): Promise<{ source: string; type: 'album' | 'playlist'; info: any; list: OnlineItem[] }> => {
+export const importOnlineUrl = async (rawUrl: string) => {
   const url = String(rawUrl).trim()
-
-  // 汽水（Soda）：分享页 music.douyin.com/qishui/share/{playlist,album}?xxx_id=… / www.qishui.com/{playlist,album}/{id}
-  const soda =
-    /(?:music\.douyin\.com\/qishui\/share|(?:www\.)?qishui\.com)\/(playlist|album)(?:\?[^#]*?|\/)(?:playlist_id|album_id)=(\d{1,24})/i.exec(url) ||
-    /(?:www\.)?qishui\.com\/(playlist|album)\/(\d{1,24})/i.exec(url)
-  if (soda) {
-    if (!isOnlineSource('soda')) throw new Error('汽水音乐源未启用（管理后台「在线音乐源」可开启）')
-    const type: 'album' | 'playlist' = soda[1].toLowerCase() === 'album' ? 'album' : 'playlist'
-    const detail = await (type === 'album' ? sodaAlbumDetail : sodaPlaylistDetail)(soda[2])
-    return { source: 'soda', type, info: detail.info, list: detail.list }
-  }
+  const soda = findSodaShare(url)
+  if (soda) return previewSodaShare(soda)
 
   // 网易云 / 酷我 / 咪咕：路径段重名（都是 playlist / album），所以**不能**把三个平台
   // 拼在一条正则里再按分组内容判源——那样第一个分支会把后两个吃掉（咪咕链接被当成
@@ -257,7 +309,7 @@ export { kwParseJSON }
 export type { OnlineItem, OnlineCollection }
 
 // FM 电台（汽水听歌模式 → 频道）：目录 + 频道曲流
-export { fmChannels, fmChannel, fmNext, fmPoolSize } from './fm'
+export { fmChannels, fmChannel, fmNext, fmPoolSize, fmClearChannelCache, fmClearPoolCache, fmClearSourceProbe, isFmTab } from './fm'
 export type { FmChannel, FmNextResult } from './fm'
 
 /**
@@ -277,3 +329,36 @@ export const onlineDownloadReferer = (source: string): string =>
 
 /** 该在线源的音频容器扩展名（落盘 / 下载命名用），缺省 mp3 */
 export const onlineAudioExt = (source: string): string => REGISTRY[source]?.audioExt ?? 'mp3'
+
+/**
+ * 在线流解密（下载 / 中转层在拉完整包后调用）。
+ *
+ * 只有汽水且直链带 #soda-auth= 密钥时才解密；其他源、或明文流（无密钥）原样返回。
+ * 解密失败不致命：回退原始流并告警（见 soda.decryptSodaStream）。
+ *
+ * 可达性（2026-12-20 实测）：web 路径（seo_track）PlayAuth 恒为空；加密流由 L2
+ * （track_v2 + 内嵌 bdms.node 签名，见 soda-sign.ts）产出——VIP 曲整曲 5 档均带 PlayAuth。
+ * 即会员 VIP 曲现在会真正触发此解密管道；明文流（无密钥）仍原样返回。
+ */
+export const onlineMaybeDecrypt = (
+  source: string,
+  url: string,
+  buf: Buffer,
+  onWarn?: (msg: string) => void,
+): Buffer => {
+  if (source !== 'soda') return buf
+  const playAuth = extractSodaAuth(url)
+  if (!playAuth) return buf
+  return decryptSodaStream(buf, playAuth, onWarn)
+}
+
+/** 该在线源直链是否带解密密钥（#soda-auth=）；非汽水源恒 false。供下载/中转层判断是否走整包解密路径。 */
+export const onlineUrlNeedsDecrypt = (source: string, url: string): boolean =>
+  source === 'soda' && sodaUrlNeedsDecrypt(url)
+
+/** 对已拉到的完整流解密（从 URL fragment 取密钥）。无密钥时原样返回。 */
+export const onlineDecryptStream = (buf: Buffer, url: string, onWarn?: (msg: string) => void): Buffer => {
+  const playAuth = extractSodaAuth(url)
+  if (!playAuth) return buf
+  return decryptSodaStream(buf, playAuth, onWarn)
+}

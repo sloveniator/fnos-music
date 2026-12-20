@@ -5,7 +5,9 @@ import { handleListAction } from '@/modules/list/sync/handler'
 import { type TrackInfo } from '@/library'
 import { getTenantTrack } from '@/library/tenant'
 import { onlineSourceIds } from '@/online'
+import type { ShareTrack } from '@/online/share-link'
 import { LIST_IDS } from '@/constants'
+import { recordEvent, type EventType } from '@/db/listen-events'
 
 // ---------------------------------------------------------------------------
 // Web 端歌单操作：复用同步 list 模块的数据变更 + 快照，并把动作广播给
@@ -64,6 +66,23 @@ export const addTrackIds = async(userName: string, listId: string, trackIds: str
   if (!musics.length) throw new Error('没有有效曲目')
   const addMusicLocationType = global.lx.config['list.addMusicLocationType']
   await applyAction(userName, { action: 'list_music_add', data: { id: listId, musicInfos: musics, addMusicLocationType } })
+  return musics.length
+}
+
+export const addSharedTracks = async (userName: string, listId: string, tracks: readonly ShareTrack[]): Promise<number> => {
+  const lists = getUserSpace(userName).listManage
+  if (listId !== LIST_IDS.DEFAULT && !(await lists.getListData()).userList.some(l => l.id === listId)) {
+    throw new Error('请选择存在的用户歌单')
+  }
+  const seen = new Set((await lists.listDataManage.getListMusics(listId)).map(m => m.id))
+  const musics = tracks.flatMap(track => {
+    const music = onlineToMusicInfo({ ...track, rid: track.id })
+    if (seen.has(music.id)) return []
+    seen.add(music.id)
+    Object.assign(music.meta, { shareOnly: true })
+    return [music]
+  })
+  if (musics.length) await applyAction(userName, { action: 'list_music_add', data: { id: listId, musicInfos: musics, addMusicLocationType: 'bottom' } })
   return musics.length
 }
 
@@ -444,4 +463,40 @@ export const tasteLibrary = async(userName: string): Promise<{ loved: LX.Music.M
     } catch { /* 跳过读不出来的歌单 */ }
   }
   return { loved: data.loveList, playlists }
+}
+
+// ---------------------------------------------------------------------------
+// 第三阶段 C1：行为质量事件上报
+//   - 旧前端只上报曲目身份（recordPlayed / recordPlayedOnline），保持不变；
+//     这里新增质量事件入口，前端按进度/完播/跳过逐笔上报。
+//   - trackKey 统一口径与推荐模块一致：name|singer（小写去空白）；本地曲目
+//     额外偏好用 trackId，保证与曲库/口味画像对齐。
+//   - 只写事件流水，不参与同步、不改歌单。
+// ---------------------------------------------------------------------------
+
+const EVENT_WHITELIST = new Set<EventType>(['play', 'progress', 'complete', 'skip', 'recommend_play', 'recommend_love'])
+
+/** 质量事件统一入口。非法事件类型/空 key 静默忽略，避免脏数据。 */
+export const recordListenEvent = (userName: string, input: {
+  trackId?: unknown, trackKey?: unknown, event?: unknown,
+  positionMs?: unknown, durationMs?: unknown, recommend?: unknown,
+}): void => {
+  const event = String(input?.event ?? '') as EventType
+  if (!EVENT_WHITELIST.has(event)) return
+
+  let trackKey = String(input?.trackKey ?? '').trim()
+  if (!trackKey && input?.trackId) {
+    const track = getTenantTrack(userName, String(input.trackId))
+    if (track) trackKey = String(track.id) // 本地曲用 id，与画像/去重口径一致
+  }
+  if (!trackKey) return
+  const pos = Number(input?.positionMs)
+  const dur = Number(input?.durationMs)
+  recordEvent(userName, {
+    trackKey: trackKey.substring(0, 500),
+    eventType: event,
+    positionMs: Number.isFinite(pos) && pos > 0 ? pos : 0,
+    durationMs: Number.isFinite(dur) && dur > 0 ? dur : 0,
+    recommend: input?.recommend === true || input?.recommend === 1 || input?.recommend === '1',
+  })
 }

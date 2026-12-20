@@ -566,12 +566,21 @@ const normalizeSourceId = (source: string, id: string): string => {
 
 export interface ResolveAttempt { url: string; via: string; ms: number }
 
-/** 依序尝试启用的第三方源。返回 null 表示没有可尝试的源。 */
-export const resolveFromUserSources = async (source: string, id: string, quality = '128k', extra?: Record<string, any>): Promise<ResolveAttempt | null> => {
+/**
+ * 依序产出启用的第三方源候选直链。
+ * 这里只判断脚本是否返回了 http(s) 字符串；是否可播放由调用方探活后决定。
+ * 候选产出与验收分离到同一迭代链，避免首个无效地址阻断后续已启用源。
+ */
+export async function* iterateUserSourceUrls(
+  source: string,
+  id: string,
+  quality = '128k',
+  extra?: Record<string, any>,
+): AsyncGenerator<ResolveAttempt, void, unknown> {
   ensureLoaded()
-  if (!metas || !metas.length) return null
+  if (!metas || !metas.length) return
   const enabled = metas.filter((m) => m.enabled)
-  if (!enabled.length) return null
+  if (!enabled.length) return
   const s = String(source).substring(0, 16)
   const pid = String(id).substring(0, 128)
   // 总预算 15s、最多试 4 个脚本：优先第三方但绝不让播放链路被拖死
@@ -591,13 +600,41 @@ export const resolveFromUserSources = async (source: string, id: string, quality
       const info = { type: quality, musicInfo: buildMusicInfo(s, pid, extra) }
       const res = await r.invoke(s, 'musicUrl', info, Math.min(INVOKE_TIMEOUT, budget))
       if (res.ok && typeof res.data === 'string' && /^https?:\/\//i.test(res.data)) {
-        return { url: res.data, via: m.id, ms: res.ms || 0 }
+        yield { url: res.data, via: m.id, ms: res.ms || 0 }
       }
     } catch {
       // 继续下一个源
     }
   }
+}
+
+/** 兼容旧调用：返回第一个由脚本给出的候选，不做可用性验收。 */
+export const resolveFromUserSources = async (source: string, id: string, quality = '128k', extra?: Record<string, any>): Promise<ResolveAttempt | null> => {
+  for await (const attempt of iterateUserSourceUrls(source, id, quality, extra)) return attempt
   return null
+}
+
+/**
+ * 通用调用某个已启用第三方源的任意 action（如 musicSearch / musicUrl）。
+ * 供 FM 建池（落雪源搜索）、源探活复用；返回 null 表示源不可用或未启用。
+ * 与 resolveFromUserSources 共享同样的资源护栏（invoke 看门狗、boot 等待）。
+ */
+export const invokeUserSource = async (
+  id: string,
+  source: string,
+  action: string,
+  info: Record<string, any>,
+  timeoutMs = INVOKE_TIMEOUT,
+): Promise<{ ok: boolean; data?: any; error?: string; ms?: number } | null> => {
+  ensureLoaded()
+  const m = metas!.find((x) => x.id === safeId(id))
+  if (!m || !m.enabled) return null
+  if (!readScript(m.id)) return null
+  const r = getRunner(m.id)
+  const bootErr = await r.ensureBoot()
+  if (bootErr) return { ok: false, error: bootErr }
+  if (action === 'musicSearch' || action === 'musicUrl') await waitInited(r, 8000)
+  return r.invoke(source, action, info, timeoutMs)
 }
 
 /** 构造脚本期望的 musicInfo：脚本普遍读 hash/songmid/songId；尽量多给已知字段 */

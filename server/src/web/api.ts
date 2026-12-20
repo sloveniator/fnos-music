@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import { serveAudio } from '@/library/stream'
 import { extractCover } from '@/library/metadata'
 import { tenantGroupingSeed, listTenantTracks, getTenantTrack, getTenantTracks, tenantLibraryStats, getTenantScanState, getTenantSettings, saveTenantSettings, safeUserName, refreshCoverFlags, startTenantScan, removeTenantTracks, renameTenantTrack, updateTenantTrackTags,
-  listTenantTrash, restoreTenantTrash, purgeTenantTrash, validateTenantDirs, isTenantPathAuthorized } from '@/library/tenant'
+  listTenantTrash, restoreTenantTrash, purgeTenantTrash, validateTenantDirs, isTenantPathAuthorized,
+  lockTenantTrackMeta, unlockTenantTrackMeta, getTenantTrackMetaOverride, getTenantTrackMetaCandidates } from '@/library/tenant'
 import { coverCacheStats, readCachedCover, clearCoverCache } from '@/library/cover-cache'
 import { runCoverBackfill, cancelCoverBackfill, coverBackfillState, subscribeCoverBackfill } from '@/library/cover-backfill'
 import {
@@ -14,17 +15,21 @@ import {
   loginBlocked, loginFail, loginSuccess, createSession, verifySession, destroySession,
 } from './session'
 import {
-  createPlaylist, renamePlaylist, removePlaylists, addTrackIds, removeMusicIds,
+  createPlaylist, renamePlaylist, removePlaylists, addTrackIds, addSharedTracks, removeMusicIds,
   clearPlaylist, toggleLove, toggleLoveOnline, addLoveTrackIds, recordPlayed, recordPlayedOnline, getPlayed, overwritePlaylistOrder, migrateTrackRefs, dropTrackRefs,
-  getListDataStable,
+  getListDataStable, recordListenEvent,
 } from './playlists'
+import { getEvaluation, clearListenEvents } from '@/db/listen-events'
 import { getUserSpace } from '@/user'
 import { forYou } from '@/library/for-you'
 import { LIST_IDS } from '@/constants'
 import { lyricWithFallback } from '@/online/lyric-fallback'
-import { fmChannels, fmNext } from '@/online'
-import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer } from '@/online'
-import { pipeHttpStream } from '@/utils/httpPipe'
+import { fmChannels, fmNext, onlineSearchAll } from '@/online'
+import { fmEnabledSources } from '@/online/fm'
+import { findSodaShare, previewSodaShare } from '@/online/share-link'
+import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
+import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
+import { pipeHttpStream, fetchWholeBuffer } from '@/utils/httpPipe'
 import { accessLog } from '@/utils/log4js'
 import { auditDestructive } from '@/utils/audit'
 import { resolveCover, fetchLyricFor, writeAudioTags, saveUrlToFile, ensureDirSync } from '@/downloads/tags'
@@ -274,14 +279,30 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
       return true
     }
 
-    void onlineResolvePlayUrl(oSource, oRid).then(
-      (playUrl) => pipeHttpStream(
+    void onlineResolvePlayUrl(oSource, oRid).then(async (playUrl) => {
+      // 加密流（汽水 PlayAuth 非空）必须整包拉取后解密，无法流式透传：
+      // 解密要解析 moov 样本表 + senc 逐样本还原，且解密后字节变化，上游的
+      // Content-Length / Content-Range 不再可信。落盘临时文件后复用 serveAudio，
+      // 让 Range/seek/attachment 走成熟的文件流路径，避免整包 buffer 常驻内存。
+      // 2026-12-20 起此分支对 VIP 曲真实可达：L2（track_v2 + bdms 签名）产出带
+      // PlayAuth 的整曲加密流（web 路径 PlayAuth 恒空，仍走下方流式透传）。
+      if (onlineUrlNeedsDecrypt(oSource, playUrl)) {
+        const { buf, contentType } = await fetchWholeBuffer(playUrl, { Referer: onlineStreamReferer(oSource) })
+        const plain = onlineDecryptStream(buf, playUrl, (msg) => accessLog.warn(msg))
+        const tmpFile = path.join(global.lx.dataPath, 'tmp', 'dec-' + process.pid + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) + '.' + oExt)
+        ensureDirSync(path.dirname(tmpFile))
+        await fs.promises.writeFile(tmpFile, plain)
+        res.on('close', () => { try { fs.unlinkSync(tmpFile) } catch {} })
+        const att = asDownload ? (fileName || ('online-' + oRid + '.' + oExt)) : undefined
+        await serveAudio(req, res, tmpFile, att ? { attachment: att } : {})
+        return
+      }
+      pipeHttpStream(
         req, res, playUrl,
         { Referer: onlineStreamReferer(oSource) },
         { ...(asDownload ? { download: true, filename: fileName } : {}), ...(oCt ? { contentType: oCt } : {}) },
-      ),
-      (e) => fail(res, 502, (e as Error).message),
-    )
+      )
+    }, (e) => fail(res, 502, (e as Error).message))
     return true
   }
   // 在线封面代理：/web/media/pic?u=<encodeURIComponent(url)>
@@ -433,8 +454,32 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     return true
   }
   // ---------------- 在线源（Web 在线搜索 / 代理播放，方案 B） ----------------
+  // sources = 在线音乐源开关状态（供在线搜索/播放用）；
+  // fmSources = FM 内容源栈（2026-12-20 架构修正：FM 独立于在线源开关，恒定汽水优先+酷我兜底）
   if (method == 'GET' && p == '/web/api/online/sources') {
-    ok(res, { sources: onlineSources() })
+    ok(res, { sources: onlineSources(), fmSources: fmEnabledSources() })
+    return true
+  }
+  // ---------------- 汽水音乐登录（Cookie）----------------
+  // 扫码被 passport 风控拦截（4031），故只支持粘贴 Cookie；见 soda-auth.ts 头注释。
+  if (method == 'GET' && p == '/web/api/online/soda-auth') {
+    ok(res, sodaAuthStatus())
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/online/soda-auth') {
+    let body: any
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    const cookie = String(body?.cookie ?? '').trim()
+    if (!cookie) return fail(res, 400, '请粘贴汽水 Cookie'), true
+    if (cookie.length > 64 * 1024) return fail(res, 400, 'Cookie 过长（>64KB）'), true
+    const status = await verifyAndSaveSodaCookie(cookie)
+    if (!status.verified?.ok) return fail(res, 400, status.verified?.error ?? '校验失败'), true
+    ok(res, status)
+    return true
+  }
+  if (method == 'DELETE' && p == '/web/api/online/soda-auth') {
+    clearSodaCookie()
+    ok(res, sodaAuthStatus())
     return true
   }
   if (method == 'GET' && p == '/web/api/online/search') {
@@ -444,6 +489,19 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     const page = Math.max(1, parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
     const size = Math.min(50, Math.max(1, parseInt(url.searchParams.get('size') ?? '20', 10) || 20))
     if (!keyword || keyword.length > 100) return fail(res, 400, '请输入搜索关键词'), true
+    if (source === 'all') {
+      if (type !== 'song' && type !== 'playlist') return fail(res, 400, '全源搜索仅支持单曲和歌单'), true
+      const raw = url.searchParams.get('cursor')
+      let cursor: Record<string, number> | undefined
+      if (raw != null) {
+        if (!/^[a-z]+:[1-9]\d{0,3}(,[a-z]+:[1-9]\d{0,3}){0,3}$/.test(raw)) return fail(res, 400, '搜索分页参数非法'), true
+        cursor = Object.fromEntries(raw.split(',').map(entry => {
+          const [id, n] = entry.split(':'); return [id, Number(n)]
+        }))
+      }
+      ok(res, await onlineSearchAll(type, keyword, Math.min(page, 9999), Math.min(size, 30), cursor))
+      return true
+    }
     if (!isOnlineSource(source)) return fail(res, 400, '未知的在线源：' + source), true
     try {
       if (type === 'album') ok(res, await onlineSearchAlbums(source, keyword, page, size))
@@ -473,7 +531,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
   // /web/api/online/import?url= —— 粘贴分享链接导入歌单/专辑（自动识别平台与类型）
   if (method == 'GET' && p == '/web/api/online/import') {
     const raw = url.searchParams.get('url') ?? ''
-    if (!raw || raw.length > 512) return fail(res, 400, '请粘贴有效的分享链接'), true
+    if (!raw || raw.length > 1500) return fail(res, 400, '请粘贴有效的分享链接'), true
     try {
       const imported = await importOnlineUrl(raw)
       ok(res, imported)
@@ -828,6 +886,48 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     ok(res, { track: { ...r.track, filePath: undefined } })
     return true
   }
+  // B1 候选预览：多来源（目录/文件名/内嵌标签）只读候选，不改文件、不写索引
+  if (method == 'GET' && p == '/web/api/tracks/meta-candidates') {
+    const id = url.searchParams.get('id') ?? ''
+    if (!id) return fail(res, 400, '请提供曲目'), true
+    try { ok(res, { candidates: await getTenantTrackMetaCandidates(userName, id) }) }
+    catch (e: any) { return fail(res, 400, e?.message || '读取候选失败'), true }
+    return true
+  }
+  // B1 读取当前锁定值（无锁定返回 null）
+  if (method == 'GET' && p == '/web/api/tracks/meta-lock') {
+    const id = url.searchParams.get('id') ?? ''
+    if (!id) return fail(res, 400, '请提供曲目'), true
+    ok(res, { override: getTenantTrackMetaOverride(userName, id) })
+    return true
+  }
+  // B1 锁定元数据：SQLite 权威 + 尽力写回 mp3 标签；重扫不再覆盖
+  if (method == 'POST' && p == '/web/api/tracks/meta-lock') {
+    let body: any = {}
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    const id = String(body?.id ?? '')
+    if (!id) return fail(res, 400, '请提供曲目'), true
+    const fields = body?.fields && typeof body.fields == 'object' ? body.fields : {}
+    const patch: Record<string, unknown> = {}
+    for (const k of ['name', 'singer', 'album', 'year', 'trackNum']) {
+      if (fields[k] !== undefined) patch[k] = fields[k]
+    }
+    if (!Object.keys(patch).length) return fail(res, 400, '没有需要锁定的字段'), true
+    try {
+      const r = await lockTenantTrackMeta(userName, id, patch as any)
+      ok(res, { track: { ...r.track, filePath: undefined }, override: r.override, tagWrite: r.tagWrite, warning: r.warning })
+    } catch (e: any) { return fail(res, 400, e?.message || '锁定失败'), true }
+    return true
+  }
+  // B1 解除锁定：删除权威记录，下次重扫回到解析值
+  if (method == 'POST' && p == '/web/api/tracks/meta-unlock') {
+    let body: any = {}
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    const id = String(body?.id ?? '')
+    if (!id) return fail(res, 400, '请提供曲目'), true
+    ok(res, { removed: unlockTenantTrackMeta(userName, id) })
+    return true
+  }
   if (method == 'GET' && p == '/web/api/albums') {
     const seed = tenantGroupingSeed(userName)
     ok(res, tenantListAlbums(userName, seed.tracks, seed.scannedAt, seed.maxMtime, {
@@ -905,6 +1005,30 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
       album: String(body?.album ?? ''),
     })
     ok(res, {})
+    return true
+  }
+
+  // C1 质量事件：progress/complete/skip/recommend_play/recommend_love。
+  // trackKey 优先用客户端给的稳定键（在线 source_rid / 本地 name|singer），
+  // 否则回退 trackId 查库。写入失败不影响播放，静默 ok。
+  if (method == 'POST' && p == '/web/api/listen-event') {
+    let body: any = {}
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    recordListenEvent(userName, {
+      trackId: body?.trackId,
+      trackKey: body?.trackKey,
+      event: body?.event,
+      positionMs: body?.positionMs,
+      durationMs: body?.durationMs,
+      recommend: body?.recommend,
+    })
+    ok(res, {})
+    return true
+  }
+  // C1 评估：四项指标按窗口聚合（默认 30 天；days=0 表示全量）
+  if (method == 'GET' && p == '/web/api/evaluation') {
+    const days = parseInt(url.searchParams.get('days') ?? '30', 10)
+    ok(res, getEvaluation(userName, Number.isFinite(days) ? days : 30))
     return true
   }
 
@@ -990,6 +1114,21 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
       body = parseJson(await readBody(req))
     } catch {
       return fail(res, 400, '请求体异常'), true
+    }
+    if (typeof body?.shareUrl === 'string') {
+      try {
+        const input = body.shareUrl.length <= 1500 ? findSodaShare(body.shareUrl) : null
+        if (!input) return fail(res, 400, '请提供汽水官方分享链接'), true
+        const preview = await previewSodaShare(input)
+        if (preview.unavailable || !preview.list.length) return fail(res, 422, '未读取到可导入的公开曲目，未修改歌单'), true
+        // 预览与确认间若内容有变，不把未经用户预览的曲目写入歌单。
+        const ids: unknown = body.trackIds
+        if (!Array.isArray(ids) || ids.length !== preview.list.length || preview.list.some((track, i) => track.id !== ids[i])) {
+          return fail(res, 409, '分享曲目已变化，请重新预览'), true
+        }
+        ok(res, { added: await addSharedTracks(userName, listId, preview.list) })
+      } catch (err: any) { fail(res, 400, err?.message ?? String(err)) }
+      return true
     }
     const trackIds = (Array.isArray(body?.trackIds) ? body.trackIds : []).map(String).slice(0, 500)
     if (!trackIds.length) return fail(res, 400, '请选择曲目'), true

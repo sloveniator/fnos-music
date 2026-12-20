@@ -10,18 +10,31 @@
 //      feed/mode 带上 scene_mode_id / sub_queue_type 也不改变返回。
 //      结论与「榜单」一致：场景队列走客户端私有接口（L2 领域），L1 不做。
 //
-// 因此频道内容由免登录可用的两路**合成**（模式名 + 追加词作为配方）：
-//   歌单：search/playlist → pc/playlist/detail（曲目多、含真歌，免费占比 5~50%）
-//   单曲：search/track（产出率高 75~100%，多为氛围/纯音）
-//   两路都只保留 L1 可播放的「免费全曲」——sodaSearch/sodaPlaylistDetail 已做 VIP 过滤，
-//   这里不再重复判定，避免两处规则漂移。
+// 频道目录仍来自汽水 feed/mode（实测 2026-12-18 仍正常，45 个场景模式）。
+// 频道目录静态兜底（2026-12-20 第二十阶段）：feed/mode 只有汽水提供（kw 无 mode 通道），
+// 失效时 fmChannels 回退按 RECIPES 键生成的静态频道，保证 FM 仍能开台（曲目由内容池降级酷我），
+// 汽水恢复后频道缓存过期自动切回动态目录。
+//
+// 内容池「汽水优先 + 自动降级」（2026-12-18 按用户要求；2026-12-20 架构修正：FM 独立于在线源开关）：
+//   FM 是独立栏目，数据源固定为汽水 + 酷我兜底，与「在线音乐源」开关无关（在线音乐走别的数据源）。
+//   建池时先探活汽水搜索：可用就用汽水原声内容；失效则自动降级到酷我（kw）——
+//   kw 的 search / searchPlaylists / playlistDetail 实测免登录可用、返回项自带 source='kw'，
+//   前端播放链路直接兼容。探活结果缓存 30 分钟，避免每首都打一次坏接口。
+//   两路内容源签名/返回类型完全一致（见下方 ContentSource），模式名 + 追加词配方不变：
+//     歌单：*SearchPlaylists → *PlaylistDetail（曲目多、含真歌）
+//     单曲：*Search（氛围/纯音/按场景关键词）
+//   各源侧已做可用曲目映射，这里不重复判定 VIP，避免两处规则漂移。
+//
+// 播放链路另接落雪第三方源（user-source）：在线曲目播放时优先经落雪源解析直链，
+// 绕开失效的内置源；落雪源只做 URL 解析、不做搜索，故建池仍由本文件的可搜索源负责。
 //
 // 「沉浸 0.8x」是播放参数型模式（汽水侧对应 0.8 倍速慢放曲目），
 // 频道上带 playbackRate=0.8，由前端落到 audio.playbackRate。
 // ---------------------------------------------------------------------------
 
-import type { OnlineItem } from './kw'
-import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail } from './soda'
+import type { OnlineItem, OnlineSearchResult, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
+import { kwSearch, kwSearchPlaylists, kwPlaylistDetail } from './kw'
+import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists } from './soda'
 
 export interface FmChannel {
   /** 稳定标识：汽水 sub_queue_type（如 scene_mode_emo） */
@@ -34,6 +47,8 @@ export interface FmChannel {
   desc: string
   /** 播放速率（沉浸 0.8x 频道 = 0.8） */
   playbackRate?: number
+  /** 顶部 tab 归属（对标汽水 APP）：fresh/fm/familiar；缺省 = 场景模式网格 */
+  tab?: 'fresh' | 'fm' | 'familiar'
 }
 
 /** 频道配方：仅对「名字本身不足以取到好内容」的模式做关键词/说明覆盖 */
@@ -107,28 +122,154 @@ let channelCache: { list: FmChannel[]; at: number } | null = null
 
 const genericDesc = (name: string): string => `${name} · 汽水听歌模式`
 
-/** 汽水听歌模式 → FM 频道（实时拉取，含配方合并） */
+// ------------------------------ 频道目录静态兜底 ------------------------------
+//
+// 根因（第二十阶段）：feed/mode 只有汽水提供（kw 无任何 mode 通道），fmChannels 对它无兜底即单点——
+// 汽水 feed/mode 失效时 fmChannels 抛错 → /web/api/fm/modes 返回 502 → 前端「频道拉取失败」，
+// FM 整个不可用，根本走不到内容池那层「汽水优先→降级酷我」。
+// 这里按 RECIPES 的键生成一份静态频道目录：汽水失效时 FM 仍能开台（曲目由内容池降级到酷我），
+// 键与汽水 sub_queue_type 一致，汽水恢复后无缝切回（同一 key，内容池会重新探活选源）。
+// 中文名取自 2026-12-20 实测汽水 feed/mode 真实返回（与正常态显示对齐）；表里没列到的键
+// （如汽水新增的 scene_mode_douyin_roam）回退键名派生，不致空白。
+const FALLBACK_NAMES: Record<string, string> = {
+  scene_mode_commute: '通勤必听', scene_mode_sport: '动感健身', scene_mode_emo: '深夜 EMO',
+  scene_mode_chill: 'Chill 放松', scene_mode_focus: '专注模式', scene_mode_happy: '快乐时光',
+  scene_mode_dj: 'DJ模式', scene_mode_bedtime: '助眠模式', scene_mode_slow_motion: '沉浸0.8x',
+  scene_mode_breakup: '失恋必听', scene_mode_calm: '佛系时间', scene_mode_love_song: '浪漫情歌',
+  scene_mode_drunk: '小酒馆', scene_mode_sweet_girl: '甜美女声', scene_mode_nostalgic: '怀旧老歌',
+  scene_mode_english: '欧美', scene_mode_folk: '民谣', scene_mode_rnb: 'R&B', scene_mode_rap: '说唱',
+  scene_mode_heal: '治愈', scene_mode_kpop: 'K-pop', scene_mode_jpop: '日语', scene_mode_cantonese: '粤语',
+  scene_mode_chinese_style: '国风', scene_mode_non_vocal: '轻音乐', scene_mode_child: '儿歌',
+  scene_mode_country: '乡村', scene_mode_classic: '古典', scene_mode_rock: '摇滚', scene_mode_electronic: '电音',
+  scene_mode_ktv: 'KTV必点', scene_mode_travel: '旅行', scene_mode_rain: '雨天', scene_mode_beach: '海边',
+  scene_mode_night_time: '夜晚', scene_mode_bath: '洗澡', scene_mode_fish: '摸鱼', scene_mode_car_mode: '驾车',
+  scene_mode_game: '打游戏', scene_mode_get_up: '起床', scene_mode_clean_up: '打扫', scene_mode_library: '图书馆',
+  scene_mode_lying_flat: '躺平', scene_mode_lucky: '好运',
+}
+const FALLBACK_CHANNELS: FmChannel[] = Object.keys(RECIPES).map((key) => {
+  const r = RECIPES[key]
+  const name = FALLBACK_NAMES[key] || key.replace(/^scene_mode_/, '').replace(/_/g, ' ')
+  return {
+    key,
+    name,
+    sceneId: 0,
+    pic: null,
+    desc: r?.desc || `${name} · 汽水频道（目录兜底）`,
+    playbackRate: r?.playbackRate,
+  }
+})
+
+// ------------------------------ FM 顶部三频道（对标汽水 APP） ------------------------------
+//
+// 2026-12-20 取证（tasks/todo.md 第二十阶段再补充）：汽水 APP FM 页顶部有三个 tab——
+// 新鲜模式 / 熟悉模式 / 推荐频道。熟悉/新鲜是客户端硬编码的 sub_queue_type（familiar/fresh），
+// 推荐频道无免签名曲目级端点（feed/song 需 App 签名），用 discover/mix 默认歌单兜底。
+// 三频道真数据源均为 POST /luna/discover/mix（免签名，歌单级），内容池对它们优先走
+// discover/mix 歌单直连（playlistDetail 展开曲目），失效再降级「频道名+配方词」搜索建池→酷我。
+// 顺序对标汽水 APP 截图：新鲜模式 / 熟悉模式 / 推荐频道。
+const FM_TABS: FmChannel[] = [
+  { key: 'fresh', name: '新鲜模式', sceneId: 0, pic: null, desc: '新鲜模式 · 发现新曲目', tab: 'fresh' },
+  { key: 'fm', name: '推荐频道', sceneId: 0, pic: null, desc: '推荐频道 · 为你精选歌单', tab: 'fm' },
+  { key: 'familiar', name: '熟悉模式', sceneId: 0, pic: null, desc: '熟悉模式 · 重温经典', tab: 'familiar' },
+]
+
+/** 三频道的 discover/mix sub_queue_type 映射（fm 用空串 = 通用推荐歌单） */
+const TAB_MIX_TYPE: Record<string, string> = { fresh: 'fresh', fm: '', familiar: 'familiar' }
+
+/** 是否三频道 tab（内容池据此优先走 discover/mix 歌单直连） */
+export const isFmTab = (key: string): boolean => key === 'fresh' || key === 'fm' || key === 'familiar'
+
+/** 汽水听歌模式 → FM 频道（实时拉取，含配方合并；汽水失效时回退静态目录兜底） */
 export const fmChannels = async (): Promise<FmChannel[]> => {
   if (channelCache && Date.now() - channelCache.at < CHANNEL_TTL) return channelCache.list
-  const modes = await sodaFeedModes()
-  const list: FmChannel[] = modes.map((m) => {
-    const r = RECIPES[m.key]
-    return {
-      key: m.key,
-      name: m.name,
-      sceneId: m.sceneId,
-      pic: m.pic,
-      desc: r?.desc || genericDesc(m.name),
-      playbackRate: r?.playbackRate,
-    }
-  })
-  if (list.length) channelCache = { list, at: Date.now() }
+  let list: FmChannel[]
+  try {
+    const modes = await sodaFeedModes()
+    list = modes.map((m) => {
+      const r = RECIPES[m.key]
+      return {
+        key: m.key,
+        name: m.name,
+        sceneId: m.sceneId,
+        pic: m.pic,
+        desc: r?.desc || genericDesc(m.name),
+        playbackRate: r?.playbackRate,
+      }
+    })
+  } catch {
+    // 汽水 feed/mode 失效：回退静态频道目录，保证 FM 仍能开台（曲目由内容池降级到酷我）
+    list = FALLBACK_CHANNELS
+  }
+  if (!list.length) list = FALLBACK_CHANNELS
+  // 三频道前置（对标汽水 APP 顶部 tab）。三频道是客户端硬编码 + discover/mix，不依赖 feed/mode，
+  // 故无论 feed/mode 是否失效都恒定存在；同时过滤场景目录里可能重复的同名 key（防呆）。
+  const tabKeys = new Set(FM_TABS.map((t) => t.key))
+  list = [...FM_TABS, ...list.filter((c) => !tabKeys.has(c.key))]
+  // 兜底频道也缓存（同 TTL）：汽水恢复后下次过期重新探活即可切回，避免失效期反复打坏接口
+  channelCache = { list, at: Date.now() }
   return list
+}
+
+/** 清频道目录缓存（测试隔离 / 运维强制刷新用；下次 fmChannels 重新拉汽水或走兜底） */
+export const fmClearChannelCache = (): void => {
+  channelCache = null
 }
 
 export const fmChannel = async (key: string): Promise<FmChannel | null> => {
   const list = await fmChannels()
   return list.find((c) => c.key === key) ?? null
+}
+
+// ------------------------------ 内容源（汽水优先 + 自动降级） ------------------------------
+interface ContentSource {
+  id: 'soda' | 'kw'
+  search: (kw: string, page: number, size: number) => Promise<OnlineSearchResult>
+  searchPlaylists: (kw: string, page: number, size: number) => Promise<OnlineCollectionResult>
+  playlistDetail: (id: string) => Promise<OnlineCollectionDetail>
+}
+
+const SOURCE_SODA: ContentSource = {
+  id: 'soda',
+  search: sodaSearch,
+  searchPlaylists: sodaSearchPlaylists,
+  playlistDetail: sodaPlaylistDetail,
+}
+const SOURCE_KW: ContentSource = {
+  id: 'kw',
+  search: kwSearch,
+  searchPlaylists: kwSearchPlaylists,
+  playlistDetail: kwPlaylistDetail,
+}
+
+/**
+ * FM 内容源（2026-12-20 架构修正：FM 彻底独立于在线音乐源开关）。
+ * 用户澄清：FM 是独立栏目，数据源固定为汽水 + 酷我兜底，与「在线音乐源」开关无关
+ * （在线音乐走别的数据源，只对接 FM 的才是汽水）。故 FM 不再读 getSettings().onlineSources，
+ * 源栈恒定：汽水优先（探活 ok 才用，失效自动降级），酷我恒为兜底。
+ * 探活结果缓存 SOURCE_PROBE_TTL，避免上游失效时每次建池都打坏接口；汽水恢复后自动切回。
+ */
+const SOURCE_PROBE_TTL = 30 * 60 * 1000
+let sourceProbe = { at: 0, ok: false }
+
+/** 清汽水探活缓存（测试隔离 / 运维强制重探活用；下次 contentSources 重新探活汽水搜索） */
+export const fmClearSourceProbe = (): void => {
+  sourceProbe = { at: 0, ok: false }
+}
+
+/** FM 固定源栈标识（汽水优先 + 酷我兜底），不再受 onlineSources 开关影响 */
+export const fmEnabledSources = (): ('soda' | 'kw')[] => [SOURCE_SODA.id, SOURCE_KW.id]
+
+const contentSources = async (): Promise<ContentSource[]> => {
+  if (Date.now() - sourceProbe.at >= SOURCE_PROBE_TTL) {
+    let ok = false
+    try {
+      const r = await sodaSearch('音乐', 1, 3)
+      ok = Array.isArray(r?.list) && r.list.length > 0
+    } catch { /* unavailable */ }
+    sourceProbe = { at: Date.now(), ok }
+  }
+  // 汽水优先（探活 ok 才入列），酷我恒为兜底
+  return [...(sourceProbe.ok ? [SOURCE_SODA] : []), SOURCE_KW]
 }
 
 // ------------------------------ 内容池 ------------------------------
@@ -144,6 +285,13 @@ interface Pool {
   plCursor: number
   /** 关键词游标 */
   kwCursor: number
+  /** 本轮建池使用的内容源（汽水优先，失效降级酷我；池生命周期内固定不切换） */
+  src: ContentSource
+  /** 三频道 tab：discover/mix 歌单候选队列（独立于搜索候选 playlists） */
+  mixPlaylists: string[]
+  /** discover/mix 候选是否已拉取（拉过一次不再重复，失败也不重试） */
+  mixSearched: boolean
+  mixCursor: number
   building: boolean
   at: number
 }
@@ -151,6 +299,12 @@ interface Pool {
 const pools = new Map<string, Pool>()
 const POOL_TTL = 30 * 60 * 1000
 const POOL_MAX = 400
+
+/** 清全部内容池缓存（测试隔离 / 运维强制刷新用；下次 fmNext 重新建池，
+ *  用于 discover/mix 或内容源恢复后立即重建，而不必等 30 分钟池 TTL） */
+export const fmClearPoolCache = (): void => {
+  pools.clear()
+}
 /** 首轮建池至少攒够这么多才返回（不足则继续 expand） */
 const POOL_TARGET = 60
 /** 首轮建池并行拉取量（一次网络往返就把池子攒起来）；后续扩池降为 2/1 档 */
@@ -185,18 +339,64 @@ const addItems = (p: Pool, items: OnlineItem[]): number => {
   return n
 }
 
-/** 拉取一轮内容（歌单 + 关键词并行）；返回新增条数 */
+/**
+ * 拉取一轮内容。三频道（fresh/fm/familiar）的 discover/mix 歌单是**真数据源**，
+ * 必须优先于搜索建池消费——否则搜索歌单/单曲每轮加得多（~180/轮），6 轮内把 POOL_MAX 攒满，
+ * mix 曲目（每轮仅 PL_FIRST 个歌单）没消费完就被截断，池子会被 kw 搜索曲目挤占、soda 曲目进不来
+ * （2026-12-20 实测：familiar 池 400 全 kw、0 soda）。
+ * 故三频道在 mix 候选未消费完前**只拉 mix 歌单曲目**；mix 耗尽/失效后才补搜索建池兜底。
+ */
 const expand = async (p: Pool): Promise<number> => {
   const ch = p.ch
   const kws = keywordsOf(ch)
   const first = !p.plSearched
   const tasks: Promise<OnlineItem[]>[] = []
 
-  // ① 歌单候选：只在首轮拉一次（后续按游标消费）
+  const src = p.src
+  const isTab = isFmTab(ch.key)
+  // mix 候选是否还有未消费的歌单（首轮 mixSearched=false 时先拉候选，本轮无曲目可消费）
+  const mixPending = isTab && p.mixCursor < p.mixPlaylists.length
+
+  // ⓪ 三频道：discover/mix 歌单候选（只在首轮拉一次；这是三频道的真数据源）
+  if (isTab && !p.mixSearched) {
+    p.mixSearched = true
+    tasks.push(
+      sodaDiscoverMixPlaylists(TAB_MIX_TYPE[ch.key] ?? '')
+        .then((list) => {
+          p.mixPlaylists = list.filter((x) => Number(x.trackCount) > 0).map((x) => String(x.id))
+          return [] as OnlineItem[]
+        })
+        .catch(() => [] as OnlineItem[]),
+    )
+  }
+
+  // 三频道且 mix 候选还有货：本轮只消费 mix 歌单曲目，不并行搜索建池（mix 优先，防 kw 挤占）
+  if (isTab && mixPending) {
+    const mixN = p.mixCursor === 0 ? PL_FIRST : PL_MORE
+    const mixBatch = p.mixPlaylists.slice(p.mixCursor, p.mixCursor + mixN)
+    p.mixCursor += mixBatch.length
+    for (const pid of mixBatch) {
+      // mix 歌单 id 是汽水格式（19 位数字），固定用 sodaPlaylistDetail 展开——
+      // 不受 onlineSources 是否含 soda 限制（用户决策 2026-12-20：discover/mix 独立于源开关）。
+      tasks.push(
+        sodaPlaylistDetail(pid)
+          .then((d) => d.list)
+          .catch(() => [] as OnlineItem[]),
+      )
+    }
+    if (tasks.length) {
+      const got = await Promise.all(tasks)
+      let n = 0
+      for (const arr of got) n += addItems(p, arr)
+      return n
+    }
+  }
+
+  // ① 歌单候选：只在首轮拉一次（后续按游标消费）。三频道在 mix 耗尽后同样走此路兜底。
   if (!p.plSearched) {
     p.plSearched = true
     tasks.push(
-      sodaSearchPlaylists(kws[0], 1, 10)
+      src.searchPlaylists(kws[0], 1, 10)
         .then((r) => {
           p.playlists = r.list
             .filter((x) => Number(x.trackCount) > 0)
@@ -214,7 +414,7 @@ const expand = async (p: Pool): Promise<number> => {
   p.plCursor += plBatch.length
   for (const pid of plBatch) {
     tasks.push(
-      sodaPlaylistDetail(pid)
+      src.playlistDetail(pid)
         .then((d) => d.list)
         .catch(() => [] as OnlineItem[]),
     )
@@ -224,7 +424,7 @@ const expand = async (p: Pool): Promise<number> => {
   const kwBatch = kws.slice(p.kwCursor, p.kwCursor + (first ? KW_FIRST : KW_MORE))
   p.kwCursor += kwBatch.length
   for (const kw of kwBatch) {
-    tasks.push(sodaSearch(kw, 1, 30).then((r) => r.list).catch(() => [] as OnlineItem[]))
+    tasks.push(src.search(kw, 1, 30).then((r) => r.list).catch(() => [] as OnlineItem[]))
   }
 
   if (!tasks.length) return 0
@@ -236,17 +436,20 @@ const expand = async (p: Pool): Promise<number> => {
 
 const canExpand = (p: Pool): boolean =>
   p.items.length < POOL_MAX &&
-  (!p.plSearched || p.plCursor < p.playlists.length || p.kwCursor < keywordsOf(p.ch).length)
+  (!p.plSearched || p.plCursor < p.playlists.length || p.kwCursor < keywordsOf(p.ch).length ||
+    (isFmTab(p.ch.key) && (!p.mixSearched || p.mixCursor < p.mixPlaylists.length)))
 
 /** 建池 / 复用缓存；返回可用池 */
-const ensurePool = async (ch: FmChannel, want: number): Promise<Pool> => {
-  const cur = pools.get(ch.key)
+const poolKey = (key: string, source: ContentSource['id']) => `${key}:${source}`
+const ensurePool = async (ch: FmChannel, want: number, src: ContentSource): Promise<Pool> => {
+  const key = poolKey(ch.key, src.id)
+  const cur = pools.get(key)
   let p: Pool
   if (cur && Date.now() - cur.at < POOL_TTL) {
     p = cur
   } else {
-    p = { ch, items: [], ids: new Set(), playlists: [], plSearched: false, plCursor: 0, kwCursor: 0, building: false, at: Date.now() }
-    pools.set(ch.key, p)
+    p = { ch, items: [], ids: new Set(), playlists: [], plSearched: false, plCursor: 0, kwCursor: 0, mixPlaylists: [], mixSearched: false, mixCursor: 0, src, building: false, at: Date.now() }
+    pools.set(key, p)
   }
   if (p.items.length >= Math.max(want, POOL_TARGET)) return p
   // 串行建池：多个并发请求同频道时，后来者等前一个建完（避免重复打上游）
@@ -299,7 +502,13 @@ export const fmNext = async (key: string, exclude: string[], limit: number): Pro
   const lim = Math.min(Math.max(limit, 1), 50)
   const ex = new Set((Array.isArray(exclude) ? exclude : []).map((x) => String(x)))
 
-  const p = await ensurePool(ch, lim + ex.size)
+  // FM 源栈固定（汽水优先→酷我兜底），不再受在线音乐源开关影响（2026-12-20 架构修正）
+  let p: Pool | undefined
+  for (const src of await contentSources()) {
+    const candidate = await ensurePool(ch, lim + ex.size, src)
+    if (candidate.items.length) { p = candidate; break }
+  }
+  if (!p) throw new Error('FM 内容源暂未提供曲目，请稍后重试')
   let fresh = p.items.filter((i) => !ex.has(String(i.id)))
   let guard = 0
   while (fresh.length < lim && guard++ < 3 && canExpand(p)) {
@@ -327,4 +536,4 @@ export const fmNext = async (key: string, exclude: string[], limit: number): Pro
 }
 
 /** 已建好的池子里该频道可播总量（0 = 尚未建池） */
-export const fmPoolSize = (key: string): number => pools.get(key)?.items.length ?? 0
+export const fmPoolSize = (key: string): number => Math.max(0, ...fmEnabledSources().map(src => pools.get(poolKey(key, src))?.items.length ?? 0))
