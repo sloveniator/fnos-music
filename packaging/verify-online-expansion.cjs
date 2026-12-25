@@ -161,8 +161,10 @@ test('FM channel directory falls back to static list when Qishui feed/mode fails
   const recovered = await fmChannels()
   // 2026-12-20 主人拍板：FM 页不再显示顶部三频道卡，但三频道保留为隐藏频道
   // （isFmTab 仍识别、fm/next 仍可开台，兼容历史 gusi-fm-key），故目录顺序不变。
-  assert.deepEqual(recovered.map(c => c.key), ['fresh', 'fm', 'familiar', 'one', 'two'],
-    'recovered directory keeps hidden FM tabs then Qishui feed/mode channels')
+  assert.deepEqual(recovered.slice(0, 5).map(c => c.key), ['fresh', 'fm', 'familiar', 'one', 'two'],
+    'recovered directory keeps hidden modes and prioritizes upstream scenes')
+  assert.equal(recovered.filter(c => !c.tab).length, 48)
+  assert.equal(new Set(recovered.map(c => c.key)).size, recovered.length)
 })
 
 test('FM three tabs stay hidden but resolvable (2026-12-20 UI removal)', async () => {
@@ -178,6 +180,7 @@ test('FM three tabs stay hidden but resolvable (2026-12-20 UI removal)', async (
   assert.equal(list[2].name, '熟悉模式')
   assert.ok(list.slice(0, 3).every(c => c.tab), 'three tabs must carry tab marker')
   assert.ok(list.slice(3).every(c => !c.tab), 'scene channels must not carry tab marker')
+  assert.equal(list.filter(c => !c.tab).length, 48, 'offline fallback must have 48 scenes')
   assert.ok(['fresh', 'fm', 'familiar'].every(isFmTab) && !isFmTab('scene_mode_emo'), 'isFmTab must recognize exactly the three tabs')
   // 隐藏频道仍可单独解析（历史 gusi-fm-key 恢复依赖）
   assert.equal((await fmChannel('familiar'))?.name, '熟悉模式')

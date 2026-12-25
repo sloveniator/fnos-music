@@ -5,12 +5,19 @@
 //     ① 首次启动：从内置公开仓库自动导入候选源，逐个探活，只保留能真正解析
 //        直链的少数稳定源（默认最多 AUTO_ENABLE_MAX 个）并启用——避免把所有
 //        源都塞进播放链导致换源变慢。
-//     ② 每 4 小时：refresh 拉取最新清单 → 升级已装源 → 再次探活；
-//        可用的保留，探活失败的删除（用户明确要求「不可用的删除」）。
+//     ② 每 4 小时：refresh 拉取最新清单 → 升级已装源 → 真实测评各平台 → 按分数
+//        选前 6 启用；0 分的删除（用户明确要求「不可用的删除」）。
 //        （另有后台「⚡ 一键更新」按钮手动触发同一轮逻辑，见 admin.js btn-reg-auto）
-//     ③ 兜底：网络失败 / 清单为空时保留现有源，本轮跳过，绝不误删。
-//   落雪源只实现 musicUrl（实测），探活即调它解析一个真实 rid；
-//   能用内置已知 rid 探活，不依赖搜索。
+//     ③ 兜底：网络失败 / 清单为空 / 测评全灭时保留现有源，本轮跳过，绝不误删。
+//
+// 【测评契约对齐播放侧（2026-12-23 修复）】
+// 旧测评用伪造 musicInfo（把同一数字 id 塞进 id/songmid/hash/songId/rid，
+// 元数据全空）且探活不传 referer/audioExt、只测 kw/wy 两平台，导致评分与真实
+// 播放能力脱节（酷狗 hash 必须是 32 位 MD5、汽水 video/mp4 纯音频需 audioExt='m4a'）。
+// 本版改为：
+//   - 每个平台用本轮实测抓取的真实曲目元数据，经 buildMusicInfo 构造，与播放侧一致；
+//   - 探活传 onlineStreamReferer / onlineAudioExt 对应值，与播放侧一致；
+//   - 覆盖 kw/wy/kg/tx/mg/soda 六平台，并按脚本声明的 capabilities 只测支持的平台。
 // ---------------------------------------------------------------------------
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,7 +29,11 @@ import {
   listUserSources,
   deleteUserSource,
   invokeUserSource,
+  setUserSourceEnabled,
+  buildMusicInfo,
 } from './user-source'
+import { probePlayableUrl } from './probe'
+import { SODA_REFERER, SODA_AUDIO_EXT } from './soda'
 
 /** 自动更新周期：4 小时（用户拍板 2026-12-20；手动「一键更新」按钮随时可触发） */
 const TICK_MS = 4 * 60 * 60 * 1000
@@ -41,6 +52,10 @@ interface AutoUpdateState {
   lastSuccessAt: number
   runCount: number
   lastError?: string
+  /** 下一次定时触发时间（ms epoch）；enabled=false 时为 0 */
+  nextRunAt?: number
+  /** 最近一轮耗时（ms） */
+  lastDurationMs?: number
   /** 最近一轮结果摘要 */
   lastResult?: {
     imported: number
@@ -61,6 +76,8 @@ const readState = (): AutoUpdateState => {
 }
 
 let state = readState()
+let running = false
+let nextTickAt = 0
 const persistState = (): void => {
   try {
     const tmp = stateFile() + '.tmp'
@@ -69,33 +86,94 @@ const persistState = (): void => {
   } catch { /* 状态写失败不影响主流程 */ }
 }
 
-export const getAutoUpdateState = (): AutoUpdateState => ({ ...state })
+/** 状态附带实时 running（不落盘，避免进程重启后残留 true） */
+export const getAutoUpdateState = (): AutoUpdateState & { running: boolean } => ({ ...state, running })
 
 /** 配置开关：默认开；写进独立状态文件，后台可关停 */
-export const setAutoUpdateEnabled = (enabled: boolean): AutoUpdateState => {
+export const setAutoUpdateEnabled = (enabled: boolean): AutoUpdateState & { running: boolean } => {
   state.enabled = !!enabled
+  state.nextRunAt = state.enabled ? (nextTickAt || Date.now() + FIRST_DELAY_MS) : 0
   persistState()
   return getAutoUpdateState()
 }
 
-// 探活用的已知真实 rid（覆盖主流平台，任一成功即算该源可用）
-const PROBE_TARGETS: Array<{ source: string; id: string }> = [
-  { source: 'kw', id: '211513640' },
-  { source: 'wy', id: '186719' },
+/** 测评目标：各平台真实曲目（本轮实测抓取元数据），配权重；会员曲权重更高 */
+interface ProbeTarget {
+  source: string
+  id: string
+  weight: number
+  /** 真实曲目元数据，供 buildMusicInfo 构造与播放侧一致的 musicInfo */
+  extra: Record<string, any>
+}
+
+const PROBE_TARGETS: ProbeTarget[] = [
+  {
+    source: 'kw', id: '211513640', weight: 1,
+    extra: { name: '晴天', singer: '周杰伦', album: '叶惠美', interval: 269000, pic: 'http://img3.sycdn.kuwo.cn/star/albumcover/240/s3s94/93/211513640.jpg' },
+  },
+  {
+    source: 'wy', id: '186719', weight: 1,
+    extra: { name: '无需要太多', singer: '张国荣', album: '钟情张国荣', interval: 268026, pic: 'https://p1.music.126.net/r3IYABY6Nc5yxMrCukWooA==/109951173322855172.jpg' },
+  },
+  {
+    source: 'wy', id: '3379208273', weight: 3, // VIP 受限曲：内置源报"版权或 VIP 受限"，第三方可解才算强
+    extra: { name: 'Prelude', singer: 'ONLY GAIN', album: 'Prelude', interval: 222068, pic: 'https://p1.music.126.net/KanEwX61kTsaEiLvOsQnJQ==/109951173317737831.jpg' },
+  },
+  {
+    source: 'kg', id: 'b3a52a7a958bf0aed0ebfba2e9a818b7', weight: 1,
+    extra: { hash: 'b3a52a7a958bf0aed0ebfba2e9a818b7', name: '晴天', singer: '周杰伦', album: '叶惠美', interval: 269000, pic: 'http://imge.kugou.com/stdmusic/240/20230920/20230920142503632013.jpg' },
+  },
+  {
+    source: 'tx', id: '0039MnYb0qxYhV', weight: 1,
+    extra: { songmid: '0039MnYb0qxYhV', songId: '97773', name: '晴天', singer: '周杰伦', album: '叶惠美', interval: 269000, meta: { songId: '97773', qq: { mid: '0039MnYb0qxYhV', songid: '97773' } } },
+  },
+  {
+    source: 'mg', id: '3790007', weight: 1,
+    extra: { name: '晴天', singer: '周杰伦', album: '叶惠美', interval: 270000, pic: 'https://d.musicapp.migu.cn/data/oss/resource/00/4t/9y/679feb591df148ddbc1e98110cd108de.webp' },
+  },
+  {
+    source: 'soda', id: '7687832534810069034', weight: 1,
+    extra: { name: '晴天（故事的小黄花热歌版）', singer: '初见雪', album: '晴天（故事的小黄花热歌版）', interval: 140616, pic: 'https://p3-luna.douyinpic.com/img/tos-cn-v-2774c002/o0FEqVBfImltCGsB8hoDfASZv6CFAAKgA9WqIi~tplv-b829550vbb-resize:300:300.jpg' },
+  },
 ]
 
-/** 探活单个源：能解析出 http(s) 直链即视为可用 */
-const probeSource = async (id: string): Promise<boolean> => {
+/** 与播放侧 index.ts:onlineStreamReferer / onlineAudioExt 严格对齐，避免测评误杀可播直链 */
+const streamReferer = (source: string): string => source === 'soda' ? SODA_REFERER : 'http://www.kuwo.cn/'
+const streamAudioExt = (source: string): string => source === 'soda' ? SODA_AUDIO_EXT : 'mp3'
+
+/**
+ * 给单个源打分：只测脚本声明支持的平台，用真实曲目 musicInfo 调 musicUrl，
+ * 再经与播放侧一致的真实探活（含 referer/audioExt）确认可播才计分。
+ * 分数 = 各目标权重之和，会员曲权重 3；capabilities 为空的老脚本测全部目标。
+ *
+ * 用户拍板方案（2026-12-22）：只认脚本返回字符串会把零延迟拼接的失效模板端点
+ * （如 qdy 的 175.27.166.236、changqing 的 yinyue.haitangw.net）误判为可用，
+ * 导致这些源入选前 6 却在播放时被拒 → 会员曲跳过。此处对齐播放侧的探活判定，
+ * 并用分数排序确保"能解 VIP 的可播源"优先入选。
+ */
+const probeSource = async (
+  id: string,
+  capabilities?: Record<string, string[]>,
+): Promise<number> => {
+  let score = 0
+  const caps = capabilities && Object.keys(capabilities).length ? capabilities : null
   for (const t of PROBE_TARGETS) {
+    // 脚本明确不支持该平台时跳过，避免把"本来就不支持"算成"失效"
+    if (caps && !(caps[t.source] || []).includes('musicUrl')) continue
     try {
       const r = await invokeUserSource(id, t.source, 'musicUrl', {
         type: '128k',
-        musicInfo: { id: t.id, songmid: t.id, hash: t.id, songId: t.id, rid: t.id },
+        musicInfo: buildMusicInfo(t.source, t.id, t.extra),
       }, PROBE_TIMEOUT)
-      if (r && r.ok) return true
+      if (r && r.ok && typeof r.data === 'string' && /^https?:\/\//i.test(r.data)) {
+        // 真实探活：与播放侧同参数，确认直链可落地且是音频，而非 404 HTML / 超时。
+        if (await probePlayableUrl(r.data, streamReferer(t.source), PROBE_TIMEOUT, streamAudioExt(t.source))) {
+          score += t.weight
+        }
+      }
     } catch { /* 换下一个目标 */ }
   }
-  return false
+  return score
 }
 
 const mapLimit = async <T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> => {
@@ -114,8 +192,10 @@ const mapLimit = async <T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
 /** 一轮更新：首次导入 + 升级 + 探活删除。返回是否成功（失败不动现有源）
  *  result.list = 本轮结束后的已装源快照（供后台「一键更新」后直接刷新合并列表） */
 export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; result?: AutoUpdateState['lastResult'] & { list?: ReturnType<typeof listUserSources> } }> => {
-  state.lastRunAt = Date.now()
+  const startedTs = Date.now()
+  state.lastRunAt = startedTs
   state.runCount++
+  running = true
   try {
     // ① 拉取最新清单（刷新缓存）；失败则本轮跳过，保留现有源
     const remote = await listRemoteSources({ refresh: true })
@@ -125,35 +205,43 @@ export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; re
       return { ok: false, error: err }
     }
 
-    // ② 本地已装源：升级；未装：先看是否已有足够稳定源，不够才导入候选
+    // ② 下载/升级最新清单里的候选源（用户拍板：先把十几到二十多种源全量更新下载）。
     const local = listUserSources()
     const installedKeys = new Set(local.map((m) => m.id))
     const wanted = remote.list.slice(0, 20).map((s) => s.key)
 
-    // 已有启用源达到下限 → 只升级已装的，不盲目扩量
-    const enabledCount = local.filter((m) => m.enabled).length
+    // 已装的升级到最新版本；未装的导入（先不启用，统一在③测评后按分数选前 6）
     const upgradeKeys = wanted.filter((k) => installedKeys.has(k))
     const applied = await applyRemoteSources(upgradeKeys, { enable: false })
+    const candidates = wanted.filter((k) => !installedKeys.has(k))
+    const installs = await applyRemoteSources(candidates, { enable: false })
+    const imported = installs.filter((a) => a.action === 'install').length
 
-    // 已启用不足 → 导入几个候选并临时启用，随后探活筛选
-    let imported = 0
-    if (enabledCount < 2) {
-      const candidates = wanted.filter((k) => !installedKeys.has(k)).slice(0, AUTO_ENABLE_MAX * 2)
-      const installs = await applyRemoteSources(candidates, { enable: true })
-      imported = installs.filter((a) => a.action === 'install').length
+    // ③ 测评所有已装源：用真实探活打分（会员曲权重高），按分数排序选前 6 启用。
+    //   - 分数 0（所有目标都拿不到可播直链）→ 删除（失效源）
+    //   - 分数 > 0 但排名 6 名开外 → 保留但禁用（备用，不进播放链）
+    const all = listUserSources()
+    const scored = await mapLimit(all, PROBE_CONCURRENCY, async (m) => ({
+      id: m.id, score: await probeSource(m.id, m.capabilities), name: m.name,
+    }))
+    scored.sort((a, b) => b.score - a.score)
+
+    const alive = scored.filter((x) => x.score > 0)
+    const dead = scored.filter((x) => x.score === 0)
+
+    // 兜底：若测评全灭（疑似网络抖动而非源失效），本轮不删任何源、不改动启用状态
+    if (alive.length > 0) {
+      for (const id of dead.map((x) => x.id)) deleteUserSource(id)
+      const winnerIds = new Set(alive.slice(0, AUTO_ENABLE_MAX).map((x) => x.id))
+      // 先禁用所有落选/低分源，再启用前 6（setUserSourceEnabled 幂等）
+      for (const m of all) {
+        const shouldEnable = winnerIds.has(m.id)
+        if (m.enabled !== shouldEnable) await setUserSourceEnabled(m.id, shouldEnable)
+      }
     }
 
-    // ③ 探活所有当前启用的源，只保留能解析的；失效的删除
-    const enabled = listUserSources().filter((m) => m.enabled)
-    const alive = await mapLimit(enabled, PROBE_CONCURRENCY, async (m) => ({
-      id: m.id, ok: await probeSource(m.id),
-    }))
-    const kept = alive.filter((x) => x.ok).map((x) => x.id)
-    const dead = alive.filter((x) => !x.ok).map((x) => x.id)
-
-    // 兜底：若探活全灭（疑似网络抖动而非源失效），本轮不删任何源
-    const safeToRemove = kept.length > 0 ? dead : []
-    for (const id of safeToRemove) deleteUserSource(id)
+    const kept = alive.slice(0, AUTO_ENABLE_MAX).map((x) => x.id)
+    const safeToRemove = alive.length > 0 ? dead.map((x) => x.id) : []
 
     const result: NonNullable<AutoUpdateState['lastResult']> = {
       imported,
@@ -173,6 +261,10 @@ export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; re
     state.lastError = err
     persistState()
     return { ok: false, error: err }
+  } finally {
+    state.lastDurationMs = Date.now() - startedTs
+    running = false
+    persistState()
   }
 }
 
@@ -183,8 +275,22 @@ let started = false
 export const startAutoUpdate = (): void => {
   if (started) return
   started = true
+  // 先落盘下一次触发时间，后台打开即能核对调度周期
+  nextTickAt = Date.now() + FIRST_DELAY_MS
+  if (state.enabled) {
+    state.nextRunAt = nextTickAt
+    persistState()
+  }
   const tick = async () => {
-    if (!state.enabled) return
+    if (!state.enabled) {
+      state.nextRunAt = 0
+      persistState()
+      return
+    }
+    // setInterval 下一次触发恰在 TICK_MS 之后（tick 耗时远小于 4h）
+    nextTickAt = Date.now() + TICK_MS
+    state.nextRunAt = nextTickAt
+    persistState()
     // 用户可在后台关闭自动导入：没有任何启用的内置在线源也不需要落雪源时跳过
     await runAutoUpdate()
   }

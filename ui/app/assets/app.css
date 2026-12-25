@@ -1376,10 +1376,10 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
 .fm-warn-tx { color: var(--gold); font-size: 13px; line-height: 1.5; flex: 1 1 240px; }
 .fm-warn .btn { flex: 0 0 auto; }
 /* 频道网格：等宽卡片（minmax 固定列宽），48 个场景框尺寸完全一致 */
-.fm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 14px; }
+.fm-grid { display: grid; grid-template-columns: repeat(auto-fill, 144px); gap: 12px; }
 /* 频道卡 = 固定高度 96px：文字行数再多也不撑大卡片（超出隐藏），保证所有卡片同尺寸 */
 .fm-card { position: relative; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
-  height: 96px; overflow: hidden;
+  box-sizing: border-box; width: 144px; height: 96px; overflow: hidden;
   background: linear-gradient(180deg, var(--card), #10131d); border: 1px solid var(--line-soft);
   border-radius: var(--radius); padding: 13px 13px 15px;
   transition: transform .16s, border-color .16s, box-shadow .16s; }
@@ -1395,16 +1395,6 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
 .fm-playing { position: absolute; top: 9px; right: 9px; font-size: 10.5px; padding: 2px 7px; border-radius: 8px;
   background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(79,140,255,.4); }
 .fm-loading, .fm-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 13px; padding: 22px 0; }
-.fm-unlock { position: fixed; left: 50%; transform: translateX(-50%); z-index: 45; display: none;
-  bottom: calc(var(--player-h) + var(--player-lift, 0px) + 22px);
-  padding: 11px 20px; border-radius: 999px; font-size: 13px; max-width: 88vw;
-  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff;
-  box-shadow: 0 10px 28px rgba(79,140,255,.42); }
-.fm-unlock.show { display: block; }
-@media (max-width: 560px) {
-  .fm-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-  .fm-card { padding: 11px 11px 13px; height: 88px; }
-}
 
 
 /* ---- 下载中心：搜索 Hero + 常驻队列区块（去掉平台 Tab / 搜索 Tab） ---- */
@@ -1591,10 +1581,6 @@ button, .icon-btn, .chip, .btn, .otab { -webkit-user-select: none; user-select: 
   .coll-type, .coll-card .coll-lock { font-size: var(--m-fs-xs); }
 
   /* —— FM 频道卡 —— */
-  .fm-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(118px, 32vw, 158px), 1fr));
-    gap: var(--m-grid-gap); }
-  .fm-card { padding: clamp(10px, 2.8vw, 13px) clamp(10px, 2.8vw, 13px) clamp(11px, 3.2vw, 15px);
-    gap: clamp(4px, 1.4vw, 6px); height: clamp(84px, 24vw, 96px); }
   .fm-nm { font-size: var(--m-fs-lg); }
   .fm-ds { font-size: var(--m-fs-sm); }
   .fm-tag, .fm-playing { font-size: var(--m-fs-xs); }

@@ -10,8 +10,8 @@
 </head>
 <body>
   <!-- 登录 -->
-  <div id="login" class="login" hidden>
-    <form id="login-form" class="login-card">
+  <div id="login" class="login">
+    <form id="login-form" class="login-card" method="post" action="login">
       <img src="assets/icon.png" alt="" class="login-logo">
       <h1>古四音乐</h1>
       <p class="login-sub">管理后台</p>
@@ -198,23 +198,27 @@
         </div>
 
         <div class="card mt">
-          <div class="page-head"><h3>手机音源脚本</h3><div class="btns">
-            <button id="btn-script-preview" class="btn">预览</button>
-            <button id="btn-script-copy" class="btn">复制</button>
-            <button id="btn-script-download" class="btn primary">下载脚本</button>
-          </div></div>
-          <p class="muted-note">生成的脚本导入洛雪音乐移动版「音源管理」，即可在 NAS 曲库播放 + 第三方平台代理取链。局域网直连（不经网关）。勾选下方平台后重新生成脚本。</p>
-          <div class="chips" id="script-sources"></div>
-        </div>
-
-        <div class="card mt">
           <div class="page-head"><h3>音源配置</h3><div class="btns">
+            <button id="btn-script-download" class="btn">下载手机脚本</button>
             <button id="btn-us-add" class="btn">＋ 添加脚本</button>
             <button id="btn-reg-refresh" class="btn">刷新列表</button>
             <button id="btn-reg-auto" class="btn primary">⚡ 一键更新</button>
           </div></div>
           <p class="muted-note">所有音源（公开仓库导入 / 手动添加 / 网页下载的脚本）统一列在这张表里。社区音源脚本（Flower/Huibq/LX/QDY/SixYin 等）在服务端沙箱执行，Web / 移动端共用解析链，启用即后台预热。</p>
+          <p class="muted-note"><b>下载手机脚本</b>：导入洛雪音乐移动版「音源管理」一次即可，脚本固定代理全部平台；手机取链都走服务端，点「一键更新」后手机自动用上新源，无需在手机上更新。局域网直连（不经网关）。</p>
           <p class="muted-note"><b>⚡ 一键更新</b>：自动完成刷新清单 → 升级已装源 → 导入候选并启用 → 探活筛选 → 删除失效源，全程无需手动勾选。</p>
+          <div id="auto-update-status" style="padding:10px 12px;margin:10px 0;border:1px solid var(--border);border-radius:8px;background:rgba(127,127,127,.05)">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <label class="reg-enable" style="margin:0"><input type="checkbox" id="au-enabled"> <b>后台自动更新（每 4 小时）</b></label>
+              <span class="t-sub" id="au-running">状态加载中…</span>
+            </div>
+            <div class="t-sub" style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px">
+              <span id="au-count">运行次数：—</span>
+              <span id="au-last">上次运行：—</span>
+              <span id="au-next">下次运行：—</span>
+            </div>
+            <div class="t-sub" id="au-detail" style="margin-top:4px">状态加载中…</div>
+          </div>
           <div class="chips" id="reg-repos"></div>
           <details class="reg-adv">
             <summary>高级选项（手动勾选导入 / 升级 · 管理仓库）</summary>
@@ -227,10 +231,20 @@
               <label class="reg-enable"><input type="checkbox" id="reg-enable"> 新入库的源直接启用（默认只入库、不启用）</label>
             </div>
           </details>
+          <div class="src-filter" id="src-filter" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:10px 0 6px">
+            <span class="t-sub">按渠道归类：</span>
+            <span class="chip tog on" data-src-filter="all">全部</span>
+            <span class="chip tog" data-src-filter="wy">网易云</span>
+            <span class="chip tog" data-src-filter="kw">酷我</span>
+            <span class="chip tog" data-src-filter="kg">酷狗</span>
+            <span class="chip tog" data-src-filter="tx">QQ音乐</span>
+            <span class="chip tog" data-src-filter="mg">咪咕</span>
+            <span class="chip tog" data-src-filter="soda">汽水</span>
+          </div>
           <table class="table">
             <thead><tr>
               <th class="chk"></th>
-              <th>音源</th><th>来源</th><th>版本</th><th>状态</th><th>操作</th>
+              <th>音源</th><th>来源 / 支持渠道</th><th>版本</th><th>状态</th><th>操作</th>
             </tr></thead>
             <tbody id="src-tbody"></tbody>
           </table>

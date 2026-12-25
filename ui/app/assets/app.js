@@ -3699,10 +3699,6 @@ kuwo.cn/playlist_detail/280301309</pre>
   // 已变更、建池恒为空，改用免登录可用的酷我源），返回的曲目自带 source='kw'，播放链路直接兼容。
   let fmChannelsCache = []
 
-  // 2026-12-20 主人拍板：自动播放恒开，开关 UI 全部移除（FM 页 + 设置页）。
-  // 保留对历史 gusi-fm-auto='0' 的兼容：旧版本手动关过的用户仍尊重其选择。
-  const fmAutoOn = () => localStorage.getItem('gusi-fm-auto') !== '0'
-
   async function loadFmChannels(force) {
     if (fmChannelsCache.length && !force) return fmChannelsCache
     const d = await api('/api/fm/modes')
@@ -3710,33 +3706,25 @@ kuwo.cn/playlist_detail/280301309</pre>
     return fmChannelsCache
   }
 
-  /**
-   * 刷新在线音乐源清单（onlineSourcesCache，在线搜索/播放页共用）。
-   * 2026-12-20 架构修正：FM 内容源栈固定（汽水优先→酷我兜底），不再受 onlineSources 开关影响，
-   * 故 FM 页不再依赖返回的 fmSources 做「源未启用」判断；此函数仅用于同步在线源缓存。
-   */
-  async function refreshFmSources() {
-    try {
-      const d = await api('/api/online/sources')
-      if (Array.isArray(d.sources)) onlineSourcesCache = d.sources
-      return Array.isArray(d.fmSources) ? d.fmSources : null
-    } catch { return null }
-  }
+  let fmRequest = 0
 
   /** 开台：拉首批曲目交给播放器（FM 语义：顺序播放、队列见底自动续、按频道变速） */
   async function startFm(key, opts) {
     const o = opts || {}
+    const request = ++fmRequest
+    const previous = player.cur
     try {
       if (!o.silent) toast('正在接入频道…')
       const d = await api('/api/fm/next?key=' + encodeURIComponent(key) + '&limit=20')
+      if (request !== fmRequest || (o.silent && player.cur !== previous)) return
       const rows = asOnlineRows(d.list)
-      if (!rows.length) { toast('该频道暂时取不到可播放曲目', true); return }
+      if (!rows.length) { if (!o.silent) toast('该频道暂时取不到可播放曲目', true); return }
       player.playFm({ key: d.key, name: d.name, rate: d.playbackRate || 1, poolSize: d.poolSize }, rows)
       localStorage.setItem('gusi-fm-key', d.key)
       localStorage.setItem('gusi-fm-name', d.name)
-      toast('FM 已开台 · ' + d.name + '（池 ' + d.poolSize + ' 首' + ((d.playbackRate || 1) !== 1 ? ' · ' + d.playbackRate + ' 倍速' : '') + '）')
+      if (!o.silent) toast('FM 已开台 · ' + d.name + '（池 ' + d.poolSize + ' 首' + ((d.playbackRate || 1) !== 1 ? ' · ' + d.playbackRate + ' 倍速' : '') + '）')
     } catch (e) {
-      toast('开台失败：' + (e.message || e), true)
+      if (!o.silent) toast('开台失败：' + (e.message || e), true)
     }
   }
 
@@ -3769,45 +3757,17 @@ kuwo.cn/playlist_detail/280301309</pre>
     })
   }
 
-  /** 无手势自动播放被浏览器拦截时的「继续收听」浮条（点一下即恢复，符合 autoplay 策略） */
-  function showFmBlocked(fm) {
-    let bar = document.getElementById('fm-unlock')
-    if (!bar) {
-      bar = el('button', 'fm-unlock')
-      bar.id = 'fm-unlock'
-      bar.onclick = () => {
-        const a = player.audio
-        if (a && a.src) a.play().catch(() => {})
-        else player.start()
-        bar.classList.remove('show')
-      }
-      document.body.appendChild(bar)
-    }
-    bar.textContent = '▶ 点击继续收听 FM · ' + (fm && fm.name ? fm.name : '电台')
-    bar.classList.add('show')
-  }
-  function hideFmBlocked() {
-    const b = document.getElementById('fm-unlock')
-    if (b) b.classList.remove('show')
-  }
-
   /** 打开网页/APP 自动开台：优先接着上次的 FM 队列（含播放位置），否则重开上次频道 */
   function maybeFmAutoplay() {
-    if (!fmAutoOn()) return
+    if (!player.audio.paused) return
     if (player.fm && player.queue.length) { player.start(); return }
-    const key = localStorage.getItem('gusi-fm-key')
-    if (key) void startFm(key, { silent: true })
+    const key = localStorage.getItem('gusi-fm-key') || 'scene_mode_chill'
+    void startFm(key, { silent: true })
   }
 
   routes.fm = async () => {
     setActiveNav('fm')
     const v = $('#view')
-    // 2026-12-20 主人拍板：顶部介绍横幅、自动播放开关、三频道 tab、「场景模式」标题全部移除，
-    // 进来直接是频道网格；自动播放恒开（fmAutoOn 仅兼容历史 gusi-fm-auto=0 的旧值）。
-    // FM 内容源栈固定（汽水优先→酷我兜底，2026-12-20 架构修正），不受在线音乐源开关影响，
-    // 故不再需要「在线源未启用」警告条；进页面仍重拉一次源清单刷新 onlineSourcesCache（在线搜索页共用）。
-    await refreshFmSources()
-
     const grid = el('div', 'fm-grid')
     v.appendChild(grid)
     grid.appendChild(el('div', 'fm-loading', '正在拉取 FM 频道…'))
@@ -3818,10 +3778,10 @@ kuwo.cn/playlist_detail/280301309</pre>
         grid.appendChild(el('div', 'fm-empty', '未取到频道'))
         return
       }
-      // 三频道（fresh/fm/familiar，服务端 tab 标记）不再显示，只渲染场景频道网格。
-      // 三频道仍保留为隐藏频道（历史 gusi-fm-key 指向它们时自动播放可恢复）。
-      const scenes = list.filter(c => !c.tab)
-      for (const ch of scenes) grid.appendChild(fmCard(ch))
+      // 新鲜/熟悉/推荐三频道作为普通场景卡片一起渲染（用户 2026-12-21 澄清：
+      // 只删顶部置顶样式，不删这三个模式本身）。tab 标记仅用于内容池选源，
+      // 不再作为隐藏/过滤条件；fmCard 统一卡片样式，与其它场景卡一致。
+      for (const ch of list) grid.appendChild(fmCard(ch))
       paintFmCurrent()
     } catch (e) {
       grid.innerHTML = ''
@@ -4025,8 +3985,6 @@ kuwo.cn/playlist_detail/280301309</pre>
       const adminLink = el('a', 'btn')
       adminLink.href = BASE + '/admin/'
       adminLink.textContent = '打开管理后台 →'
-      adminLink.target = '_blank'
-      adminLink.rel = 'noopener'
       acctGrid.appendChild(el('span', 'set-v', ''))
       acctGrid.lastChild.appendChild(adminLink)
     }
@@ -4335,7 +4293,10 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.audio.addEventListener('ended', () => { console.warn('[FM-DIAG] ended', { idx: this.index, dur: this.audio.duration, cur: this.audio.currentTime, qLen: this.queue.length }); this._reportEvent('complete'); this.next(true) })
       this.audio.addEventListener('pause', () => this.setPlayIcon(false))
       this.audio.addEventListener('playing', () => { console.warn('[FM-DIAG] playing', { idx: this.index }); this.setPlayIcon(true); this.applyFmRate(); this.onPlayOk() })
-      this.audio.addEventListener('error', () => { const e = this.audio.error; console.warn('[FM-DIAG] error', { idx: this.index, code: e && e.code, msg: e && e.message, src: (this.audio.src||'').slice(-60) }); this.onPlayError() })
+      this.audio.addEventListener('error', () => {
+        console.warn('[播放诊断] 音频错误', { index: this.index, source: this.cur?.source, code: this.audio.error?.code })
+        this.onPlayError()
+      })
       // 断点恢复：元数据就绪后跳回上次位置（仅一次）
       this.audio.addEventListener('loadedmetadata', () => {
         if (this._pendingAt && this.audio.duration && this._pendingAt > 1 && this._pendingAt < this.audio.duration - 1) {
@@ -4630,12 +4591,12 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.saveQ(0)
     },
     stopAll() {
+      clearTimeout(this._startupTimer)
       this.audio.pause()
       this.queue = []
       this.index = -1
       this.cur = null
       this.fm = null
-      hideFmBlocked()
       $('#player').hidden = true
       this.saveQ(0)
       paintFmCurrent()
@@ -4644,18 +4605,13 @@ kuwo.cn/playlist_detail/280301309</pre>
     onPlayError() {
       const t = this.cur
       if (!t) return
+      clearTimeout(this._startupTimer)
       console.warn('[FM-DIAG] onPlayError', { name: t.name, kind: t.kind, qLen: this.queue.length, errSeq: this._errSeq, retried: this._errRetry })
       if (!this._skips) this._skips = []
-      // 修复①：同一首在线曲因网络抖动/瞬时错误失败时，先原地重试 1 次（换 src 触发重新加载），
-      // 避免一首偶发失败就把整队列快速扫完。重试只针对在线曲（本地曲失败多半是真坏了）。
-      if (t.kind === 'online' && !this._errRetry) {
-        this._errRetry = String(t.rid || t.id)
-        console.warn('[FM-DIAG] retry same track', t.name)
-        this.audio.load() // 重新加载当前 src
-        this.audio.play().catch(() => {})
-        return
-      }
-      // 已经重试过（或本地曲）：记跳过，换下一首
+      // 修复③（2026-12-23）：在线曲播不了时不再原地重试同一首，直接跳下一首。
+      // 根因：VIP/版权受限的在线曲是确定性不可播（服务端解析链路已快速失败），
+      // 原地 audio.load() 重请求同一 URL 只会再等一遍服务端超时、把单曲代价翻倍，
+      // 并让队列堵在这一首。偶发网络抖动也由后续 refill 补新批次兜底，无需重试同曲。
       this._errRetry = null
       if (this._skips.length < 6) this._skips.push(t.name)
       if (this.queue.length <= 1) {
@@ -4688,7 +4644,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.start()
     },
     onPlayOk() {
-      hideFmBlocked()
+      clearTimeout(this._startupTimer)
       if (this._skips && this._skips.length) {
         toast('已跳过不可播 ' + this._skips.length + ' 首：' + this._skips.join('、'))
       }
@@ -4715,11 +4671,12 @@ kuwo.cn/playlist_detail/280301309</pre>
       api('/api/listen-event', { method: 'POST', body }).catch(() => {})
     },
     start() {
+      clearTimeout(this._startupTimer)
       const t = this.queue[this.index]
       if (!t) return
       console.warn('[FM-DIAG] start', { idx: this.index, name: t.name, kind: t.kind, qLen: this.queue.length, fm: !!this.fm })
       this.cur = t
-      this._errRetry = null // 修复①：切歌时清除「同一首重试」标记，避免上一首的重试状态残留
+      this._errRetry = null // 保留兼容字段（原地重试逻辑已移除，见 onPlayError 修复③）
       this._lastReportT = 0 // C1：每首曲目重置进度上报节流
       $('#player').hidden = false
       document.body.classList.add('has-player')
@@ -4735,8 +4692,18 @@ kuwo.cn/playlist_detail/280301309</pre>
         api('/api/played', { method: 'POST', body: { trackId: t.id } }).catch(() => {})
       }
       this.applyFmRate()
-      // 浏览器 autoplay 策略：无手势时 play() 会被拒 —— FM 场景给一条「继续收听」浮条兜底
-      this.audio.play().catch(() => { if (this.fm) showFmBlocked(this.fm) })
+      // 普通在线歌单等待上游时给反馈；不把慢响应误判成曲目不可播放。
+      if (t.kind === 'online' && !this.fm) {
+        this._startupTimer = setTimeout(() => {
+          if (this.cur === t && this.audio.readyState < 3 && !this.audio.paused) toast('正在加载在线音频，可点下一首切换')
+        }, 5000)
+      }
+      // 浏览器若拦截自动播放，保留普通播放按钮，不弹浮条。
+      const startupTimer = this._startupTimer
+      this.audio.play().catch(() => clearTimeout(startupTimer))
+      // 切歌延迟根治：当前曲起播后异步预热下一首的服务端解析缓存，
+      // 使切歌时的 /web/media/online/... 命中缓存、跳过 5s 级候选探活。
+      this._prefetchNext()
       // FM：队列见底前预取下一批（顺序播放看 index 进度，随机播放靠已播计数兜底）
       if (this.fm) {
         this.fm.playedCount = (this.fm.playedCount || 0) + 1
@@ -4746,6 +4713,14 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.renderQueue()
       this.saveQ(0)
       loadLyric(this, t)
+    },
+    /** 异步预解析下一首在线曲（失败静默，不阻塞当前播放） */
+    _prefetchNext() {
+      const t = this.queue[this.index + 1]
+      if (!t || t.kind !== 'online' || !t.source || !t.rid) return
+      if (!/^[A-Za-z0-9_]{1,16}$/.test(t.source) || !/^[A-Za-z0-9_]{1,48}$/.test(t.rid)) return
+      const path = '/api/online/url?source=' + encodeURIComponent(t.source) + '&rid=' + encodeURIComponent(t.rid)
+      setTimeout(() => { api(path).catch(() => {}) }, 300)
     },
     toggle() {
       if (!this.cur) return

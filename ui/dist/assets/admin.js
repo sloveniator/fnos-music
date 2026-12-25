@@ -43,7 +43,7 @@ const PROXY_ALL = ['wy', 'kw', 'tx', 'kg', 'mg']
 // 在线源勾选清单：正常由 /admin/api/library/online-sources（服务端 registry）下发，
 // 这里的数组只是接口不可用时的兜底。硬编码曾经漏掉汽水音乐 → FM 提示「源未启用」
 // 而后台没有开关可点（0029 修复）；新增内置源请改 server/src/online/index.ts 的 REGISTRY。
-const ONLINE_ALL = ['kw', 'wy', 'mg', 'soda']
+const ONLINE_ALL = ['kw', 'wy', 'mg', 'soda', 'kg']
 
 // ---------------- 工具 ----------------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -97,7 +97,8 @@ $('#modal').addEventListener('click', (e) => { if (e.target === $('#modal')) clo
 
 // ---------------- API ----------------
 const api = async (path, opts = {}) => {
-  const headers = { 'X-Admin-Token': TOKEN, ...(opts.headers || {}) }
+  const requestToken = TOKEN
+  const headers = { 'X-Admin-Token': requestToken, ...(opts.headers || {}) }
   const options = { ...opts, headers }
   if (opts.body !== undefined && !(opts.body instanceof FormData) && typeof opts.body != 'string') {
     options.body = JSON.stringify(opts.body)
@@ -107,7 +108,7 @@ const api = async (path, opts = {}) => {
   if (res.status === 401) {
     // token 过期/失效 → 退出到登录
     if (!path.endsWith('/admin/login')) {
-      doLogout(false)
+      if (TOKEN === requestToken) doLogout(false)
       throw new Error('未登录或会话过期')
     }
   }
@@ -137,7 +138,6 @@ const doLogin = async (password) => {
   $('#login-err').textContent = ''
   $('#who').textContent = r.data.serverName || '管理后台'
   switchTab(tabFromHash())
-  initAll()
 }
 
 const doLogout = (manual = true) => {
@@ -167,14 +167,14 @@ $('#login-form').addEventListener('submit', async (e) => {
 $('#logout').addEventListener('click', () => doLogout(true))
 
 // ---------------- Tab ----------------
-const switchTab = (name) => {
+const switchTab = (name, initialStatus) => {
   CURRENT_TAB = name
   // 地址栏同步（replaceState 不留历史，不影响后退）；深链进来切 tab 后刷新仍停在当前页
   const want = '#' + name
   if (location.hash !== want) history.replaceState(null, '', location.pathname + location.search + want)
   $$('.nav .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name))
   $$('.tab-page').forEach(p => { p.hidden = p.id !== 'tab-' + name })
-  if (name === 'overview') loadOverview()
+  if (name === 'overview') loadOverview(initialStatus)
   if (name === 'users') loadUsers()
   if (name === 'library') loadLibrary()
   if (name === 'tenants') loadTenants()
@@ -227,10 +227,10 @@ const loadShares = async () => {
 $('#btn-share-refresh').addEventListener('click', loadShares)
 
 // ==================== 概览 ====================
-const loadOverview = async () => {
+const loadOverview = async (initialStatus) => {
   try {
     const [st, stats] = await Promise.all([
-      api('/admin/api/status', { method: 'GET' }),
+      initialStatus || api('/admin/api/status', { method: 'GET' }),
       api('/admin/api/library/stats', { method: 'GET' }),
     ])
     const s = st.data
@@ -1054,7 +1054,7 @@ $('#btn-dl-clear').addEventListener('click', async () => {
 })
 
 // ==================== 音源与代理 ====================
-let sourceState = { proxySources: [], onlineSources: [], scriptSources: [], userSources: [] }
+let sourceState = { proxySources: [], onlineSources: [], userSources: [], srcFilter: 'all' }
 
 const loadSources = async () => {
   try {
@@ -1062,7 +1062,6 @@ const loadSources = async () => {
     const s = r.data || {}
     sourceState.proxySources = s.proxySources || []
     sourceState.onlineSources = s.onlineSources || []
-    sourceState.scriptSources = [...sourceState.proxySources]
     // 在线源勾选项来自服务端 registry（名称一并发下），避免前端清单与服务端漂移
     let onlineAll = ONLINE_ALL
     try {
@@ -1076,17 +1075,55 @@ const loadSources = async () => {
       console.warn('在线源清单接口不可用，改用内置兜底清单：' + err.message)
     }
     renderChips($('#online-sources'), onlineAll, sourceState.onlineSources)
-    renderChips($('#script-sources'), PROXY_ALL, sourceState.scriptSources, (sel) => {
-      sourceState.proxySources = [...sel]
-      sourceState.scriptSources = [...sel]
-    })
     await loadUserSources()
     // 合并列表：先读本地缓存的公开清单渲染，缓存没有再抓一次（后台打开即见全量）
     await loadRegistry(false)
+    await loadAutoUpdateState()
   } catch (err) {
     toast('音源配置加载失败: ' + err.message)
   }
 }
+
+// 后台自动更新状态与开关（服务每 4 小时自动：刷新全网源 → 六平台真实测评 → 启用最优 6 个）
+const loadAutoUpdateState = async () => {
+  try {
+    const r = await api('/admin/api/library/auto-update')
+    const s = (r.data && r.data.state) || {}
+    const cb = $('#au-enabled')
+    if (cb) cb.checked = !!s.enabled
+    const fmt = (t) => t ? new Date(t).toLocaleString('zh-CN') : '—'
+    const set = (id, text) => { const el = $(id); if (el) el.textContent = text }
+    set('#au-count', '运行次数：' + (s.runCount || 0) + ' 轮')
+    set('#au-last', '上次运行：' + (s.lastRunAt ? fmt(s.lastRunAt) : '尚未运行（启动后 30 秒内首轮）'))
+    set('#au-next', '下次运行：' + (s.enabled ? (s.nextRunAt ? fmt(s.nextRunAt) : '约 4 小时后') : '已暂停'))
+    set('#au-running', !s.enabled ? '已暂停' : (s.running ? '正在测评中…' : (s.lastError ? '上次失败：' + s.lastError : '运行正常 · 每 4 小时刷新 → 测评 → 启用最优 6 个')))
+    const dt = $('#au-detail')
+    if (!dt) return
+    if (!s.lastRunAt) { dt.textContent = '启动后 30 秒内自动执行首轮，之后每 4 小时一轮'; return }
+    const parts = []
+    if (s.lastResult) {
+      const lr = s.lastResult
+      parts.push('上轮：导入 ' + (lr.imported || 0) + ' / 升级 ' + (lr.upgraded || 0) + ' / 启用 ' + ((lr.kept && lr.kept.length) || 0) + ' / 删除失效 ' + ((lr.removed && lr.removed.length) || 0))
+    }
+    if (typeof s.lastDurationMs === 'number') parts.push('耗时 ' + (s.lastDurationMs / 1000).toFixed(1) + 's')
+    dt.textContent = parts.join(' · ') || '等待首轮结果'
+  } catch (err) {
+    const dt = $('#au-detail')
+    if (dt) dt.textContent = '状态读取失败：' + err.message
+  }
+}
+
+$('#au-enabled').addEventListener('change', async (e) => {
+  const enabled = e.target.checked
+  try {
+    await api('/admin/api/library/auto-update/enable', { method: 'POST', body: { enabled } })
+    toast(enabled ? '后台每 4 小时自动更新已开启' : '后台自动更新已关闭')
+    await loadAutoUpdateState()
+  } catch (err) {
+    e.target.checked = !enabled
+    toast('开关设置失败: ' + err.message, true)
+  }
+})
 
 const renderChips = (el, all, selected, onToggle) => {
   el.innerHTML = all.map(k => `<span class="chip tog ${selected.includes(k) ? 'on' : ''}" data-k="${k}">${SOURCE_NAMES[k] || k}</span>`).join('')
@@ -1115,25 +1152,12 @@ const saveSourceConfig = () => {
   }, 500)()
 }
 
-// 音源脚本
+// 音源脚本：固定代理全部平台，手机装一次即可；服务端一键更新后手机取链自动用新源
 const buildScript = (download = false) => {
-  const qs = new URLSearchParams({ proxy: sourceState.scriptSources.join(',') })
+  const qs = new URLSearchParams({ proxy: PROXY_ALL.join(',') })
   if (download) qs.set('download', '1')
   return '/admin/api/library/source-script?' + qs.toString()
 }
-$('#btn-script-preview').addEventListener('click', async () => {
-  try {
-    const r = await api(buildScript(), { method: 'GET' })
-    openModal('音源脚本预览', `<pre class="script-pre">${esc(r.data)}</pre><div class="btns"><button class="btn" data-close>关闭</button></div>`)
-  } catch (err) { toast(err.message) }
-})
-$('#btn-script-copy').addEventListener('click', async () => {
-  try {
-    const r = await api(buildScript(), { method: 'GET' })
-    await navigator.clipboard.writeText(r.data)
-    toast('脚本已复制到剪贴板')
-  } catch (err) { toast('复制失败: ' + err.message) }
-})
 $('#btn-script-download').addEventListener('click', () => {
   const a = document.createElement('a')
   a.href = withBase(buildScript(true))
@@ -1165,9 +1189,10 @@ const renderSourcesTable = () => {
   const rows = []
   // —— 已装行（全部本地脚本：仓库导入 origin=仓库/目录，手动/网页添加 origin 为空）
   for (const s of local) {
-    const caps = Object.keys(s.capabilities || {}).filter(k => SOURCE_NAMES[k]).map(k => `<span class="chip">${SOURCE_NAMES[k]}</span>`).join('')
+    const capKeys = Object.keys(s.capabilities || {}).filter(k => SOURCE_NAMES[k])
+    const caps = capKeys.map(k => `<span class="chip">${SOURCE_NAMES[k]}</span>`).join('')
     rows.push(`
-    <tr data-us="${esc(s.id)}">
+    <tr data-us="${esc(s.id)}" data-caps="${esc(capKeys.join(','))}">
       <td></td>
       <td><span class="t-name">${esc(s.name)}</span>
         <div class="t-sub">${esc(s.id)} · ${fmtBytes(s.bytes)} · 更新 ${fmtDate(s.updatedAt)}</div>
@@ -1213,7 +1238,27 @@ const renderSourcesTable = () => {
     return
   }
   tb.innerHTML = rows.join('')
+  applySrcFilter()
 }
+
+// 按渠道归类：点 chip 只显示声明了该 source 能力的已装行；仓库未装行始终显示。
+const applySrcFilter = () => {
+  const tb = $('#src-tbody')
+  if (!tb) return
+  const f = sourceState.srcFilter || 'all'
+  for (const tr of tb.querySelectorAll('tr[data-us]')) {
+    const caps = String(tr.dataset.caps || '').split(',').filter(Boolean)
+    const show = f === 'all' || caps.includes(f)
+    tr.style.display = show ? '' : 'none'
+  }
+}
+$('#src-filter')?.addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-src-filter]')
+  if (!chip) return
+  sourceState.srcFilter = chip.dataset.srcFilter
+  $('#src-filter').querySelectorAll('[data-src-filter]').forEach(c => c.classList.toggle('on', c === chip))
+  applySrcFilter()
+})
 
 $('#src-tbody').addEventListener('click', async (e) => {
   const tr = e.target.closest('tr')
@@ -1475,6 +1520,7 @@ $('#btn-reg-auto').addEventListener('click', async () => {
       }
       await loadUserSources()
       await loadRegistry(false)
+      await loadAutoUpdateState()
     }
   } catch (err) {
     $('#reg-note').innerHTML = '<span style="color:var(--danger)">❌ ' + esc(err.message) + '</span>'
@@ -1583,22 +1629,22 @@ $('#btn-upload').addEventListener('click', () => {
 })
 
 // ==================== 初始化 ====================
-const initAll = () => {
-  switchTab(CURRENT_TAB)
-}
-
 // 自动恢复会话
 ;(async () => {
   if (!TOKEN) { $('#login').hidden = false; return }
+  const savedToken = TOKEN
   try {
-    await api('/admin/api/status', { method: 'GET' })
+    const cfg = await api('/admin/api/status', { method: 'GET', signal: AbortSignal.timeout(6000) })
+    if (TOKEN !== savedToken) return
+    if (!cfg.data || typeof cfg.data !== 'object') throw new Error('后台接口返回异常')
+    $('#who').textContent = cfg.data.serverName || '管理后台'
     $('#login').hidden = true
     $('#shell').hidden = false
-    const cfg = await api('/admin/api/status', { method: 'GET' })
-    $('#who').textContent = cfg.data.serverName || '管理后台'
-    initAll()
+    switchTab(CURRENT_TAB, cfg)
   } catch (err) {
-    // token 可能失效，api() 已处理登出
-    if (TOKEN) doLogout(false)
+    if (TOKEN && TOKEN !== savedToken) return
+    $('#shell').hidden = true
+    $('#login').hidden = false
+    $('#login-err').textContent = TOKEN ? '无法恢复后台会话，请重试登录：' + err.message : ''
   }
 })()

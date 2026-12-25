@@ -53,7 +53,12 @@ const contentDisposition = (filename: string): string => {
  *                      汽水上游给的是 video/mp4，但她是纯音频 m4a，必须改成 audio/mp4，
  *                      否则 <audio> 拿到视频 MIME，下载也会被补成 .mp3。
  */
-export interface PipeOptions { download?: boolean, filename?: string, contentType?: string }
+export interface PipeOptions {
+  download?: boolean
+  filename?: string
+  contentType?: string
+  onUpstream?: (status: number | undefined, contentType: string | undefined, ms: number) => void
+}
 
 /**
  * 整包拉取一个上游 URL（跟随 3xx，上限 maxBytes），返回响应体与最终 Content-Type。
@@ -150,17 +155,12 @@ export const pipeHttpStream = (
   // 上游给的「直链」多为跳转链接（如酷我 antiserver → CDN 节点），必须跟随 3xx：
   // 原样透传 302 时 <audio> 靠浏览器自动跳转仍能播放，但 a[download] 跳到跨源地址后
   // 会丢弃 download 属性并被当成内联播放，表现为「点了下载却没有文件」。
+  const started = performance.now()
+  const report = (status?: number, contentType?: string): void => {
+    opts.onUpstream?.(status, contentType?.slice(0, 80), Math.round(performance.now() - started))
+  }
   const handleUpstream = (pr: http.IncomingMessage): void => {
-    if (method == 'HEAD') {
-      res.writeHead(pr.statusCode ?? 200, {
-        'Content-Type': opts.contentType ?? pr.headers['content-type'] ?? 'application/octet-stream',
-        'Accept-Ranges': pr.headers['accept-ranges'] ?? 'bytes',
-        'Content-Length': pr.headers['content-length'] ?? '',
-      })
-      res.end()
-      pr.resume()
-      return
-    }
+    report(pr.statusCode, pr.headers['content-type'])
     const status = pr.statusCode ?? 502
     if (status >= 300 && status < 400) {
       // 还有 3xx 说明 Location 非法或超出跳数上限，此时没有可下载的内容
@@ -170,7 +170,9 @@ export const pipeHttpStream = (
       return
     }
     if (status >= 400 && status < 600) {
-      res.writeHead(status)
+      const range = pr.headers['content-range']
+      // 416 的 Content-Range 报告完整资源大小；错误响应仍不转发上游响应体。
+      res.writeHead(status, status === 416 && range ? { 'Content-Range': range } : {})
       res.end()
       pr.resume()
       return
@@ -179,8 +181,8 @@ export const pipeHttpStream = (
     const outHeaders: Record<string, string> = {
       'Content-Type': ct,
       'Accept-Ranges': pr.headers['accept-ranges'] ?? 'bytes',
-      'Content-Length': pr.headers['content-length'] ?? '',
-      'Content-Range': pr.headers['content-range'] ?? '',
+      ...(pr.headers['content-length'] ? { 'Content-Length': pr.headers['content-length'] } : {}),
+      ...(pr.headers['content-range'] ? { 'Content-Range': pr.headers['content-range'] } : {}),
       'Cache-Control': 'private, max-age=60',
     }
     if (opts.download) {
@@ -213,6 +215,11 @@ export const pipeHttpStream = (
       pr.resume()
       return
     }
+    if (method === 'HEAD') {
+      res.end()
+      pr.resume()
+      return
+    }
     pr.pipe(res)
   }
 
@@ -237,7 +244,9 @@ export const pipeHttpStream = (
     })
     rq.on('timeout', () => rq.destroy(new Error('upstream timeout')))
     rq.on('error', () => {
+      if (res.destroyed) return
       if (!res.headersSent) {
+        report()
         try {
           res.writeHead(502)
           res.end('upstream error')

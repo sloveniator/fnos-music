@@ -130,13 +130,34 @@ const syncPath = (file: string, mode: 'r' | 'r+'): void => {
   try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
 }
 
+/** 同步目录项；不可访问的祖先目录视为文件系统授权边界，返回 false */
+const syncDirEntryIfAllowed = (dir: string): boolean => {
+  try {
+    syncPath(dir, 'r')
+    return true
+  } catch (err: any) {
+    if (err.code === 'EACCES' || err.code === 'EPERM') return false
+    throw err
+  }
+}
+
 const syncDirectories = (dir: string): void => {
   if (process.platform === 'win32') return
-  // 同步新建的歌手/专辑等目录向上各级的目录项。
+  // 同步新建的歌手/专辑等目录及其可访问祖先的目录项。
+  // fnOS 将卷根（如 /vol2）设为 0000，仅通过授权目录向包用户开放子目录；
+  // 卷根不可 open，不能因此中断下载发布。下载目录本身必须可同步，真实错误仍抛出。
+  syncPath(dir, 'r')
   for (;;) {
-    syncPath(dir, 'r')
     const parent = path.dirname(dir)
-    if (parent === dir || fs.statSync(parent).dev !== fs.statSync(dir).dev) break
+    if (parent === dir) return
+    let sameDev: boolean
+    try {
+      sameDev = fs.statSync(parent).dev === fs.statSync(dir).dev
+    } catch (err: any) {
+      if (err.code === 'EACCES' || err.code === 'EPERM') return
+      throw err
+    }
+    if (!sameDev || !syncDirEntryIfAllowed(parent)) return
     dir = parent
   }
 }

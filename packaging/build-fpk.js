@@ -15,7 +15,8 @@ const crypto = require('node:crypto')
 
 const ROOT = path.resolve(__dirname, '..')
 const OUT_DIR = path.join(ROOT, 'packaging', 'out')
-const STAGE = path.join(OUT_DIR, 'stage')
+const keepStage = process.argv.includes('--keep-stage')
+const STAGE = keepStage ? null : path.join(OUT_DIR, 'stage')
 
 // ---------------------------------------------------------------------------
 
@@ -23,11 +24,11 @@ const pkg = {
   appname: 'gusi.music',
   display_name: '古四音乐',
   desc: '基于洛雪音乐的私有云音乐中心：NAS 曲库在线播放、Web 在线音乐搜索（内置源，NAS 中转）、多端歌单同步、Web 消费者应用与管理后台，配合洛雪音乐移动版使用。',
-  changelog: 'UI 整合批（0040→0041）：管理后台「音源与代理」三个列表合并为一张统一表格（已装/未装/手动脚本同列，一键更新即完成全部配置）；消费者端 FM 页精简——自动播放默认开启并隐藏开关、移除顶部三频道卡与「场景模式」标题、48 个场景频道卡统一固定尺寸。上一版：FM 播放修复批（0039→0040）：修复 FM 开台后所有曲目快速跳过、无法播放的问题——在线曲加载失败先原地重试一次，队列扫完一圈仍无可播时主动向服务端要新批次；并内置 [FM-DIAG] 诊断日志便于定位。',
+  changelog: '0056：修复下载发布阶段向上 fsync 到 fnOS 0000 卷根（/vol2）触发 EACCES 导致下载任务失败的问题；不可访问祖先目录视为权限边界停止，下载目录及可访问祖先仍正常同步。保留 0055 的解析缓存/预解析/脚本熔断/FM 快速恢复。',
   arch: 'x86_64',
   os_min_version: '1.1.31',
-  version: '1.0.40',
-  build: '0041',
+  version: '1.0.55',
+  build: '0056',
   service_port: '43000',
   maintainer: '古四',
   maintainer_url: 'https://github.com/lyswhut/lx-music-mobile',
@@ -192,7 +193,7 @@ function copyWizard(dir) {
 /** 组装 app.tgz：server/ + ui/ + config/（与道理鱼一致：成员无 ./ 前缀，config 在包内冗余一份） */
 function buildAppTgz(dir) {
   const appDir = path.join(dir, '_app')
-  rmrf(appDir)
+  if (!keepStage) rmrf(appDir)
   ensureDir(path.join(appDir, 'ui'))
 
   // server 运行时
@@ -200,20 +201,28 @@ function buildAppTgz(dir) {
   for (const name of pkg.server_files) {
     const src = path.join(pkg.server_dist, '..', name)
     if (!fs.existsSync(src)) throw new Error(`缺少 server 构件: ${src}（先在 server/ 下 npm run build）`)
-    fs.cpSync(src, path.join(appDir, 'server', name), { recursive: true })
+    const dest = path.join(appDir, 'server', name)
+    if (keepStage && name === 'node_modules') {
+      fs.copyFileSync(path.join(path.dirname(pkg.server_dist), 'package-lock.json'), path.join(appDir, 'server', 'package-lock.json'))
+      execSync('npm ci --omit=dev --no-optional --no-audit --no-fund --ignore-scripts', {
+        cwd: path.dirname(dest), stdio: 'inherit',
+      })
+    } else fs.cpSync(src, dest, { recursive: true })
   }
   // 剔除 Windows 平台原生模块（.node 为 Windows 编译产物，Linux 上不可用；
   // ws 对 bufferutil/utf-8-validate 缺失是 fail-soft，仅损失少量性能）
   const nm = path.join(appDir, 'server', 'node_modules')
-  for (const nativeMod of ['bufferutil', 'utf-8-validate']) {
-    rmrf(path.join(nm, nativeMod))
+  if (!keepStage) {
+    for (const nativeMod of ['bufferutil', 'utf-8-validate']) {
+      rmrf(path.join(nm, nativeMod))
+    }
   }
   // 瘦身：devDependencies（typescript/eslint/ts-node/nodemon 等）只服务编译，
   // 不应进入最终 app。注意这里作用在 cpSync 出的 app 副本（上一行循环把原始 server/
   // node_modules 拷进了 appDir），因此绝不污染开发树。npm prune --omit=dev 官方保证
   // 只移除 devDeps 专享包、保留与运行时共享的传递依赖，不会破坏运行逻辑。
   // prune 失败仅告警、不阻断打包（瘦身属优化而非必需）。
-  {
+  if (!keepStage) {
     const appServerDir = path.join(appDir, 'server') // 含 node_modules 与 package.json
     const before = countFiles(nm)
     try {
@@ -291,8 +300,8 @@ function buildAppTgz(dir) {
   const cwd = dir
   // --mode 兜底：即便某些环境 chmod 不生效，也不让世界可写位进包
   execSync("tar --mode='a-st,go-w' -czf app.tgz server ui config", { cwd: appDir })
-  fs.cpSync(path.join(appDir, 'app.tgz'), path.join(cwd, 'app.tgz'))
-  rmrf(appDir)
+  fs.renameSync(path.join(appDir, 'app.tgz'), path.join(cwd, 'app.tgz'))
+  if (!keepStage) rmrf(appDir)
   return path.join(cwd, 'app.tgz')
 }
 
@@ -366,24 +375,24 @@ function main() {
   assertBundledNodeRuntime()
 
   // 不清整个 OUT_DIR（历史交付包可能被系统句柄锁定），只重建 stage，产物文件名含版本号天然不冲突
-  rmrf(STAGE)
   ensureDir(OUT_DIR)
-  ensureDir(STAGE)
+  const stage = keepStage ? fs.mkdtempSync(path.join(OUT_DIR, 'stage-')) : STAGE
+  if (!keepStage) { rmrf(stage); ensureDir(stage) }
 
   console.log('[1/5] 组装包体...')
-  writeManifest(STAGE)
-  writeLicense(STAGE)
-  writeIcons(STAGE)
-  copyCmd(STAGE)
-  copyConfig(STAGE)
-  copyWizard(STAGE)
+  writeManifest(stage)
+  writeLicense(stage)
+  writeIcons(stage)
+  copyCmd(stage)
+  copyConfig(stage)
+  copyWizard(stage)
 
   console.log('[2/5] 打包 app.tgz...')
-  const appTgz = buildAppTgz(STAGE)
+  const appTgz = buildAppTgz(stage)
 
   console.log('[3/5] 计算 checksum...')
   const md5 = crypto.createHash('md5').update(fs.readFileSync(appTgz)).digest('hex')
-  const manifestPath = path.join(STAGE, 'manifest')
+  const manifestPath = path.join(stage, 'manifest')
   fs.writeFileSync(manifestPath, fs.readFileSync(manifestPath, 'utf8') + `checksum              = ${md5}\n`)
 
   console.log('[4/5] tar.gz 外壳...')
@@ -391,9 +400,9 @@ function main() {
   const fpkPath = path.join(OUT_DIR, fpkName)
   // 条目顺序对齐道理鱼：app.tgz LICENSE cmd config ICON* manifest wizard
   // 外壳同样规整权限（官方产物：目录 0755 / 文件 0644，cmd 脚本保留可执行位）
-  normalizeTree(STAGE, { dirMode: 0o755, fileMode: 0o644, execPrefixes: ['cmd'] })
-  execSync("tar --mode='a-st,go-w' -czf ../out.fpk app.tgz LICENSE cmd config ICON.PNG ICON_256.PNG manifest wizard", { cwd: STAGE })
-  fs.renameSync(path.join(OUT_DIR, 'out.fpk'), fpkPath)
+  normalizeTree(stage, { dirMode: 0o755, fileMode: 0o644, execPrefixes: ['cmd'] })
+  execSync("tar --mode='a-st,go-w' -czf out.fpk app.tgz LICENSE cmd config ICON.PNG ICON_256.PNG manifest wizard", { cwd: stage })
+  fs.renameSync(path.join(stage, 'out.fpk'), fpkPath)
 
   console.log('[5/5] 校验...')
   const size = fs.statSync(fpkPath).size

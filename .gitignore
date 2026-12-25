@@ -22,10 +22,13 @@ output/
 e2e*.log
 # mobile app (not part of this repo)
 mobile/
+# Android native app lives on the `android-native` branch
+android-native/
 # FPK build artifacts (too large for git)
-packaging/out/*.fpk
-packaging/out/stage/
+packaging/out/
 packaging/*.fpk
+# local deploy scripts
+.deploy-stage/
 # local agent working notes
 .workbuddy/
 # 误生成的垃圾文件（ffprobe 报错重定向产物，Windows 下 >nul 变成实体文件）

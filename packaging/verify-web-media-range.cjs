@@ -1,6 +1,8 @@
 // Run after building the server. Starts an isolated local server with a self-generated WAV fixture.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
+const http = require('node:http')
+const { once } = require('node:events')
 const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
@@ -76,6 +78,8 @@ before(async () => {
     PORT: String(port), BIND_IP: '127.0.0.1',
     DATA_PATH: dataDir, LOG_PATH: logDir, CONFIG_PATH: configPath,
     GS_ADMIN_PASSWORD: 'fixture-admin-password',
+    GS_WEB_STATIC_DIR: path.join(repo, 'ui', 'dist'),
+    GS_APP_STATIC_DIR: path.join(repo, 'ui', 'app'),
     NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
   }
   for (const key of Object.keys(env)) if (key.startsWith('LX_USER_')) delete env[key]
@@ -136,6 +140,91 @@ after(async () => {
     if (child.exitCode == null) child.kill('SIGKILL')
   }
   try { fs.rmSync(temp, { recursive: true, force: true }) } catch { /* ignore */ }
+})
+
+test('admin entry serves a visible login and accepts a local admin session', async () => {
+  const landing = await fetch(baseUrl() + '/admin/')
+  assert.equal(landing.status, 200)
+  const html = await landing.text()
+  assert.match(html, /<div id="login" class="login">/)
+  assert.match(html, /<div id="shell" class="shell" hidden>/)
+  for (const asset of ['admin.js', 'admin.css']) {
+    const response = await fetch(new URL('assets/' + asset, landing.url))
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type'), /javascript|text\/css/)
+    await response.arrayBuffer()
+  }
+  const status = (token) => fetch(baseUrl() + '/admin/api/status', { headers: { 'x-admin-token': token } })
+  assert.equal((await status('expired-fixture')).status, 401)
+  const login = await fetch(baseUrl() + '/admin/login', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ password: 'fixture-admin-password' }),
+  })
+  assert.equal(login.status, 200)
+  const auth = await login.json()
+  assert.ok(auth.token)
+  const response = await status(auth.token)
+  assert.equal(response.status, 200)
+  assert.equal(typeof (await response.json()).serverName, 'string')
+})
+
+test('online relay returns chunked audio and keeps upstream Range responses', async (t) => {
+  const { pipeHttpStream } = require('../server/server/utils/httpPipe')
+  const start = async (handler) => {
+    const server = http.createServer(handler).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    t.after(() => { server.close(); server.closeAllConnections() })
+    return `http://127.0.0.1:${server.address().port}`
+  }
+  const upstream = await start((req, res) => {
+    if (req.url === '/audio-with-length') {
+      res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': String(fixture.length) })
+      res.end(fixture)
+    } else if (req.url === '/no-destination') {
+      res.writeHead(302)
+      res.end()
+    } else if (req.headers.range === 'bytes=999999-') {
+      res.writeHead(416, { 'content-range': `bytes */${fixture.length}` })
+      res.end()
+    } else if (req.headers.range === 'bytes=0-43') {
+      res.writeHead(206, { 'content-type': 'audio/wav', 'content-range': `bytes 0-43/${fixture.length}`, 'content-length': '44' })
+      res.end(fixture.subarray(0, 44))
+    } else {
+      res.setHeader('content-type', 'audio/wav')
+      res.write(fixture.subarray(0, 44))
+      res.end(fixture.subarray(44))
+    }
+  })
+  const relay = await start((req, res) => pipeHttpStream(req, res, upstream + req.url))
+  await t.test('out-of-range online audio keeps the upper-bound header', async () => {
+    const response = await fetch(relay, { headers: { range: 'bytes=999999-' } })
+    assert.equal(response.status, 416)
+    assert.equal((await response.arrayBuffer()).byteLength, 0)
+    assert.equal(response.headers.get('content-range'), `bytes */${fixture.length}`)
+  })
+  await t.test('valid HEAD keeps audio metadata without a body', async () => {
+    const response = await fetch(relay + '/audio-with-length', { method: 'HEAD' })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), 'audio/wav')
+    assert.equal(response.headers.get('content-length'), String(fixture.length))
+    assert.equal((await response.arrayBuffer()).byteLength, 0)
+  })
+  await t.test('HEAD and GET agree on an unresolved upstream redirect', async () => {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await fetch(relay + '/no-destination', { method, redirect: 'manual' })
+      const body = await response.text()
+      assert.equal(response.status, 502, method)
+      if (method === 'HEAD') assert.equal(body, '')
+    }
+  })
+  const whole = await fetch(relay)
+  assert.equal(whole.status, 200)
+  assert.equal(whole.headers.get('content-length'), null)
+  assert.deepEqual(Buffer.from(await whole.arrayBuffer()), fixture)
+  const part = await fetch(relay, { headers: { range: 'bytes=0-43' } })
+  assert.equal(part.status, 206)
+  assert.equal(part.headers.get('content-range'), `bytes 0-43/${fixture.length}`)
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), fixture.subarray(0, 44))
 })
 
 test('full media request returns the generated WAV unchanged', async () => {

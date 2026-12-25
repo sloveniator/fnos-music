@@ -11,6 +11,7 @@ import type { OnlineItem, OnlineSearchResult, OnlineCollection, OnlineCollection
 import { wySearch, wyPlayUrl, wyLyric, WY_BOARDS, wyBoardList, wySearchAlbums, wySearchPlaylists, wySearchArtists, wyAlbumDetail, wyPlaylistDetail } from './wy'
 import { platformPlaylists, platformPlaylistsHint } from './plaza'
 import { mgSearch, mgPlayUrl, mgLyric, mgSearchPlaylists, mgSearchArtists, mgPlaylistDetail } from './mg'
+import { kgSearch, kgPlayUrl, kgLyric } from './kg'
 import {
   sodaSearch, sodaPlayUrl, sodaLyric, sodaSearchAlbums, sodaSearchPlaylists, sodaSearchArtists,
   sodaAlbumDetail, sodaPlaylistDetail, SODA_REFERER, SODA_AUDIO_EXT,
@@ -18,7 +19,9 @@ import {
 } from './soda'
 import { getSettings } from '@/library'
 import { accessLog } from '@/utils/log4js'
-import { iterateUserSourceUrls } from './user-source'
+import { iterateUserSourceUrls, raceUserSourceUrls } from './user-source'
+import type { ResolveAttempt } from './user-source'
+import { resolveVipPlayUrl } from './vip-resolve'
 import { probePlayableUrl } from './probe'
 import { findSodaShare, previewSodaShare } from './share-link'
 
@@ -75,6 +78,11 @@ const REGISTRY: Record<string, OnlineSourceDef> = {
     // 歌单详情走 resourceinfo.do + resource/playlist/song/v2.0（两个通道都免签名），
     // 专辑没有对应的公开通道（且 mg 未注册专辑搜索），所以只开 playlist-detail
     playlistDetail: mgPlaylistDetail,
+  },
+  kg: {
+    id: 'kg', name: '酷狗音乐', search: kgSearch, resolvePlayUrl: kgPlayUrl, lyric: kgLyric,
+    // 渠道框架：搜索/歌词走实测可用的公开接口；直链为框架位（公开端点失效），
+    // 播放时由 builtin 路捕获异常后继续走第三方源竞速 / 会员曲兜底。专辑/歌单接口未验证，不注册。
   },
   soda: {
     id: 'soda',
@@ -227,16 +235,165 @@ export const onlineCollection = async (source: string, type: 'album' | 'playlist
   return fn(id)
 }
 
-export const onlineResolvePlayUrl = async (source: string, id: string): Promise<string> => {
+/**
+ * 直链解析缓存（根因：同一 (source,rid) 每次播放都要重走内置解析 + 多脚本竞速 +
+ * 每候选 5s 响应头探活，而直链在有效期内稳定；切歌/重播不该重复付这个代价）。
+ * TTL 保守取 180s，命中即跳过全部探活；上游返回非 200/206 时由中转层主动失效。
+ */
+const PLAY_URL_CACHE_TTL = 180_000
+const PLAY_URL_CACHE_MAX = 300
+const playUrlCache = new Map<string, { url: string; at: number }>()
+const playUrlKey = (source: string, id: string): string => `${source}|${id}`
+
+/** 上游已明确拒绝该直链时清缓存，防止失效直链在 TTL 内被反复命中 */
+export const onlineInvalidatePlayUrl = (source: string, id: string): void => {
+  playUrlCache.delete(playUrlKey(source, id))
+}
+
+/** 测试隔离用：清空解析结果缓存 */
+export const onlineClearPlayUrlCache = (): void => {
+  playUrlCache.clear()
+}
+
+/**
+ * 解析依赖注入点：生产走真实模块，测试用假源复现耗时与失败路径。
+ * 内置源与第三方源并行跑，首个通过探活的候选立即胜出；两者都失败才报错。
+ */
+export interface ResolvePlayUrlDeps {
+  builtin: () => Promise<string>
+  iterate: () => AsyncGenerator<ResolveAttempt, void, unknown>
+  /** 并发竞速版（生产走此路）：多脚本并发 + 逐候选真实探活，首个可播者胜出；测试可注入简化实现 */
+  race?: () => Promise<ResolveAttempt | null>
+  /** 会员曲兜底（生产走此路）：服务端直调聚合 API 解网易云 VIP，绕过脚本抢跑；测试可注入 */
+  vipFallback?: () => Promise<string | null>
+  probe: (url: string, referer?: string, budgetMs?: number, audioExt?: string) => Promise<boolean>
+  referer: string
+  budgetMs?: number
+  log?: (level: 'info' | 'warn', message: string) => void
+  /** 是否启用解析结果缓存；生产默认 true，注入 deps 时默认 false（测试隔离） */
+  cache?: boolean
+}
+
+export const onlineResolvePlayUrl = async (source: string, id: string, deps?: ResolvePlayUrlDeps): Promise<string> => {
   if (!isOnlineSource(source)) throw new Error('在线源未启用或不存在：' + source)
-  // 第三方 JS 源优先（服务端承载；用户确认过的脚本），但必须逐个探活：
-  // 脚本返回字符串 ≠ 地址可用（实测有整站 404 的通道），死链会让 <audio> 报错并触发自动跳歌。
-  // 探活失败只淘汰当前候选，继续尝试后续已启用源；全部失败后才回退内置适配器。
-  for await (const attempt of iterateUserSourceUrls(source, id)) {
-    if (await probePlayableUrl(attempt.url, onlineStreamReferer(source))) return attempt.url
-    accessLog.warn(`第三方直链不可用，尝试下一个源：source=${source} rid=${id} via=${attempt.via} url=${attempt.url.substring(0, 120)}`)
+  const ck = playUrlKey(source, id)
+  const useCache = deps?.cache ?? !deps
+  if (useCache) {
+    const hit = playUrlCache.get(ck)
+    if (hit && Date.now() - hit.at < PLAY_URL_CACHE_TTL) return hit.url
+    if (hit) playUrlCache.delete(ck)
   }
-  return REGISTRY[source].resolvePlayUrl(id)
+  const started = performance.now()
+  const budgetMs = deps?.budgetMs ?? 15_000
+  const deadline = Date.now() + budgetMs
+  const referer = deps?.referer ?? onlineStreamReferer(source)
+  // 按源声明的容器告诉探活层：汽水 audioExt='m4a' 的上游虽标 video/mp4，仍是纯音频，
+  // 探活不应据此弃用可播直链（与中转层 audio/mp4 修正对称）。其余源不传，维持原判定。
+  const declaredAudioExt = onlineAudioExt(source)
+  const log = deps?.log ?? ((level, message) => level === 'warn' ? accessLog.warn(message) : accessLog.info(message))
+  const d: ResolvePlayUrlDeps = deps ?? {
+    builtin: () => REGISTRY[source].resolvePlayUrl(id),
+    iterate: () => iterateUserSourceUrls(source, id, undefined, undefined, deadline),
+    // 生产走并发竞速：对每个脚本返回的直链独立探活，绕开脚本内部 Promise.any 抢跑失效 URL 的缺陷。
+    race: () => raceUserSourceUrls(source, id, undefined, undefined, deadline, declaredAudioExt, referer, budgetMs),
+    // 会员曲兜底：服务端直调聚合 API 解网易云 VIP（竞速拿不到脚本内部被丢弃的可用端点）。
+    vipFallback: () => resolveVipPlayUrl(source, id, undefined, Math.max(0, deadline - Date.now())),
+    probe: probePlayableUrl,
+    referer,
+  }
+
+  interface Winner { url: string; via: string; scriptMs?: number; probeMs: number; totalMs: number }
+
+  // 内置适配器不再排在第三方之后：两者同时启动，谁先给出可播直链谁胜出。
+  // 每个候选仍必须经过探活，避免把 404/JSON 错误页当成音频交给 <audio>。
+  const builtinTask = (async (): Promise<Winner | null> => {
+    const t0 = performance.now()
+    try {
+      const url = await d.builtin()
+      const probeStarted = performance.now()
+      const ok = await d.probe(url, referer, Math.max(0, deadline - Date.now()), declaredAudioExt)
+      const w: Winner = { url, via: 'builtin', probeMs: Math.round(performance.now() - probeStarted), totalMs: Math.round(performance.now() - t0) }
+      if (ok) return w
+      log('warn', `内置直链不可用：source=${source} rid=${id} probeMs=${w.probeMs} totalMs=${w.totalMs}`)
+    } catch (e) {
+      log('warn', `内置解析异常：source=${source} rid=${id} ${(e as Error).message}`)
+    }
+    return null
+  })()
+
+  const thirdTask = (async (): Promise<Winner | null> => {
+    // 并发竞速路：race 内部已对每个候选取真实探活，首个可播者胜出，脚本内部抢跑失效 URL 不再影响结果。
+    if (d.race) {
+      try {
+        const attempt = await d.race()
+        if (attempt) {
+          return { url: attempt.url, via: attempt.via, scriptMs: attempt.ms, probeMs: 0, totalMs: Math.round(performance.now() - started) }
+        }
+      } catch (e) {
+        log('warn', `第三方竞速异常：source=${source} rid=${id} ${(e as Error).message}`)
+      }
+      return null
+    }
+    // 兼容注入 deps.iterate 的调用（测试）：串行遍历 + 逐候选探活。
+    const it = d.iterate()
+    try {
+      for await (const attempt of it) {
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) break
+        const probeStarted = performance.now()
+        const ok = await d.probe(attempt.url, referer, remaining, declaredAudioExt)
+        const w: Winner = { url: attempt.url, via: attempt.via, scriptMs: attempt.ms, probeMs: Math.round(performance.now() - probeStarted), totalMs: Math.round(performance.now() - started) }
+        if (ok) return w
+        log('warn', `第三方直链不可用，尝试下一个源：source=${source} via=${attempt.via} scriptMs=${attempt.ms} probeMs=${w.probeMs} totalMs=${w.totalMs}`)
+      }
+    } catch (e) {
+      log('warn', `第三方解析异常：source=${source} rid=${id} ${(e as Error).message}`)
+    }
+    return null
+  })()
+
+  // 第 4 路：会员曲兜底（服务端直调聚合 API）。仅生产注入 vipFallback 时启用。
+  const vipTask = (async (): Promise<Winner | null> => {
+    if (!d.vipFallback) return null
+    try {
+      const url = await d.vipFallback()
+      if (!url) return null
+      const probeStarted = performance.now()
+      const ok = await d.probe(url, referer, Math.max(0, deadline - Date.now()), declaredAudioExt)
+      const w: Winner = { url, via: 'vip-fallback', probeMs: Math.round(performance.now() - probeStarted), totalMs: Math.round(performance.now() - started) }
+      if (ok) return w
+      log('warn', `会员曲兜底直链不可用：source=${source} rid=${id}`)
+    } catch (e) {
+      log('warn', `会员曲兜底异常：source=${source} rid=${id} ${(e as Error).message}`)
+    }
+    return null
+  })()
+
+  const winner = await new Promise<Winner>((resolve, reject) => {
+    let pending = d.vipFallback ? 3 : 2
+    let done = false
+    const timer = setTimeout(() => {
+      if (done) return
+      done = true
+      log('warn', `在线解析超时：source=${source} rid=${id} budgetMs=${budgetMs}`)
+      reject(new Error('在线解析超时'))
+    }, budgetMs)
+    const settle = (w: Winner | null): void => {
+      if (done) return
+      if (w) { done = true; clearTimeout(timer); resolve(w); return }
+      if (--pending === 0) { done = true; clearTimeout(timer); reject(new Error('没有可用播放直链')) }
+    }
+    builtinTask.then(settle, () => settle(null))
+    thirdTask.then(settle, () => settle(null))
+    if (d.vipFallback) vipTask.then(settle, () => settle(null))
+  })
+
+  log('info', `在线解析：source=${source} via=${winner.via} scriptMs=${winner.scriptMs ?? '-'} probeMs=${winner.probeMs} totalMs=${winner.totalMs}`)
+  if (useCache) {
+    playUrlCache.set(ck, { url: winner.url, at: Date.now() })
+    if (playUrlCache.size > PLAY_URL_CACHE_MAX) playUrlCache.delete(String(playUrlCache.keys().next().value))
+  }
+  return winner.url
 }
 
 /** 在线歌词（源不支持/接口失败时返回空文本，由调用方决定展示） */

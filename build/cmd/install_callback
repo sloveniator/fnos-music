@@ -163,4 +163,23 @@ else
 fi
 
 log_msg "Install config saved: app_port=${APP_PORT_EFFECTIVE}"
+
+# 安装后自动启动：飞牛应用中心安装完只调用本回调，不会自行拉起服务。
+# 对齐同平台官方范式（fnos.sudoku/cmd/install_callback）：在此主动 start。
+# main start 自带幂等（已在运行则 status 命中直接返回 0），重复调用安全。
+# 环境变量 TRIM_* / GUSI_HANDOFF 由本脚本降权交接时继承，main 直接复用。
+if [ -x "${SCRIPT_DIR}/main" ]; then
+  log_msg "Starting service via cmd/main start ..."
+  "${SCRIPT_DIR}/main" start
+  start_rc=$?
+  if [ "${start_rc}" -eq 0 ]; then
+    log_msg "Service started successfully after install."
+  else
+    # 启动失败不阻断安装：配置已持久化，用户仍可手动启动；保留日志供诊断。
+    log_msg "WARN: cmd/main start failed (rc=${start_rc}); install kept, manual start available."
+  fi
+else
+  log_msg "WARN: cmd/main not executable at ${SCRIPT_DIR}/main; auto-start skipped."
+fi
+
 exit 0

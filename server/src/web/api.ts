@@ -28,7 +28,7 @@ import { fmChannels, fmNext, onlineSearchAll } from '@/online'
 import { fmEnabledSources } from '@/online/fm'
 import { findSodaShare, previewSodaShare } from '@/online/share-link'
 import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
-import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
+import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, onlineInvalidatePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
 import { pipeHttpStream, fetchWholeBuffer } from '@/utils/httpPipe'
 import { accessLog } from '@/utils/log4js'
 import { auditDestructive } from '@/utils/audit'
@@ -279,7 +279,9 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
       return true
     }
 
+    const onlineStarted = performance.now()
     void onlineResolvePlayUrl(oSource, oRid).then(async (playUrl) => {
+      if (res.destroyed) return
       // 加密流（汽水 PlayAuth 非空）必须整包拉取后解密，无法流式透传：
       // 解密要解析 moov 样本表 + senc 逐样本还原，且解密后字节变化，上游的
       // Content-Length / Content-Range 不再可信。落盘临时文件后复用 serveAudio，
@@ -300,9 +302,24 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
       pipeHttpStream(
         req, res, playUrl,
         { Referer: onlineStreamReferer(oSource) },
-        { ...(asDownload ? { download: true, filename: fileName } : {}), ...(oCt ? { contentType: oCt } : {}) },
+        {
+          ...(asDownload ? { download: true, filename: fileName } : {}),
+          ...(oCt ? { contentType: oCt } : {}),
+          onUpstream(status, type, ms) {
+            const detail = `在线中转：source=${oSource} status=${status ?? 'network-error'} type=${type || 'no-ct'} upstreamMs=${ms} totalMs=${Math.round(performance.now() - onlineStarted)}`
+            if (status === 200 || status === 206) accessLog.info(detail)
+            else {
+              // 上游明确拒绝（403/404/410 等）→ 直链已失效，清解析缓存避免下次切歌继续命中坏地址
+              onlineInvalidatePlayUrl(oSource, oRid)
+              accessLog.warn(detail)
+            }
+          },
+        },
       )
-    }, (e) => fail(res, 502, (e as Error).message))
+    }).catch((e) => {
+      if (!res.destroyed && !res.headersSent) fail(res, 502, (e as Error).message)
+      else if (!res.destroyed) res.destroy()
+    })
     return true
   }
   // 在线封面代理：/web/media/pic?u=<encodeURIComponent(url)>

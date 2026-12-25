@@ -14,6 +14,8 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { getSettings } from '@/library'
+import { accessLog } from '@/utils/log4js'
+import { probePlayableUrl } from './probe'
 
 // ============================== 类型 ==============================
 export interface UserSourceMeta {
@@ -259,31 +261,34 @@ class SourceRunner {
     }
   }
 
-  ensureBoot(): Promise<string | null> {
+  ensureBoot(timeoutMs = BOOT_TIMEOUT): Promise<string | null> {
     if (this.worker && this.booted) return Promise.resolve(null)
-    if (this.worker && !this.booted) {
-      return new Promise((resolve) => {
-        const f = (ok: boolean, err?: string) => { clearTimeout(t); resolve(ok ? null : (err || 'boot failed')) }
-        const t = setTimeout(() => { f(false, 'boot timeout') }, BOOT_TIMEOUT)
-        this.bootWaiters.push(f)
-      })
-    }
-    try {
-      this.spawn()
-    } catch (e) {
-      this.deadError = String((e as Error).message || e)
-      return Promise.resolve(this.deadError)
+    if (timeoutMs <= 0) return Promise.resolve('boot budget expired')
+    if (!this.worker) {
+      try {
+        this.spawn()
+      } catch (e) {
+        this.deadError = String((e as Error).message || e)
+        return Promise.resolve(this.deadError)
+      }
     }
     return new Promise((resolve) => {
       const f = (ok: boolean, err?: string) => { clearTimeout(t); resolve(ok ? null : (err || 'boot failed')) }
-      const t = setTimeout(() => { f(false, 'boot timeout') }, BOOT_TIMEOUT)
+      const t = setTimeout(() => {
+        this.bootWaiters = this.bootWaiters.filter(waiter => waiter !== f)
+        f(false, 'boot timeout')
+      }, Math.min(BOOT_TIMEOUT, timeoutMs))
       this.bootWaiters.push(f)
     })
   }
 
-  async invoke(source: string, action: string, info: Record<string, any>, timeoutMs = INVOKE_TIMEOUT): Promise<{ ok: boolean; data?: any; error?: string; ms?: number }> {
-    const bootErr = await this.ensureBoot()
+  async invoke(source: string, action: string, info: Record<string, any>, timeoutMs = INVOKE_TIMEOUT, deadline?: number): Promise<{ ok: boolean; data?: any; error?: string; ms?: number }> {
+    const bootErr = await this.ensureBoot(deadline === undefined ? BOOT_TIMEOUT : deadline - Date.now())
     if (bootErr || !this.worker || !this.booted) return { ok: false, error: bootErr || 'worker unavailable' }
+    if (deadline !== undefined) {
+      timeoutMs = Math.min(timeoutMs, deadline - Date.now())
+      if (timeoutMs <= 0) return { ok: false, error: 'resolution budget expired during boot' }
+    }
     const requestKey = (this.seq++).toString(36)
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
@@ -576,6 +581,7 @@ export async function* iterateUserSourceUrls(
   id: string,
   quality = '128k',
   extra?: Record<string, any>,
+  deadline = Date.now() + 15_000,
 ): AsyncGenerator<ResolveAttempt, void, unknown> {
   ensureLoaded()
   if (!metas || !metas.length) return
@@ -583,8 +589,7 @@ export async function* iterateUserSourceUrls(
   if (!enabled.length) return
   const s = String(source).substring(0, 16)
   const pid = String(id).substring(0, 128)
-  // 总预算 15s、最多试 4 个脚本：优先第三方但绝不让播放链路被拖死
-  const deadline = Date.now() + 15_000
+  // 最多试 4 个脚本，启动与执行共享调用方的绝对截止时间。
   let tried = 0
   for (const m of enabled) {
     if (tried >= 4) break
@@ -595,17 +600,136 @@ export async function* iterateUserSourceUrls(
     const budget = deadline - Date.now()
     if (budget < 2000) break
     tried++
+    const started = performance.now()
     try {
       const r = getRunner(m.id)
       const info = { type: quality, musicInfo: buildMusicInfo(s, pid, extra) }
-      const res = await r.invoke(s, 'musicUrl', info, Math.min(INVOKE_TIMEOUT, budget))
+      const res = await r.invoke(s, 'musicUrl', info, Math.min(INVOKE_TIMEOUT, budget), deadline)
+      const ms = Math.round(performance.now() - started)
       if (res.ok && typeof res.data === 'string' && /^https?:\/\//i.test(res.data)) {
-        yield { url: res.data, via: m.id, ms: res.ms || 0 }
+        yield { url: res.data, via: m.id, ms }
+      } else {
+        accessLog.info(`在线脚本无候选：source=${s} via=${m.id} ms=${ms}`)
       }
     } catch {
-      // 继续下一个源
+      accessLog.warn(`在线脚本异常：source=${s} via=${m.id} ms=${Math.round(performance.now() - started)}`)
     }
   }
+}
+
+/**
+ * 脚本健康度熔断（根因：竞速对所有启用脚本一视同仁，长期失效端点每次都占满 5s 探活超时，
+ * 拖慢整首解析与切歌）。仅统计「脚本给出了 http(s) URL 但真实探活失败」，启动失败/超时
+ * 不计数，避免误伤慢但可用的脚本；连续 3 次失败熔断 15 分钟，到期自动半开重试。
+ */
+const CIRCUIT_FAIL_THRESHOLD = 3
+const CIRCUIT_COOLDOWN_MS = 15 * 60 * 1000
+const circuitState = new Map<string, { fails: number; until: number }>()
+
+const circuitOpen = (id: string): boolean => {
+  const s = circuitState.get(id)
+  if (!s || !s.until) return false
+  if (s.until > Date.now()) return true
+  circuitState.delete(id) // 冷却结束 → 半开，重置计数给一次探测机会
+  return false
+}
+const circuitFail = (id: string): void => {
+  const s = circuitState.get(id) ?? { fails: 0, until: 0 }
+  s.fails++
+  if (s.fails >= CIRCUIT_FAIL_THRESHOLD) s.until = Date.now() + CIRCUIT_COOLDOWN_MS
+  circuitState.set(id, s)
+}
+const circuitOk = (id: string): void => { circuitState.delete(id) }
+export const userSourceCircuitState = (): Record<string, { fails: number; until: number }> =>
+  Object.fromEntries(circuitState)
+/** 测试隔离用：清空熔断状态 */
+export const clearUserSourceCircuit = (): void => { circuitState.clear() }
+
+/**
+ * 并发竞速解析（用户拍板 2026-12-22）：对所有启用且支持该平台的脚本并发调用 musicUrl，
+ * 每个脚本返回的直链都必须经真实探活（`probePlayableUrl`）确认可播，首个可播者胜出。
+ *
+ * 为什么不用 iterateUserSourceUrls（串行）：第三方脚本 qdy 内部用 `Promise.any` 抢跑，
+ * 零延迟拼接的失效模板端点（175.27.166.236 / nxinxz）永远先于需真实请求的可用端点
+ * （星海 gdstudio）返回。串行取第一个会被这个失效 URL 卡住，探活拒绝后虽会试下一个脚本，
+ * 但同一脚本内的可用端点已被丢弃。并发竞速让每个脚本的结果都独立探活，谁先给出真正
+ * 可播的直链谁胜出，绕开脚本内部抢跑缺陷。
+ *
+ * 返回 null 表示所有脚本都拿不到可播直链（交由内置源/报错）。
+ */
+export const raceUserSourceUrls = async (
+  source: string,
+  id: string,
+  quality = '128k',
+  extra?: Record<string, any>,
+  deadline = Date.now() + 15_000,
+  audioExt?: string,
+  referer?: string,
+  budgetMs?: number,
+): Promise<ResolveAttempt | null> => {
+  ensureLoaded()
+  if (!metas || !metas.length) return null
+  const s = String(source).substring(0, 16)
+  const pid = String(id).substring(0, 128)
+  const enabled = metas.filter((m) => m.enabled)
+  if (!enabled.length) return null
+  const candidates = enabled
+    .filter((m) => {
+      if (circuitOpen(m.id)) return false
+      const caps = m.capabilities
+      return !caps || !Object.keys(caps).length || !!(caps[s] || []).includes('musicUrl')
+    })
+    .slice(0, 6) // 对齐"选前 6 个源"的方案，避免并发过多脚本拖慢/过载
+  if (!candidates.length) return null
+
+  const info = buildMusicInfo(s, pid, extra)
+  let winner: ResolveAttempt | null = null
+
+  await new Promise<void>((resolve) => {
+    let settled = false
+    let pending = candidates.length
+    const finish = (): void => { if (!settled && (winner || pending === 0)) { settled = true; resolve() } }
+    // 兜底定时器：到 deadline 仍未定出胜者就结束，避免悬挂
+    const timer = setTimeout(() => { if (!settled) { settled = true; resolve() } }, Math.max(0, deadline - Date.now()))
+    timer.unref?.()
+
+    for (const m of candidates) {
+      void (async () => {
+        try {
+          const script = readScript(m.id)
+          if (!script) return
+          const r = getRunner(m.id)
+          const bootErr = await r.ensureBoot()
+          if (bootErr) return
+          const started = performance.now()
+          const budget = Math.max(0, deadline - Date.now())
+          if (budget < 1000) return
+          const res = await r.invoke(s, 'musicUrl', { type: quality, musicInfo: info }, Math.min(INVOKE_TIMEOUT, budget))
+          const ms = Math.round(performance.now() - started)
+          if (!res.ok || typeof res.data !== 'string' || !/^https?:\/\//i.test(res.data)) return
+          // 真实探活：失效模板 URL 在这里被拒绝，真正可播的直链才能胜出
+          const remaining = Math.max(0, deadline - Date.now())
+          if (!(await probePlayableUrl(res.data as string, referer, remaining || budgetMs, audioExt))) {
+            circuitFail(m.id)
+            accessLog.warn(`竞速候选不可用：source=${s} via=${m.id} ms=${ms}`)
+            return
+          }
+          circuitOk(m.id)
+          if (settled) return
+          winner = { url: res.data as string, via: m.id, ms }
+        } catch {
+          /* 单个脚本失败不影响其他并发候选 */
+        } finally {
+          pending--
+          clearTimeout(timer)
+          finish()
+          if (settled) resolve()
+        }
+      })()
+    }
+  })
+
+  return winner
 }
 
 /** 兼容旧调用：返回第一个由脚本给出的候选，不做可用性验收。 */

@@ -114,11 +114,16 @@ const RECIPES: Record<string, Recipe> = {
   scene_mode_child: { extra: ['儿歌 童谣', '儿童 歌曲'], desc: '儿歌 · 儿童歌谣' },
   scene_mode_happy: { extra: ['欢快 歌曲', '快乐 歌单'], desc: '快乐时光 · 欢快曲目' },
   scene_mode_calm: { extra: ['佛系 静心', '禅意 轻音乐'], desc: '佛系时间 · 静心' },
+  scene_mode_gusi_jazz: { extra: ['爵士 钢琴', '爵士 三重奏'], desc: '爵士午后 · 轻松摇摆' },
+  scene_mode_gusi_cafe: { extra: ['咖啡馆 歌单', '咖啡馆 轻音乐'], desc: '咖啡时光 · 轻柔背景音乐' },
+  scene_mode_gusi_cinema: { extra: ['电影原声 配乐', '电影 纯音乐'], desc: '电影配乐 · 原声精选' },
+  scene_mode_gusi_walk: { extra: ['散步 歌单', '散步 轻快'], desc: '散步听歌 · 轻快旋律' },
 }
 
-/** 频道目录缓存（汽水侧更新很慢，1 小时足够） */
+/** 频道目录缓存（汽水侧更新很慢，1 小时足够）；兜底态缩短到 10 分钟，恢复后尽快切回动态目录 */
 const CHANNEL_TTL = 60 * 60 * 1000
-let channelCache: { list: FmChannel[]; at: number } | null = null
+const CHANNEL_FALLBACK_TTL = 10 * 60 * 1000
+let channelCache: { list: FmChannel[]; at: number; fallback: boolean } | null = null
 
 const genericDesc = (name: string): string => `${name} · 汽水听歌模式`
 
@@ -145,6 +150,8 @@ const FALLBACK_NAMES: Record<string, string> = {
   scene_mode_night_time: '夜晚', scene_mode_bath: '洗澡', scene_mode_fish: '摸鱼', scene_mode_car_mode: '驾车',
   scene_mode_game: '打游戏', scene_mode_get_up: '起床', scene_mode_clean_up: '打扫', scene_mode_library: '图书馆',
   scene_mode_lying_flat: '躺平', scene_mode_lucky: '好运',
+  scene_mode_gusi_jazz: '爵士午后', scene_mode_gusi_cafe: '咖啡时光',
+  scene_mode_gusi_cinema: '电影配乐', scene_mode_gusi_walk: '散步听歌',
 }
 const FALLBACK_CHANNELS: FmChannel[] = Object.keys(RECIPES).map((key) => {
   const r = RECIPES[key]
@@ -181,8 +188,9 @@ export const isFmTab = (key: string): boolean => key === 'fresh' || key === 'fm'
 
 /** 汽水听歌模式 → FM 频道（实时拉取，含配方合并；汽水失效时回退静态目录兜底） */
 export const fmChannels = async (): Promise<FmChannel[]> => {
-  if (channelCache && Date.now() - channelCache.at < CHANNEL_TTL) return channelCache.list
+  if (channelCache && Date.now() - channelCache.at < (channelCache.fallback ? CHANNEL_FALLBACK_TTL : CHANNEL_TTL)) return channelCache.list
   let list: FmChannel[]
+  let fallback = false
   try {
     const modes = await sodaFeedModes()
     list = modes.map((m) => {
@@ -198,16 +206,20 @@ export const fmChannels = async (): Promise<FmChannel[]> => {
     })
   } catch {
     // 汽水 feed/mode 失效：回退静态频道目录，保证 FM 仍能开台（曲目由内容池降级到酷我）
+    fallback = true
     list = FALLBACK_CHANNELS
   }
-  if (!list.length) list = FALLBACK_CHANNELS
+  if (!list.length) { fallback = true; list = FALLBACK_CHANNELS }
   // 2026-12-20 主人拍板：FM 页不再显示顶部三频道卡（新鲜/熟悉/推荐）与「场景模式」标题，
   // 只保留场景频道网格；但三频道本身保留为隐藏频道（isFmTab 仍识别、fm/next 仍可开台），
   // 兼容历史 gusi-fm-key 指向它们时的自动播放恢复。
-  const tabKeys = new Set(FM_TABS.map((t) => t.key))
-  list = [...FM_TABS, ...list.filter((c) => !tabKeys.has(c.key))]
-  // 兜底频道也缓存（同 TTL）：汽水恢复后下次过期重新探活即可切回，避免失效期反复打坏接口
-  channelCache = { list, at: Date.now() }
+  const scenes = new Map<string, FmChannel>()
+  for (const channel of [...list, ...FALLBACK_CHANNELS]) {
+    if (!isFmTab(channel.key) && !scenes.has(channel.key)) scenes.set(channel.key, channel)
+  }
+  list = [...FM_TABS, ...Array.from(scenes.values()).slice(0, FALLBACK_CHANNELS.length)]
+  // 兜底目录用短 TTL 缓存：汽水恢复后 10 分钟内自动切回动态目录，避免失效期反复打坏接口
+  channelCache = { list, at: Date.now(), fallback }
   return list
 }
 
@@ -250,6 +262,10 @@ const SOURCE_KW: ContentSource = {
  * 探活结果缓存 SOURCE_PROBE_TTL，避免上游失效时每次建池都打坏接口；汽水恢复后自动切回。
  */
 const SOURCE_PROBE_TTL = 30 * 60 * 1000
+/** 探活失败态短 TTL：单次抖动不再被放大成半小时降级酷我，3 分钟内自动重探恢复 */
+const SOURCE_PROBE_FAIL_TTL = 3 * 60 * 1000
+const SOURCE_PROBE_RETRIES = 3
+const SOURCE_PROBE_RETRY_GAP = 200
 let sourceProbe = { at: 0, ok: false }
 
 /** 清汽水探活缓存（测试隔离 / 运维强制重探活用；下次 contentSources 重新探活汽水搜索） */
@@ -261,15 +277,19 @@ export const fmClearSourceProbe = (): void => {
 export const fmEnabledSources = (): ('soda' | 'kw')[] => [SOURCE_SODA.id, SOURCE_KW.id]
 
 const contentSources = async (): Promise<ContentSource[]> => {
-  if (Date.now() - sourceProbe.at >= SOURCE_PROBE_TTL) {
+  const ttl = sourceProbe.ok ? SOURCE_PROBE_TTL : SOURCE_PROBE_FAIL_TTL
+  if (Date.now() - sourceProbe.at >= ttl) {
     let ok = false
-    try {
-      const r = await sodaSearch('音乐', 1, 3)
-      ok = Array.isArray(r?.list) && r.list.length > 0
-    } catch { /* unavailable */ }
+    for (let i = 0; i < SOURCE_PROBE_RETRIES && !ok; i++) {
+      try {
+        const r = await sodaSearch('音乐', 1, 3)
+        ok = Array.isArray(r?.list) && r.list.length > 0
+      } catch { /* unavailable */ }
+      if (!ok && i + 1 < SOURCE_PROBE_RETRIES) await new Promise((r) => setTimeout(r, SOURCE_PROBE_RETRY_GAP))
+    }
     sourceProbe = { at: Date.now(), ok }
   }
-  // 汽水优先（探活 ok 才入列），酷我恒为兜底
+  // 汽水优先（探活 ok 才入列），酷我恒为兜底；池按源隔离，恢复后下次 fmNext 自动切回汽水
   return [...(sourceProbe.ok ? [SOURCE_SODA] : []), SOURCE_KW]
 }
 
