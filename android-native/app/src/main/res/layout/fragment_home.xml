@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:clipToPadding="false" android:paddingBottom="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="@dimen/page_padding">
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:padding="18dp"
+            android:background="@drawable/bg_card">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/app_name" android:textColor="@color/text_main"
+                android:textSize="22sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/offline_notice" android:textColor="@color/gold"
+                android:textSize="12sp" android:layout_marginTop="4dp" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:layout_marginTop="16dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:id="@+id/home_stat_tracks" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:text="0"
+                        android:textColor="@color/accent" android:textSize="20sp" android:textStyle="bold" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="本地曲目" android:textColor="@color/muted" android:textSize="12sp" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:id="@+id/home_stat_playlists" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:text="0"
+                        android:textColor="@color/accent2" android:textSize="20sp" android:textStyle="bold" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="歌单" android:textColor="@color/muted" android:textSize="12sp" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:id="@+id/home_stat_size" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:text="0 MB"
+                        android:textColor="@color/gold" android:textSize="20sp" android:textStyle="bold" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="占用空间" android:textColor="@color/muted" android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="14dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/home_import"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/import_audio" android:textSize="13sp"
+                android:layout_marginEnd="6dp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/home_scan"
+                android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/scan_library" android:textSize="13sp"
+                app:backgroundTint="@color/card2" android:layout_marginStart="6dp"
+                xmlns:app="http://schemas.android.com/apk/res-auto" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/home_recent_title" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="@string/recent_played"
+            android:textColor="@color/text_main" android:textSize="17sp" android:textStyle="bold"
+            android:layout_marginTop="22dp" android:layout_marginBottom="10dp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/home_recent"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false" />
+
+        <TextView android:id="@+id/home_random_title" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="随机推荐"
+            android:textColor="@color/text_main" android:textSize="17sp" android:textStyle="bold"
+            android:layout_marginTop="22dp" android:layout_marginBottom="10dp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/home_random"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

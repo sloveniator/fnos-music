@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 异形屏（刘海/挖孔）短边铺满：横屏时内容不被系统 letterbox 裁切，安全区由 Fullscreen 按 WindowInsets 让开 -->
+    <style name="Theme.GusiMusicLocal" parent="Theme.GusiMusicLocal.Base">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

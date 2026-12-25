@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主题基定义：所有限定符（含 v27 异形屏）统一继承，避免高版本整表覆盖丢失自定义项 -->
+    <style name="Theme.GusiMusicLocal.Base" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/bg</item>
+        <item name="colorPrimaryContainer">@color/card2</item>
+        <item name="colorSecondary">@color/accent2</item>
+        <item name="colorSurface">@color/card</item>
+        <item name="colorSurfaceVariant">@color/card2</item>
+        <item name="colorOnSurface">@color/text_main</item>
+        <item name="colorOnSurfaceVariant">@color/muted</item>
+        <item name="colorError">@color/danger</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:textColorPrimary">@color/text_main</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+    </style>
+
+    <style name="Theme.GusiMusicLocal" parent="Theme.GusiMusicLocal.Base" />
+
+    <style name="Theme.GusiMusicLocal.Player" parent="Theme.GusiMusicLocal">
+        <item name="android:windowTranslucentStatus">false</item>
+    </style>
+</resources>

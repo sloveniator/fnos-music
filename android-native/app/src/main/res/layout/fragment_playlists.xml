@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:clipToPadding="false" android:paddingBottom="20dp">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="@dimen/page_padding">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/tab_playlists" android:textColor="@color/text_main"
+            android:textSize="20sp" android:textStyle="bold" android:layout_marginBottom="14dp" />
+
+        <LinearLayout android:id="@+id/pl_favorite" android:layout_width="match_parent"
+            android:layout_height="64dp" android:orientation="horizontal"
+            android:gravity="center_vertical" android:padding="14dp"
+            android:background="@drawable/bg_card" android:layout_marginBottom="10dp">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:text="@string/my_favorite"
+                android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/pl_favorite_count" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="0 首"
+                android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/pl_recent" android:layout_width="match_parent"
+            android:layout_height="64dp" android:orientation="horizontal"
+            android:gravity="center_vertical" android:padding="14dp"
+            android:background="@drawable/bg_card" android:layout_marginBottom="10dp">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:text="@string/recent_played"
+                android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/pl_recent_count" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="0 首"
+                android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/pl_trash" android:layout_width="match_parent"
+            android:layout_height="64dp" android:orientation="horizontal"
+            android:gravity="center_vertical" android:padding="14dp"
+            android:background="@drawable/bg_card" android:layout_marginBottom="18dp">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:text="@string/trash"
+                android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold" />
+            <TextView android:id="@+id/pl_trash_count" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:text="0 首"
+                android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:text="我的歌单"
+                android:textColor="@color/text_main" android:textSize="17sp" android:textStyle="bold" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/pl_create"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="＋ 新建" android:textSize="13sp" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/pl_list"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false" android:layout_marginTop="8dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

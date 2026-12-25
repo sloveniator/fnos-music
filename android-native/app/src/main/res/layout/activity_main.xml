@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/bg">
+
+    <FrameLayout
+        android:id="@+id/container"
+        android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <include
+        android:id="@+id/mini_player"
+        layout="@layout/view_mini_player" />
+
+    <!-- Material BottomNavigationView 上限 5 项，这里用原生等宽导航栏承载 6 个一级入口 -->
+    <LinearLayout
+        android:id="@+id/bottom_nav"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@color/card">
+
+        <LinearLayout android:id="@+id/nav_home"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center"
+            android:paddingTop="@dimen/nav_padding_top" android:paddingBottom="@dimen/nav_padding_bottom"
+            android:background="?attr/selectableItemBackground">
+            <ImageView android:id="@+id/nav_home_icon" android:layout_width="@dimen/nav_icon" android:layout_height="@dimen/nav_icon"
+                android:src="@drawable/ic_nav_home" android:contentDescription="@string/tab_home" />
+            <TextView android:id="@+id/nav_home_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_home" android:textSize="@dimen/nav_label" android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/nav_songs"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center"
+            android:paddingTop="@dimen/nav_padding_top" android:paddingBottom="@dimen/nav_padding_bottom"
+            android:background="?attr/selectableItemBackground">
+            <ImageView android:id="@+id/nav_songs_icon" android:layout_width="@dimen/nav_icon" android:layout_height="@dimen/nav_icon"
+                android:src="@drawable/ic_nav_songs" android:contentDescription="@string/tab_songs" />
+            <TextView android:id="@+id/nav_songs_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_songs" android:textSize="@dimen/nav_label" android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/nav_playlists"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center"
+            android:paddingTop="@dimen/nav_padding_top" android:paddingBottom="@dimen/nav_padding_bottom"
+            android:background="?attr/selectableItemBackground">
+            <ImageView android:id="@+id/nav_playlists_icon" android:layout_width="@dimen/nav_icon" android:layout_height="@dimen/nav_icon"
+                android:src="@drawable/ic_nav_playlists" android:contentDescription="@string/tab_playlists" />
+            <TextView android:id="@+id/nav_playlists_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_playlists" android:textSize="@dimen/nav_label" android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/nav_online"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center"
+            android:paddingTop="@dimen/nav_padding_top" android:paddingBottom="@dimen/nav_padding_bottom"
+            android:background="?attr/selectableItemBackground">
+            <ImageView android:id="@+id/nav_online_icon" android:layout_width="@dimen/nav_icon" android:layout_height="@dimen/nav_icon"
+                android:src="@drawable/ic_nav_online" android:contentDescription="@string/tab_online" />
+            <TextView android:id="@+id/nav_online_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_online" android:textSize="@dimen/nav_label" android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/nav_fm"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center"
+            android:paddingTop="@dimen/nav_padding_top" android:paddingBottom="@dimen/nav_padding_bottom"
+            android:background="?attr/selectableItemBackground">
+            <ImageView android:id="@+id/nav_fm_icon" android:layout_width="@dimen/nav_icon" android:layout_height="@dimen/nav_icon"
+                android:src="@drawable/ic_nav_fm" android:contentDescription="@string/tab_fm" />
+            <TextView android:id="@+id/nav_fm_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_fm" android:textSize="@dimen/nav_label" android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/nav_settings"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center"
+            android:paddingTop="@dimen/nav_padding_top" android:paddingBottom="@dimen/nav_padding_bottom"
+            android:background="?attr/selectableItemBackground">
+            <ImageView android:id="@+id/nav_settings_icon" android:layout_width="@dimen/nav_icon" android:layout_height="@dimen/nav_icon"
+                android:src="@drawable/ic_nav_settings" android:contentDescription="@string/tab_settings" />
+            <TextView android:id="@+id/nav_settings_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="@string/tab_settings" android:textSize="@dimen/nav_label" android:layout_marginTop="2dp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

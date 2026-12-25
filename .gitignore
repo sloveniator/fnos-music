@@ -22,8 +22,8 @@ output/
 e2e*.log
 # mobile app (not part of this repo)
 mobile/
-# Android native app lives on the `android-native` branch
-android-native/
+# Android native build artifacts (APK / Gradle cache / generated build outputs)
+android-native/out/
 # FPK build artifacts (too large for git)
 packaging/out/
 packaging/*.fpk

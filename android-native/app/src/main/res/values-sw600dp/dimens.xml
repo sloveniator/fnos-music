@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 7 英寸平板（sw >= 600dp） -->
+<resources>
+    <dimen name="content_max_width">720dp</dimen>
+    <dimen name="page_padding">24dp</dimen>
+    <dimen name="header_height">64dp</dimen>
+    <dimen name="row_height">76dp</dimen>
+    <dimen name="card_height">80dp</dimen>
+    <dimen name="fm_card_height">100dp</dimen>
+    <dimen name="cover_thumb">56dp</dimen>
+    <dimen name="nav_icon">24dp</dimen>
+    <dimen name="nav_label">12sp</dimen>
+    <dimen name="nav_padding_top">10dp</dimen>
+    <dimen name="nav_padding_bottom">12dp</dimen>
+    <dimen name="mini_player_height">76dp</dimen>
+    <dimen name="player_cover">300dp</dimen>
+    <dimen name="player_disc">272dp</dimen>
+    <dimen name="player_hole">44dp</dimen>
+    <dimen name="player_lyrics_height">240dp</dimen>
+    <dimen name="player_padding">28dp</dimen>
+    <dimen name="player_title_size">24sp</dimen>
+    <dimen name="player_control">56dp</dimen>
+    <dimen name="player_control_big">64dp</dimen>
+    <dimen name="player_control_main">76dp</dimen>
+    <dimen name="player_time_width">52dp</dimen>
+    <dimen name="dialog_padding">32dp</dimen>
+    <dimen name="chip_padding_h">18dp</dimen>
+    <dimen name="chip_padding_v">10dp</dimen>
+</resources>

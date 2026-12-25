@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">古四音乐</string>
+    <string name="tab_home">首页</string>
+    <string name="tab_songs">歌曲</string>
+    <string name="tab_playlists">歌单</string>
+    <string name="tab_online">在线</string>
+    <string name="tab_fm">FM</string>
+    <string name="tab_settings">设置</string>
+    <string name="my_favorite">我喜欢</string>
+    <string name="recent_played">最近播放</string>
+    <string name="trash">回收站</string>
+    <string name="empty_library">曲库还是空的</string>
+    <string name="empty_library_hint">点「导入指定文件夹」选择存放音乐的目录，只扫描所选文件夹，所有处理都在本机完成</string>
+    <string name="import_audio">导入指定文件夹</string>
+    <string name="scan_library">扫描设备曲库</string>
+    <string name="no_lyrics">暂无本地歌词（将同名 .lrc 文件与音频放在同一目录即可显示）</string>
+    <string name="offline_notice">本地曲库离线可用 · 在线音乐/FM/第三方音源/WebDAV 内置于手机端</string>
+    <string name="permission_audio_title">需要读取本地音频</string>
+    <string name="permission_audio_msg">用于扫描设备中的音乐文件与同名 .lrc 歌词，仅在本机读取，不会上传。</string>
+    <string name="permission_notif_title">需要通知权限</string>
+    <string name="permission_notif_msg">用于在后台播放时显示通知栏与锁屏控制条。</string>
+</resources>

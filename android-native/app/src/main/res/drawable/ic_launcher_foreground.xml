@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 外圆内方古钱 + 唱片纹 + 播放三角，延续桌面端图标语义 -->
+    <path android:fillColor="#FFD9B25F"
+        android:pathData="M54,26a28,28 0,1 0,0 56a28,28 0,1 0,0 -56zM54,32a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" />
+    <path android:fillColor="#FF4F8CFF"
+        android:pathData="M50,42 L50,66 L68,54 Z" />
+    <path android:fillColor="#FF0A0C12"
+        android:pathData="M54,48a6,6 0,1 0,0 12a6,6 0,1 0,0 -12z" />
+</vector>

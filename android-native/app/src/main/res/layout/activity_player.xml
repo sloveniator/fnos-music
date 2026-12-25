@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fillViewport="true">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="@dimen/player_padding">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/header_height"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/player_back"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_revert" android:contentDescription="返回" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center"
+                android:text="正在播放" android:textColor="@color/muted" android:textSize="14sp" />
+            <ImageButton android:id="@+id/player_queue"
+                android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_nav_playlists" android:contentDescription="播放队列" />
+        </LinearLayout>
+
+        <FrameLayout android:layout_width="@dimen/player_cover" android:layout_height="@dimen/player_cover"
+            android:layout_gravity="center_horizontal" android:layout_marginTop="12dp"
+            android:background="@drawable/bg_circle">
+            <ImageView android:id="@+id/player_disc"
+                android:layout_width="@dimen/player_disc" android:layout_height="@dimen/player_disc"
+                android:layout_gravity="center" android:scaleType="centerCrop"
+                android:contentDescription="专辑封面" />
+            <View android:layout_width="@dimen/player_hole" android:layout_height="@dimen/player_hole"
+                android:layout_gravity="center" android:background="@drawable/bg_circle"
+                android:alpha="0.9" />
+        </FrameLayout>
+
+        <TextView android:id="@+id/player_title" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="center"
+            android:textColor="@color/text_main" android:textSize="@dimen/player_title_size" android:textStyle="bold"
+            android:layout_marginTop="20dp" android:maxLines="2" android:ellipsize="end" />
+        <TextView android:id="@+id/player_sub" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="center"
+            android:textColor="@color/muted" android:textSize="14sp"
+            android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end" />
+
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/player_lyrics"
+            android:layout_width="match_parent" android:layout_height="@dimen/player_lyrics_height"
+            android:layout_marginTop="14dp" android:clipToPadding="false"
+            android:paddingTop="56dp" android:paddingBottom="56dp" />
+        <TextView android:id="@+id/player_lyrics_empty" android:layout_width="match_parent"
+            android:layout_height="@dimen/player_lyrics_height" android:gravity="center"
+            android:text="@string/no_lyrics" android:textColor="@color/muted" android:textSize="13sp"
+            android:visibility="gone" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_marginTop="8dp">
+            <TextView android:id="@+id/player_cur" android:layout_width="@dimen/player_time_width"
+                android:layout_height="wrap_content" android:text="0:00"
+                android:textColor="@color/muted" android:textSize="12sp" />
+            <SeekBar android:id="@+id/player_seek" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1" />
+            <TextView android:id="@+id/player_dur" android:layout_width="@dimen/player_time_width"
+                android:layout_height="wrap_content" android:text="0:00"
+                android:textColor="@color/muted" android:textSize="12sp" android:gravity="end" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_marginTop="10dp">
+            <ImageButton android:id="@+id/player_mode"
+                android:layout_width="@dimen/player_control" android:layout_height="@dimen/player_control"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_rotate" android:contentDescription="播放模式" />
+            <ImageButton android:id="@+id/player_prev"
+                android:layout_width="@dimen/player_control_big" android:layout_height="@dimen/player_control_big"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_notif_prev" android:contentDescription="上一首" />
+            <ImageButton android:id="@+id/player_play"
+                android:layout_width="@dimen/player_control_main" android:layout_height="@dimen/player_control_main"
+                android:background="@drawable/bg_circle"
+                android:src="@drawable/ic_notif_play" android:contentDescription="播放/暂停" />
+            <ImageButton android:id="@+id/player_next"
+                android:layout_width="@dimen/player_control_big" android:layout_height="@dimen/player_control_big"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_notif_next" android:contentDescription="下一首" />
+            <ImageButton android:id="@+id/player_fav"
+                android:layout_width="@dimen/player_control" android:layout_height="@dimen/player_control"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/btn_star_big_off" android:contentDescription="@string/my_favorite" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

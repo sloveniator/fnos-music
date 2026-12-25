@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="@dimen/page_padding">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/tab_fm" android:textColor="@color/text_main"
+            android:textSize="20sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="在线场景电台（45 频道）+ 本地曲库电台，断网仍可听本地频道"
+            android:textColor="@color/muted" android:textSize="13sp" android:layout_marginTop="4dp" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="在线 FM 频道" android:textColor="@color/accent"
+            android:textSize="17sp" android:textStyle="bold" android:layout_marginTop="18dp" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/fm_online_list"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:nestedScrollingEnabled="false" android:layout_marginTop="10dp" />
+        <TextView android:id="@+id/fm_online_empty" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="正在加载在线频道…"
+            android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="本地离线频道" android:textColor="@color/accent2"
+            android:textSize="17sp" android:textStyle="bold" android:layout_marginTop="20dp" />
+
+        <LinearLayout android:id="@+id/fm_all" android:layout_width="match_parent"
+            android:layout_height="@dimen/fm_card_height" android:orientation="vertical"
+            android:gravity="center_vertical" android:padding="16dp"
+            android:background="@drawable/bg_card" android:layout_marginTop="18dp"
+            android:layout_marginBottom="10dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="全库漫游" android:textColor="@color/accent"
+                android:textSize="17sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="随机播放设备上的全部音乐" android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/fm_favorite" android:layout_width="match_parent"
+            android:layout_height="@dimen/fm_card_height" android:orientation="vertical"
+            android:gravity="center_vertical" android:padding="16dp"
+            android:background="@drawable/bg_card" android:layout_marginBottom="10dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="我喜欢频道" android:textColor="@color/gold"
+                android:textSize="17sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="只播收藏的曲目" android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/fm_artist" android:layout_width="match_parent"
+            android:layout_height="@dimen/fm_card_height" android:orientation="vertical"
+            android:gravity="center_vertical" android:padding="16dp"
+            android:background="@drawable/bg_card" android:layout_marginBottom="10dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="歌手电台" android:textColor="@color/accent2"
+                android:textSize="17sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="随机选一位本地歌手，连续播放其作品" android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/fm_album" android:layout_width="match_parent"
+            android:layout_height="@dimen/fm_card_height" android:orientation="vertical"
+            android:gravity="center_vertical" android:padding="16dp"
+            android:background="@drawable/bg_card">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="专辑电台" android:textColor="@color/ok"
+                android:textSize="17sp" android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="随机选一张本地专辑顺序收听" android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/fm_status" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="尚未开始本地 FM"
+            android:textColor="@color/muted" android:textSize="14sp"
+            android:gravity="center" android:layout_marginTop="22dp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 平板横屏（sw >= 600dp 且横屏）：双栏播放器，最大化利用宽屏 -->
+<resources>
+    <dimen name="content_max_width">1080dp</dimen>
+    <dimen name="page_padding">24dp</dimen>
+    <dimen name="header_height">56dp</dimen>
+    <dimen name="row_height">70dp</dimen>
+    <dimen name="card_height">76dp</dimen>
+    <dimen name="fm_card_height">96dp</dimen>
+    <dimen name="cover_thumb">52dp</dimen>
+    <dimen name="nav_icon">24dp</dimen>
+    <dimen name="nav_label">12sp</dimen>
+    <dimen name="nav_padding_top">8dp</dimen>
+    <dimen name="nav_padding_bottom">10dp</dimen>
+    <dimen name="mini_player_height">72dp</dimen>
+    <dimen name="player_cover">280dp</dimen>
+    <dimen name="player_disc">252dp</dimen>
+    <dimen name="player_hole">40dp</dimen>
+    <dimen name="player_lyrics_height">164dp</dimen>
+    <dimen name="player_padding">24dp</dimen>
+    <dimen name="player_title_size">22sp</dimen>
+    <dimen name="player_control">52dp</dimen>
+    <dimen name="player_control_big">60dp</dimen>
+    <dimen name="player_control_main">72dp</dimen>
+    <dimen name="player_time_width">48dp</dimen>
+    <dimen name="dialog_padding">32dp</dimen>
+    <dimen name="chip_padding_h">18dp</dimen>
+    <dimen name="chip_padding_v">10dp</dimen>
+</resources>
