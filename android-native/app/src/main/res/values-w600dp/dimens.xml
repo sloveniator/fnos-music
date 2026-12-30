@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 宽屏竖屏（sw<600dp 但可用宽度 >=600dp）：折叠屏展开竖屏、分屏大窗 -->
+<resources>
+    <dimen name="content_max_width">720dp</dimen>
+    <dimen name="page_padding">24dp</dimen>
+    <dimen name="header_height">64dp</dimen>
+    <dimen name="row_height">76dp</dimen>
+    <dimen name="card_height">80dp</dimen>
+    <dimen name="fm_card_height">100dp</dimen>
+    <dimen name="cover_thumb">56dp</dimen>
+    <dimen name="nav_icon">24dp</dimen>
+    <dimen name="nav_label">12sp</dimen>
+    <dimen name="nav_padding_top">7dp</dimen>
+    <dimen name="nav_padding_bottom">8dp</dimen>
+    <dimen name="mini_player_height">76dp</dimen>
+    <dimen name="player_cover">300dp</dimen>
+    <dimen name="player_disc">272dp</dimen>
+    <dimen name="player_hole">44dp</dimen>
+    <dimen name="player_lyrics_height">240dp</dimen>
+    <dimen name="player_padding">28dp</dimen>
+    <dimen name="player_title_size">24sp</dimen>
+    <dimen name="player_control">56dp</dimen>
+    <dimen name="player_control_big">64dp</dimen>
+    <dimen name="player_control_main">76dp</dimen>
+    <dimen name="player_time_width">52dp</dimen>
+    <dimen name="dialog_padding">32dp</dimen>
+    <dimen name="chip_padding_h">14dp</dimen>
+    <dimen name="chip_padding_v">7dp</dimen>
+    <dimen name="page_title_size">22sp</dimen>
+    <dimen name="section_title_size">16sp</dimen>
+    <dimen name="section_gap">20dp</dimen>
+    <dimen name="card_gap">12dp</dimen>
+    <dimen name="sub_text_size">12sp</dimen>
+
+    <dimen name="nav_min_touch">56dp</dimen>
+    <dimen name="entry_icon">56dp</dimen>
+    <dimen name="entry_icon_padding">16dp</dimen>
+    <dimen name="header_button">44dp</dimen>
+    <dimen name="header_button_padding">14dp</dimen>
+    <dimen name="card_cover">64dp</dimen>
+    <dimen name="collection_width">152dp</dimen>
+    <dimen name="collection_height">132dp</dimen>
+    <dimen name="mini_control">48dp</dimen>
+    <dimen name="mini_progress_height">18dp</dimen>
+    <dimen name="player_header_button">52dp</dimen>
+    <dimen name="text_page">22sp</dimen>
+    <dimen name="text_section">16sp</dimen>
+    <dimen name="text_row">14sp</dimen>
+    <dimen name="text_sub">11sp</dimen>
+</resources>

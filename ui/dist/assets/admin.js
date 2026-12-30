@@ -10,6 +10,12 @@
 const $ = (s) => document.querySelector(s)
 const $$ = (s) => Array.from(document.querySelectorAll(s))
 
+// 皮肤（v1.0.30）：与消费者端共享 localStorage gusi_skin，浅/深色仍由系统自动切换
+;(function () {
+  const s = localStorage.getItem('gusi_skin') || 'teal'
+  if (['blue', 'indigo', 'rose', 'amber'].includes(s)) document.documentElement.dataset.skin = s
+})()
+
 // 网关前缀自适应：后台可能部署在 <base>/admin/ 下
 //   直连端口  '/admin/'                 → BASE = ''
 //   fnOS 网关 '/app/gusi-music/admin/'  → BASE = '/app/gusi-music'
@@ -72,6 +78,7 @@ const toast = (msg, ms = 2600) => {
   const el = $('#toast')
   el.textContent = msg
   el.hidden = false
+  if (window.GusiMotion) window.GusiMotion.springOpen(el)
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { el.hidden = true }, ms)
   return msg
@@ -174,6 +181,7 @@ const switchTab = (name, initialStatus) => {
   if (location.hash !== want) history.replaceState(null, '', location.pathname + location.search + want)
   $$('.nav .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name))
   $$('.tab-page').forEach(p => { p.hidden = p.id !== 'tab-' + name })
+  if (window.GusiMotion) window.GusiMotion.observeView(document.getElementById('tab-' + name))
   if (name === 'overview') loadOverview(initialStatus)
   if (name === 'users') loadUsers()
   if (name === 'library') loadLibrary()

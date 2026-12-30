@@ -384,7 +384,7 @@ const downloadTask = async (task: DownloadTask): Promise<void> => {
     const tempPath = path.join(parent, `.gusi-${crypto.randomBytes(12).toString('hex')}${path.extname(target)}.part`)
     publication = { task_id: task.id, temp_path: tempPath, target_path: target, size: 0, warning: null }
     savePublication(publication)
-    const url = await onlineResolvePlayUrl(task.source, task.rid)
+    const url = await onlineResolvePlayUrl(task.source, task.rid, undefined, { expectedDurationMs: task.duration, cache: true })
     const received = await fetchToTemp(task, url, tempPath)
     publication.warning = await tagTempFile(task, publication, received)
     const stat = fs.statSync(tempPath)

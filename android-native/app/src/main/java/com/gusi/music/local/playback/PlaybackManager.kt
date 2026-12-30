@@ -64,8 +64,10 @@ object PlaybackManager {
     fun prev() = service?.prev()
     fun seekTo(ms: Long) = service?.seekTo(ms)
     fun setMode(mode: PlayMode) = service?.setMode(mode)
+    fun refreshPersonalization() = service?.refreshPersonalization()
     fun queueTracks(): List<com.gusi.music.local.model.Track> = service?.queueTracks() ?: emptyList()
-    fun appendToQueue(trackId: Long) = service?.appendToQueue(trackId)
+    fun appendToQueue(trackId: Long) = appendToQueue(listOf(trackId))
+    fun appendToQueue(trackIds: Collection<Long>) = service?.appendToQueue(trackIds)
     fun removeFromQueue(index: Int) = service?.removeFromQueue(index)
 
     fun ensureService(): PlaybackService? {

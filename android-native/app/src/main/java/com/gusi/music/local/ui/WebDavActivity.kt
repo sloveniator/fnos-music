@@ -22,6 +22,7 @@ class WebDavActivity : AppCompatActivity(), Refreshable {
     private var tracks = emptyList<Track>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Skin.apply(this)
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
         b = ActivityWebdavBinding.inflate(layoutInflater)

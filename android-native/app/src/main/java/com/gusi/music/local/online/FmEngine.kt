@@ -20,10 +20,11 @@ object FmEngine {
         val tab: String = "",
     )
 
+    /** 三大核心模式始终置顶，顺序：熟悉 → 新鲜 → 推荐。 */
     val FM_TABS = listOf(
+        Channel("familiar", "熟悉模式", "熟悉模式 · 重温经典", tab = "familiar"),
         Channel("fresh", "新鲜模式", "新鲜模式 · 发现新曲目", tab = "fresh"),
         Channel("fm", "推荐频道", "推荐频道 · 为你精选歌单", tab = "fm"),
-        Channel("familiar", "熟悉模式", "熟悉模式 · 重温经典", tab = "familiar"),
     )
 
     data class Recipe(val extra: List<String> = emptyList(), val keywords: List<String>? = null, val desc: String = "", val rate: Float = 1f)
@@ -118,6 +119,9 @@ object FmEngine {
     @Volatile private var channelCache: ChannelCache? = null
     @Volatile private var sourceProbe = ProbeState(0L, false)
 
+    /** FM 曲池音源偏好：auto（汽水优先+酷我兜底）/ soda（强制汽水）/ kw（仅酷我）。 */
+    @Volatile var sourcePreference: String = "auto"
+
     /** 清目录与汽水判活缓存（数据源更新后立即重探）。 */
     fun clearCaches() {
         channelCache = null
@@ -157,8 +161,9 @@ object FmEngine {
         }.getOrDefault(emptyList())
         val fallback = live.isEmpty()
         val merged = LinkedHashMap<String, Channel>()
-        (live + FALLBACK_CHANNELS).forEach { if (it.key !in merged) merged[it.key] = it }
+        // 三大核心模式固定在最顶端，在线目录只补充其余场景频道
         FM_TABS.forEach { merged[it.key] = it }
+        (live + FALLBACK_CHANNELS).forEach { if (it.key !in merged) merged[it.key] = it }
         val list = merged.values.toList()
         channelCache = ChannelCache(list, now, fallback)
         return list
@@ -181,6 +186,19 @@ object FmEngine {
     fun activeSources(now: Long = System.currentTimeMillis()): List<String> =
         if (sodaAvailable(now)) listOf("soda", "kw") else listOf("kw")
 
+    /** 按用户偏好选择建池源；强制汽水时不因判活缓存静默降级。 */
+    fun preferredSources(now: Long = System.currentTimeMillis()): List<String> = when (sourcePreference) {
+        "soda" -> listOf("soda")
+        "kw" -> listOf("kw")
+        else -> activeSources(now)
+    }
+
+    fun sourceLabel(now: Long = System.currentTimeMillis()): String = when (sourcePreference) {
+        "soda" -> "汽水音乐（强制）"
+        "kw" -> "酷我音乐"
+        else -> if (sodaAvailable(now)) "汽水音乐优先 · 酷我兜底" else "酷我音乐（汽水暂不可用）"
+    }
+
     fun keywordsFor(ch: Channel): List<String> {
         val r = RECIPES[ch.key]
         val kw = r?.keywords
@@ -195,7 +213,7 @@ object FmEngine {
         val keywords = keywordsFor(ch)
         val songs = ArrayList<OnlineSong>()
         val seen = HashSet<String>()
-        for (src in activeSources(now)) {
+        for (src in preferredSources(now)) {
             for (kw in keywords) {
                 if (songs.size >= limit) break
                 val pls = runCatching { BuiltinSources.searchCollections(src, "playlist", kw, 1, 6) }.getOrNull()

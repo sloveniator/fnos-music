@@ -52,9 +52,9 @@ object Http {
         val b = Request.Builder().url(url).header("User-Agent", UA)
         headers.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) b.header(k, v) }
         val req = when (method.uppercase()) {
-            "POST" -> b.post((body.orEmpty()).toRequestBody("application/json; charset=utf-8".toMediaType()))
+            "POST" -> b.post((body.orEmpty()).toRequestBody(bodyMediaType(headers, "application/json; charset=utf-8")))
             "HEAD" -> b.head()
-            "PROPFIND" -> b.method("PROPFIND", body.orEmpty().toRequestBody("application/xml; charset=utf-8".toMediaType()))
+            "PROPFIND" -> b.method("PROPFIND", body.orEmpty().toRequestBody(bodyMediaType(headers, "application/xml; charset=utf-8")))
             else -> b.get()
         }.build()
         val budget = timeoutMs.coerceIn(300, 60_000)
@@ -99,6 +99,13 @@ object Http {
         override fun toString(): String = String(buf, 0, size, Charsets.ISO_8859_1)
     }
 
+    /** 请求体 mediaType 必须与调用方声明的 Content-Type 一致，否则 RequestBuilder 会以 body 类型覆盖表单头。 */
+    internal fun bodyMediaType(headers: Map<String, String>, fallback: String): okhttp3.MediaType {
+        val declared = headers.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value
+        return if (declared.isNullOrBlank()) fallback.toMediaType()
+        else runCatching { declared.toMediaType() }.getOrDefault(fallback.toMediaType())
+    }
+
     fun get(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Long = 15000): HttpResp =
         request(url, "GET", headers, timeoutMs = timeoutMs)
 
@@ -141,11 +148,25 @@ object Http {
     /**
      * 音频直链探活：单次 GET Range 0-1023 只看响应头与 ≤1KB 数据，避免 HEAD+GET 双倍超时；
      * 冷 Host 直接短路，避免坏端点每首歌都占满超时预算。
+     * 同时从 Range 响应头提取总字节数用于整曲/片段判定，避免试听片段被当作整曲缓存。
      */
-    fun probeAudio(url: String, referer: String = "", timeoutMs: Long = OnlineResolvePolicy.PROBE_TIMEOUT_MS, audioExt: String = ""): Boolean {
-        if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) return false
+    fun probeAudio(url: String, referer: String = "", timeoutMs: Long = OnlineResolvePolicy.PROBE_TIMEOUT_MS, audioExt: String = ""): Boolean =
+        probeAudioDetail(url, referer, timeoutMs, audioExt).ok
+
+    fun probeAudioDetail(
+        url: String,
+        referer: String = "",
+        timeoutMs: Long = OnlineResolvePolicy.PROBE_TIMEOUT_MS,
+        audioExt: String = "",
+        expectedDurationMs: Long = 0L,
+    ): AudioProbe {
+        if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
+            return AudioProbe(false, null, AudioCompleteness.State.INCOMPLETE)
+        }
         val hostKey = SourceHealth.hostKey(url)
-        if (SourceHealth.endpoints.isCooling(hostKey)) return false
+        if (SourceHealth.endpoints.isCooling(hostKey)) {
+            return AudioProbe(false, null, AudioCompleteness.State.INCOMPLETE)
+        }
         val h = HashMap<String, String>()
         if (referer.isNotBlank()) h["Referer"] = referer
         h["Range"] = "bytes=0-1023"
@@ -154,8 +175,55 @@ object Http {
             request(url, "GET", h, timeoutMs = timeoutMs, maxBodyBytes = 1024)
         }.getOrNull()
         val ok = r != null && isPlayableAudio(r.status, r.header("Content-Type"), r.finalUrl.ifBlank { url }, r.header("Content-Disposition"), audioExt)
-        if (ok) SourceHealth.endpoints.recordSuccess(hostKey)
-        else SourceHealth.endpoints.recordFailure(hostKey)
-        return ok
+        if (!ok) {
+            SourceHealth.endpoints.recordFailure(hostKey)
+            return AudioProbe(false, null, AudioCompleteness.State.INCOMPLETE)
+        }
+        SourceHealth.endpoints.recordSuccess(hostKey)
+        val total = AudioCompleteness.totalBytes(r!!.status, r.header("Content-Range"), r.header("Content-Length"))
+        return AudioProbe(true, total, AudioCompleteness.state(total, expectedDurationMs))
     }
+}
+
+data class AudioProbe(
+    val ok: Boolean,
+    val totalBytes: Long?,
+    val state: AudioCompleteness.State,
+)
+
+/** 纯逻辑：用 Range 探活响应头中的总字节数与曲目标注时长判定直链是否为试听/截断片段。 */
+object AudioCompleteness {
+
+    enum class State { COMPLETE, UNKNOWN, INCOMPLETE }
+
+    /** 保守音乐码率下界 48kbps = 6000 B/s；整曲在该码率下至少占用 expectedBytes 字节。 */
+    const val MIN_BYTES_PER_SEC = 6000L
+    /** ID3 标签与容器头容差，避免短曲被边界误判。 */
+    const val TOLERANCE_BYTES = 4096L
+
+    /** 206 必须读 Content-Range 的 `/total`（Content-Length 只是本段长度）；200 才能读 Content-Length。 */
+    fun totalBytes(status: Int, contentRange: String, contentLength: String): Long? = when (status) {
+        206 -> contentRange.substringAfterLast('/').trim().toLongOrNull()?.takeIf { it > 0 }
+        200 -> contentLength.trim().toLongOrNull()?.takeIf { it > 0 }
+        else -> null
+    }
+
+    fun state(totalBytes: Long?, expectedDurationMs: Long): State {
+        if (totalBytes == null || expectedDurationMs <= 0) return State.UNKNOWN
+        val minBytes = expectedDurationMs / 1000L * MIN_BYTES_PER_SEC + TOLERANCE_BYTES
+        return if (totalBytes >= minBytes) State.COMPLETE else State.INCOMPLETE
+    }
+
+    /** 候选优选：完整 > 长度未知 > 片段；同档按总字节降序，片段兜底取最长者。 */
+    fun <T> pickBest(candidates: List<T>, totalBytesOf: (T) -> Long?, stateOf: (T) -> State): T? =
+        candidates.maxWithOrNull(
+            compareBy<T> { stateOf(it).rank }.thenBy { totalBytesOf(it) ?: 0L }
+        )
+
+    private val State.rank: Int
+        get() = when (this) {
+            State.COMPLETE -> 2
+            State.UNKNOWN -> 1
+            State.INCOMPLETE -> 0
+        }
 }

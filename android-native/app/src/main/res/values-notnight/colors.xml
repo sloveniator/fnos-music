@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 浅色主题（Apple 系统分组背景 #F2F2F7 / 白色分组卡片 / 细分隔线）：
+         系统 uiMode=notnight 时自动生效，深色仍取 values/colors.xml -->
+    <color name="bg">#FFF2F2F7</color>
+    <color name="bg_elevated">#FFFFFFFF</color>
+    <color name="card">#FFFFFFFF</color>
+    <color name="card2">#FFF9F9FB</color>
+    <color name="line">#FFC6C6C8</color>
+    <color name="separator">#FFC6C6C8</color>
+    <color name="separator_soft">#FFE5E5EA</color>
+    <color name="fill">#FFE5E5EA</color>
+    <color name="fill_strong">#FFD1D1D6</color>
+    <color name="glass">#EBFFFFFF</color>
+    <color name="on_accent">#FFFFFFFF</color>
+    <color name="text_main">#FF1C1C1E</color>
+    <color name="muted">#FF6E6E73</color>
+    <!-- 品牌青绿在低饱和前提下满足浅底 ≥4.5:1 对比度 -->
+    <color name="accent">#FF00796B</color>
+    <color name="accent2">#FF1F8A7C</color>
+    <color name="accent_soft">#FFE0F2EF</color>
+    <color name="accent2_soft">#FFE6F4F1</color>
+    <color name="danger_soft">#FFFDE8EA</color>
+    <color name="ok_soft">#FFE6F4EA</color>
+    <color name="hero_text">#FF1C1C1E</color>
+    <color name="gold">#FFA97624</color>
+    <color name="danger">#FFD70015</color>
+    <color name="ok">#FF248A3D</color>
+    <color name="hero_start">#FFE8F3F1</color>
+    <color name="hero_end">#FFF2F2F7</color>
+    <color name="cover_placeholder_a">#FFE5E5EA</color>
+    <color name="cover_placeholder_b">#FFD1D1D6</color>
+    <color name="row_selected">#FFE0F2EF</color>
+    <color name="check_off_bg">#FFFFFFFF</color>
+    <color name="check_off_stroke">#FF8E8E93</color>
+    <color name="fx_panel">#FFFFFFFF</color>
+    <color name="fx_card">#FFF9F9FB</color>
+    <color name="fx_chip">#FFE5E5EA</color>
+    <color name="fx_chip_on">#FFE0F2EF</color>
+    <color name="fx_button">#FFF2F2F7</color>
+    <color name="fx_line">#FFC6C6C8</color>
+    <color name="fx_thumb_ring">#FFFFFFFF</color>
+    <color name="ic_launcher_background">#FF101214</color>
+    <!-- ==== GUSI_V1036_TONES_BEGIN ==== -->
+    <!-- teal：由单色 #00695C 经 OKLab 派生（浅色） -->
+    <color name="skin_teal_accent">#FF00695C</color>
+    <color name="skin_teal_accent2">#FF004337</color>
+    <color name="skin_teal_on_accent">#FFFFFFFF</color>
+    <color name="skin_teal_soft">#FFBFF9ED</color>
+    <color name="skin_teal_row">#FF96E9D8</color>
+    <color name="skin_teal_hero">#FF001712</color>
+    <color name="skin_teal_line">#FF8E9C99</color>
+    <color name="skin_teal_ring">#FF111B19</color>
+    <color name="skin_teal_liquid_a">#FF92C6A5</color>
+    <color name="skin_teal_liquid_b">#FF68B2BD</color>
+    <color name="skin_teal_liquid_c">#FFABDDD5</color>
+    <color name="skin_teal_tone_100">#FFBFF9ED</color>
+    <color name="skin_teal_tone_300">#FF7ACDBD</color>
+    <color name="skin_teal_tone_500">#FF398E7F</color>
+    <color name="skin_teal_tone_700">#FF005C4F</color>
+    <color name="skin_teal_tone_900">#FF002B23</color>
+    <!-- blue：由单色 #175CD3 经 OKLab 派生（浅色） -->
+    <color name="skin_blue_accent">#FF175CD3</color>
+    <color name="skin_blue_accent2">#FF001F97</color>
+    <color name="skin_blue_on_accent">#FFFFFFFF</color>
+    <color name="skin_blue_soft">#FFB5ECFF</color>
+    <color name="skin_blue_row">#FF89D3FF</color>
+    <color name="skin_blue_hero">#FF000D35</color>
+    <color name="skin_blue_line">#FF8B99B1</color>
+    <color name="skin_blue_ring">#FF111B19</color>
+    <color name="skin_blue_liquid_a">#FF18C5FF</color>
+    <color name="skin_blue_liquid_b">#FFA28EFF</color>
+    <color name="skin_blue_liquid_c">#FFA9D0FF</color>
+    <color name="skin_blue_tone_100">#FFB5ECFF</color>
+    <color name="skin_blue_tone_300">#FF6FB7FF</color>
+    <color name="skin_blue_tone_500">#FF3276EF</color>
+    <color name="skin_blue_tone_700">#FF003FB5</color>
+    <color name="skin_blue_tone_900">#FF001463</color>
+    <!-- indigo：由单色 #3949AB 经 OKLab 派生（浅色） -->
+    <color name="skin_indigo_accent">#FF3949AB</color>
+    <color name="skin_indigo_accent2">#FF1E2384</color>
+    <color name="skin_indigo_on_accent">#FFFFFFFF</color>
+    <color name="skin_indigo_soft">#FFD0E7FF</color>
+    <color name="skin_indigo_row">#FFB1CEFF</color>
+    <color name="skin_indigo_hero">#FF080D2E</color>
+    <color name="skin_indigo_line">#FF9198AC</color>
+    <color name="skin_indigo_ring">#FF111B19</color>
+    <color name="skin_indigo_liquid_a">#FF6CBEFF</color>
+    <color name="skin_indigo_liquid_b">#FFB18FF0</color>
+    <color name="skin_indigo_liquid_c">#FFBECCFF</color>
+    <color name="skin_indigo_tone_100">#FFD0E7FF</color>
+    <color name="skin_indigo_tone_300">#FF97B3FF</color>
+    <color name="skin_indigo_tone_500">#FF5D73D9</color>
+    <color name="skin_indigo_tone_700">#FF3240A1</color>
+    <color name="skin_indigo_tone_900">#FF121656</color>
+    <!-- rose：由单色 #B3265A 经 OKLab 派生（浅色） -->
+    <color name="skin_rose_accent">#FFB3265A</color>
+    <color name="skin_rose_accent2">#FF74002A</color>
+    <color name="skin_rose_on_accent">#FFFFFFFF</color>
+    <color name="skin_rose_soft">#FFFFC6E0</color>
+    <color name="skin_rose_row">#FFFF9FC7</color>
+    <color name="skin_rose_hero">#FF29000D</color>
+    <color name="skin_rose_line">#FFAD9095</color>
+    <color name="skin_rose_ring">#FF111B19</color>
+    <color name="skin_rose_liquid_a">#FFF78ED5</color>
+    <color name="skin_rose_liquid_b">#FFF97962</color>
+    <color name="skin_rose_liquid_c">#FFFFB2C3</color>
+    <color name="skin_rose_tone_100">#FFFFC6E0</color>
+    <color name="skin_rose_tone_300">#FFFF83AC</color>
+    <color name="skin_rose_tone_500">#FFCE4270</color>
+    <color name="skin_rose_tone_700">#FF930041</color>
+    <color name="skin_rose_tone_900">#FF4C001A</color>
+    <!-- amber：由单色 #8A4B00 经 OKLab 派生（浅色） -->
+    <color name="skin_amber_accent">#FF8A4B00</color>
+    <color name="skin_amber_accent2">#FF5C2100</color>
+    <color name="skin_amber_on_accent">#FFFFFFFF</color>
+    <color name="skin_amber_soft">#FFFFDFB5</color>
+    <color name="skin_amber_row">#FFFFC489</color>
+    <color name="skin_amber_hero">#FF200B00</color>
+    <color name="skin_amber_line">#FFA3958B</color>
+    <color name="skin_amber_ring">#FF111B19</color>
+    <color name="skin_amber_liquid_a">#FFEDA28D</color>
+    <color name="skin_amber_liquid_b">#FFC0A156</color>
+    <color name="skin_amber_liquid_c">#FFF2C8A2</color>
+    <color name="skin_amber_tone_100">#FFFFDFB5</color>
+    <color name="skin_amber_tone_300">#FFF0A96E</color>
+    <color name="skin_amber_tone_500">#FFAD6B2F</color>
+    <color name="skin_amber_tone_700">#FF783A00</color>
+    <color name="skin_amber_tone_900">#FF3C1400</color>
+    <!-- ==== GUSI_V1036_TONES_END ==== -->    <!-- ==== GUSI_V1036_TONES_END ==== -->    <!-- ==== GUSI_V1036_TONES_END ==== -->    <!-- ==== GUSI_V1036_TONES_END ==== -->    <!-- ==== GUSI_V1036_TONES_END ==== -->
+</resources>

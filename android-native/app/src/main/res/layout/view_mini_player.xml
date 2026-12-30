@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:background="@color/card2" android:visibility="gone">
+    android:orientation="vertical" android:paddingBottom="6dp"
+    android:background="@drawable/bg_mini_player" android:visibility="gone">
 
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="@dimen/mini_player_height"
@@ -11,7 +12,7 @@
         <ImageView
             android:id="@+id/mini_cover"
             android:layout_width="@dimen/cover_thumb" android:layout_height="@dimen/cover_thumb"
-            android:scaleType="centerCrop" android:background="@drawable/bg_cover"
+            android:scaleType="centerCrop" android:background="@drawable/bg_cover_circle"
             android:contentDescription="@string/app_name" />
 
         <LinearLayout
@@ -20,7 +21,7 @@
             android:paddingStart="10dp" android:paddingEnd="6dp">
             <TextView android:id="@+id/mini_title"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/text_main" android:textSize="15sp"
+                android:textColor="@color/text_main" android:textSize="15sp" android:textStyle="bold"
                 android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/mini_artist"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -29,16 +30,30 @@
         </LinearLayout>
 
         <ImageButton android:id="@+id/mini_fav"
-            android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/btn_star_big_off" android:contentDescription="@string/my_favorite" />
+            android:src="@drawable/ic_favorite_off" android:tint="@color/text_main"
+            android:contentDescription="@string/my_favorite" />
         <ImageButton android:id="@+id/mini_play"
-            android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_notif_play" android:contentDescription="播放/暂停" />
+            android:src="@drawable/ic_notif_play" android:tint="@color/text_main"
+            android:contentDescription="播放/暂停" />
         <ImageButton android:id="@+id/mini_next"
-            android:layout_width="48dp" android:layout_height="48dp"
+            android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_notif_next" android:contentDescription="下一首" />
+            android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
+            android:contentDescription="下一首" />
     </LinearLayout>
-</FrameLayout>
+
+    <SeekBar
+        android:id="@+id/mini_progress"
+        android:layout_width="match_parent" android:layout_height="@dimen/mini_progress_height"
+        android:max="1000" android:progress="0"
+        android:minHeight="@dimen/mini_progress_height" android:maxHeight="@dimen/mini_progress_height"
+        android:paddingStart="5dp" android:paddingEnd="5dp"
+        android:thumbOffset="5dp"
+        android:thumb="@drawable/bg_mini_thumb"
+        android:progressDrawable="@drawable/bg_mini_progress"
+        android:splitTrack="false" />
+</LinearLayout>

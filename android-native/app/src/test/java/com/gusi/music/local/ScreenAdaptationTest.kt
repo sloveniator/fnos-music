@@ -71,7 +71,7 @@ class ScreenAdaptationTest {
         assertEquals(860, maxWidth[2])
         assertTrue("横屏平板允许更宽双栏", maxWidth[4] > maxWidth[1])
         val landPlayer = File("src/main/res/layout-land/activity_player.xml").readText()
-        listOf("player_back", "player_queue", "player_disc", "player_title", "player_sub",
+        listOf("player_eq", "player_download", "player_queue", "player_disc", "player_title", "player_sub",
             "player_lyrics", "player_lyrics_empty", "player_cur", "player_seek", "player_dur",
             "player_mode", "player_prev", "player_play", "player_next", "player_fav").forEach { id ->
             assertTrue("横屏播放器缺少 $id", landPlayer.contains("@+id/$id"))

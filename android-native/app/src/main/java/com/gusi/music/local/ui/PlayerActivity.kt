@@ -1,21 +1,31 @@
 package com.gusi.music.local.ui
 
+import android.animation.ObjectAnimator
+import android.app.Dialog
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
+import android.view.WindowManager
+import android.view.animation.LinearInterpolator
+import android.widget.SeekBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.gusi.music.local.App
 import com.gusi.music.local.R
 import com.gusi.music.local.databinding.ActivityPlayerBinding
+import com.gusi.music.local.db.Database
+import com.gusi.music.local.library.Downloader
 import com.gusi.music.local.library.LyricParser
 import com.gusi.music.local.model.LyricLine
 import com.gusi.music.local.model.PlayMode
+import com.gusi.music.local.model.Track
 import com.gusi.music.local.playback.PlaybackManager
 import com.gusi.music.local.playback.PlaybackSnapshot
 import com.gusi.music.local.util.CoverLoader
@@ -28,6 +38,7 @@ class PlayerActivity : AppCompatActivity() {
     private var lyricIndex = -1
     private var currentTrackId = -1L
     private var seeking = false
+    private var vinylAnimator: ObjectAnimator? = null
 
     private val lyricAdapter = object : RecyclerView.Adapter<LyricVH>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): LyricVH =
@@ -36,7 +47,7 @@ class PlayerActivity : AppCompatActivity() {
         override fun onBindViewHolder(holder: LyricVH, position: Int) {
             val active = position == lyricIndex
             holder.text.text = lyrics[position].text
-            holder.text.setTextColor(getColor(if (active) R.color.accent else R.color.muted))
+            holder.text.setTextColor(Skin.resolve(holder.text.context, if (active) R.color.accent else R.color.muted))
             holder.text.textSize = if (active) 17f else 14f
         }
 
@@ -48,14 +59,16 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private val listener: (PlaybackSnapshot) -> Unit = { s -> runOnUiThread { render(s) } }
+    private var liquid: LiquidGradientDrawable? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Skin.apply(this)
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
         b = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(b.root)
-        b.playerBack.setOnClickListener { finish() }
-        b.playerPlay.setOnClickListener { PlaybackManager.playPause() }
+        liquid = LiquidBackdrop.apply(this, b.root)
+        b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         b.playerPrev.setOnClickListener { PlaybackManager.prev() }
         b.playerNext.setOnClickListener { PlaybackManager.next() }
         b.playerMode.setOnClickListener {
@@ -67,12 +80,30 @@ class PlayerActivity : AppCompatActivity() {
         b.playerFav.setOnClickListener {
             val s = PlaybackManager.snapshot()
             if (s.hasTrack) {
-                val added = App.db.toggleFavorite(s.trackId)
-                Ui.toast(this, if (added) "已加入我喜欢" else "已取消喜欢")
+                val liked = App.db.preferenceOf(s.trackId) == Database.PREF_LIKE
+                App.db.setPreference(s.trackId, if (liked) Database.PREF_NONE else Database.PREF_LIKE)
+                PlaybackManager.refreshPersonalization()
+                Ui.toast(this, if (liked) "已取消喜欢" else "已喜欢，将更常推荐这首歌")
+                Motion.springTap(b.playerFav)
                 render(s)
-            }
+            } else Ui.toast(this, "暂无可评价的曲目")
+        }
+        b.playerDislike.setOnClickListener {
+            val s = PlaybackManager.snapshot()
+            if (s.hasTrack) {
+                val disliked = App.db.preferenceOf(s.trackId) == Database.PREF_DISLIKE
+                App.db.setPreference(s.trackId, if (disliked) Database.PREF_NONE else Database.PREF_DISLIKE)
+                PlaybackManager.refreshPersonalization()
+                Ui.toast(this, if (disliked) "已取消不喜欢" else "已不喜欢，将显著减少推送这首歌")
+                Motion.springTap(b.playerDislike)
+                render(s)
+            } else Ui.toast(this, "暂无可评价的曲目")
         }
         b.playerQueue.setOnClickListener { showQueue() }
+        b.playerEq.setOnClickListener { startActivity(Intent(this, AudioFxActivity::class.java)) }
+        // 右上角为下载管理器入口；单曲下载在底部控制栏，喜欢/不喜欢在歌名下方偏好组，职责不混用。
+        b.playerDownload.setOnClickListener { startActivity(Intent(this, DownloadManagerActivity::class.java)) }
+        b.playerDownloadSong.setOnClickListener { downloadCurrent() }
         b.playerSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) b.playerCur.text = Ui.time(progress.toLong())
@@ -85,11 +116,34 @@ class PlayerActivity : AppCompatActivity() {
         })
         b.playerLyrics.layoutManager = LinearLayoutManager(this)
         b.playerLyrics.adapter = lyricAdapter
+        // 圆形黑胶封面：沿用 XML 的 bg_cover_circle + outlineProvider="background"，
+        // 不在旋转/尺寸变化时重算自定义 outline；硬件图层缓存旋转纹理，避免闪烁。
+        b.playerDisc.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        vinylAnimator = ObjectAnimator.ofFloat(b.playerDisc, View.ROTATION, 0f, 360f).apply {
+            duration = 20_000L
+            repeatCount = ObjectAnimator.INFINITE
+            interpolator = LinearInterpolator()
+        }
         PlaybackManager.addListener(listener)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        liquid?.start()
+        // 从其他页面收藏/评价/切换账号后返回时，刷新偏好权重并按数据库真实状态重绘。
+        PlaybackManager.refreshPersonalization()
+        render(PlaybackManager.snapshot())
+    }
+
+    override fun onPause() {
+        liquid?.stop()
+        super.onPause()
     }
 
     override fun onDestroy() {
         PlaybackManager.removeListener(listener)
+        vinylAnimator?.cancel()
+        liquid?.stop()
         super.onDestroy()
     }
 
@@ -104,9 +158,24 @@ class PlayerActivity : AppCompatActivity() {
         b.playerSub.text = listOf(s.artist, s.album, kind.ifBlank { null }, rateTag.ifBlank { null })
             .filter { !it.isNullOrBlank() }.joinToString(" · ")
         b.playerPlay.setImageResource(if (s.playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play)
-        b.playerFav.setImageResource(
-            if (s.hasTrack && App.db.isFavorite(s.trackId)) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off
+        if (s.playing) {
+            if (vinylAnimator?.isPaused == true) vinylAnimator?.resume()
+            else if (vinylAnimator?.isStarted != true) vinylAnimator?.start()
+        } else {
+            vinylAnimator?.pause()
+        }
+        val pref = if (s.hasTrack) App.db.preferenceOf(s.trackId) else Database.PREF_NONE
+        val favorited = pref == Database.PREF_LIKE
+        val disliked = pref == Database.PREF_DISLIKE
+        b.playerFav.setImageResource(if (favorited) R.drawable.ic_favorite_on else R.drawable.ic_favorite_off)
+        b.playerFav.imageTintList = android.content.res.ColorStateList.valueOf(
+            Skin.resolve(this, if (favorited) R.color.accent else R.color.text_main)
         )
+        b.playerDislike.setImageResource(if (disliked) R.drawable.ic_dislike_on else R.drawable.ic_dislike_off)
+        b.playerDislike.imageTintList = android.content.res.ColorStateList.valueOf(
+            Skin.resolve(this, if (disliked) R.color.danger else R.color.text_main)
+        )
+        b.playerDislike.contentDescription = if (disliked) "取消不喜欢" else "不喜欢"
         b.playerMode.setImageResource(
             when (s.mode) {
                 PlayMode.LOOP_ONE -> android.R.drawable.ic_menu_rotate
@@ -119,7 +188,8 @@ class PlayerActivity : AppCompatActivity() {
         if (!seeking) b.playerSeek.max = s.durationMs.toInt().coerceAtLeast(1)
         if (!seeking) b.playerSeek.progress = s.positionMs.toInt().coerceIn(0, b.playerSeek.max)
         if (s.hasTrack) {
-            App.db.getTrack(s.trackId)?.let { b.playerDisc.setImageBitmap(CoverLoader.load(this, it, 400)) }
+            val coverPx = resources.getDimensionPixelSize(R.dimen.player_disc).coerceIn(160, 960)
+            App.db.getTrack(s.trackId)?.let { CoverLoader.bind(b.playerDisc, it, coverPx) }
         }
         if (s.trackId != currentTrackId) {
             currentTrackId = s.trackId
@@ -176,16 +246,82 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         val s = PlaybackManager.snapshot()
-        val labels = items.mapIndexed { i, t ->
-            val mark = if (t.id == s.trackId) "▶ " else "${i + 1}. "
-            "$mark${t.displayTitle} — ${t.displayArtist}"
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("播放队列（${items.size} 首）")
-            .setItems(labels) { _, which ->
-                PlaybackManager.playTrack(items[which].id)
+        val view = layoutInflater.inflate(R.layout.dialog_play_queue, null)
+        view.findViewById<TextView>(R.id.queue_title).text = "播放队列（${items.size} 首）"
+        view.findViewById<TextView>(R.id.queue_sub).text = "点击曲目切换 · 正在播放：${s.title}"
+        val list = view.findViewById<RecyclerView>(R.id.queue_list)
+        var dialog: Dialog? = null
+        val pad = (14 * resources.displayMetrics.density).toInt()
+        val adapter = object : RecyclerView.Adapter<QueueVH>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): QueueVH =
+                QueueVH(TextView(parent.context).apply {
+                    textSize = 14f
+                    setPadding(pad, pad / 2, pad, pad / 2)
+                    minimumHeight = (52 * resources.displayMetrics.density).toInt()
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT
+                    )
+                })
+
+            override fun onBindViewHolder(holder: QueueVH, position: Int) {
+                val t = items[position]
+                val active = t.id == s.trackId
+                holder.text.text = if (active) "▶  ${t.displayTitle} — ${t.displayArtist}"
+                else "${position + 1}. ${t.displayTitle} — ${t.displayArtist}"
+                holder.text.setTextColor(Skin.resolve(holder.text.context, if (active) R.color.accent else R.color.text_main))
+                holder.text.setOnClickListener {
+                    PlaybackManager.playTrack(t.id)
+                    dialog?.dismiss()
+                }
             }
-            .setNegativeButton("关闭", null)
-            .show()
+
+            override fun getItemCount(): Int = items.size
+        }
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = adapter
+        dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setContentView(view)
+            setCanceledOnTouchOutside(true)
+            window?.let { w ->
+                val lp = WindowManager.LayoutParams().apply {
+                    copyFrom(w.attributes)
+                    width = (resources.displayMetrics.widthPixels * 0.88f).toInt()
+                    height = (resources.displayMetrics.heightPixels * 0.72f).toInt()
+                    gravity = Gravity.CENTER
+                    dimAmount = 0.65f
+                }
+                w.attributes = lp
+            }
+            view.findViewById<View>(R.id.queue_close).setOnClickListener { dismiss() }
+        }
+        dialog.show()
+    }
+
+    class QueueVH(val text: TextView) : RecyclerView.ViewHolder(text)
+
+    /** 下载当前在线曲目到本机文件夹，并登记为本地曲库曲目。 */
+    private fun downloadCurrent() {
+        val s = PlaybackManager.snapshot()
+        if (!s.hasTrack) {
+            Ui.toast(this, "暂无可下载的曲目")
+            return
+        }
+        val track = App.db.getTrack(s.trackId)
+        if (track == null || track.source != Track.SOURCE_ONLINE) {
+            Ui.toast(this, "该曲目已在本地曲库中")
+            return
+        }
+        Ui.toast(this, "正在下载「${track.displayTitle}」…")
+        Downloader.downloadAsync(this, track.id, onProgress = {}) { r ->
+            if (isDestroyed || isFinishing) return@downloadAsync
+            if (r == null) {
+                Ui.toast(this, "下载失败，请检查网络或数据源")
+            } else {
+                Ui.toast(this, if (r.alreadyExists) "已下载过：${r.file.name}"
+                else "已下载到「${Downloader.DOWNLOAD_FOLDER}」：${r.file.name}")
+            }
+        }
     }
 }

@@ -44,12 +44,20 @@ class PlaybackService : Service() {
     private lateinit var notificationManager: NotificationManager
     private lateinit var mediaSession: MediaSessionCompat
     private var player: MediaPlayer? = null
+    /** 仅 onPrepared 之后为 true；PREPARING/IDLE 状态读取 duration/currentPosition 会触发 native error(-38,0)。 */
+    private var playerReady = false
     private var current: Track? = null
+    /** player 实际持有数据源的曲目 id；current 在进入惰性解析时就可能已指向目标曲，不能据此判定可复用播放器。 */
+    private var activePlayerTrackId: Long? = null
+    /** 每次显式切歌递增，用于丢弃迟到的惰性解析结果，避免覆盖用户最新选择。 */
+    private var requestSeq = 0
     private val queue = PlaybackQueue()
     private var focusGranted = false
     private var seeking = false
     private var lastSavedAt = 0L
     private var consecutiveErrors = 0
+    /** 试听/截断片段直链仅缓存 30s，过期后重播清库重解析以争取完整整曲。 */
+    private val previewExpireAt = HashMap<Long, Long>()
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -103,6 +111,7 @@ class PlaybackService : Service() {
         }
         registerReceiver(headsetReceiver, IntentFilter(Intent.ACTION_HEADSET_PLUG))
         restoreQueue()
+        refreshPersonalization()
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -125,6 +134,7 @@ class PlaybackService : Service() {
 
     fun setQueue(trackIds: List<Long>, startIndex: Int = 0, mode: PlayMode = queue.mode) {
         queue.set(trackIds, startIndex, mode)
+        refreshPersonalization()
         saveQueue()
         val id = queue.currentId
         if (id != null) playById(id)
@@ -134,13 +144,23 @@ class PlaybackService : Service() {
     fun playTrack(trackId: Long, contextIds: List<Long>? = null) {
         if (contextIds != null && trackId in contextIds) {
             queue.set(contextIds, contextIds.indexOf(trackId), queue.mode)
+            refreshPersonalization()
             saveQueue()
         } else if (!queue.moveTo(trackId)) {
             queue.add(listOf(trackId))
             queue.moveTo(trackId)
+            refreshPersonalization()
             saveQueue()
         }
         playById(trackId)
+    }
+
+    /** 喜欢/不喜欢/标签/账号切换后立即刷新队列权重，随机切歌即时生效。 */
+    fun refreshPersonalization() {
+        val ids = queue.ids
+        if (ids.isEmpty()) return
+        val engine = RecommendationEngine.fromDatabase(App.db, App.db.activeAccountId(), ids)
+        queue.updateWeights(engine.weights(ids))
     }
 
     fun playPause() {
@@ -154,8 +174,10 @@ class PlaybackService : Service() {
     fun play() = resume()
 
     fun pause() {
-        player?.pause()
-        current?.let { App.db.updatePlayPos(it.id, player?.currentPosition?.toLong() ?: 0L) }
+        if (playerReady) {
+            player?.pause()
+            current?.let { App.db.updatePlayPos(it.id, player?.currentPosition?.toLong() ?: 0L) }
+        }
         mediaSession.isActive = false
         handler.removeCallbacks(tick)
         updatePlaybackState()
@@ -175,8 +197,10 @@ class PlaybackService : Service() {
 
     fun seekTo(ms: Long) {
         val p = player ?: return
+        if (!playerReady) return
         seeking = true
-        p.seekTo(ms.coerceIn(0, p.duration.toLong()).toInt())
+        val max = runCatching { p.duration.toLong() }.getOrDefault(current?.durationMs ?: 0L)
+        p.seekTo(ms.coerceIn(0, max).toInt())
         seeking = false
         notifyState()
     }
@@ -187,8 +211,12 @@ class PlaybackService : Service() {
         notifyState()
     }
 
-    fun appendToQueue(trackId: Long) {
-        queue.add(listOf(trackId))
+    fun appendToQueue(trackId: Long) = appendToQueue(listOf(trackId))
+
+    fun appendToQueue(trackIds: Collection<Long>) {
+        if (trackIds.isEmpty()) return
+        queue.add(trackIds.toList())
+        refreshPersonalization()
         saveQueue()
         notifyState()
     }
@@ -208,11 +236,11 @@ class PlaybackService : Service() {
             title = t?.displayTitle.orEmpty(),
             artist = t?.displayArtist.orEmpty(),
             album = t?.displayAlbum.orEmpty(),
-            uri = t?.uri.orEmpty(),
+            uri = t?.effectiveUri.orEmpty(),
             lyricsPath = t?.lyricsPath,
             playing = player?.isPlaying == true,
-            positionMs = player?.currentPosition?.toLong() ?: 0L,
-            durationMs = player?.duration?.toLong() ?: t?.durationMs ?: 0L,
+            positionMs = if (playerReady) player?.currentPosition?.toLong() ?: 0L else 0L,
+            durationMs = snapshotDuration(playerReady, t?.durationMs ?: 0L) { player?.duration ?: 0 },
             mode = queue.mode,
             queueSize = queue.size,
             queueIndex = queue.index,
@@ -226,14 +254,16 @@ class PlaybackService : Service() {
     // ---------------- 内部播放 ----------------
 
     private fun playById(id: Long) {
-        val track = App.db.getTrack(id) ?: return
+        val seq = ++requestSeq
+        val track = expireStalePreview(App.db.getTrack(id) ?: return)
         if (track.deleted) return
-        if (track.uri.startsWith(PENDING_SCHEME, true)) {
-            resolvePending(track)
+        // uri 是稳定身份（pending://source:id），直链单独存 playUrl；
+        // 只有尚未回填直链时才进入惰性解析，否则会无限重入 resolvePending 而永不起播。
+        if (shouldResolvePending(track)) {
+            resolvePending(track, seq)
             return
         }
-        val sameTrack = current?.id == track.id
-        if (sameTrack && player != null) {
+        if (shouldReusePlayer(track.id, activePlayerTrackId, player != null)) {
             resume()
             return
         }
@@ -249,6 +279,8 @@ class PlaybackService : Service() {
             )
             setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             setOnPreparedListener { mp ->
+                AudioFx.attach(mp.audioSessionId)
+                playerReady = true
                 val resumeAt = if (App.db.getSetting("remember_pos", "1") == "1" && track.playPos > 0 && track.playPos < mp.duration - 2000) {
                     track.playPos
                 } else 0L
@@ -280,12 +312,12 @@ class PlaybackService : Service() {
             }
         }
         player = p
+        activePlayerTrackId = track.id
+        val mediaUri = track.effectiveUri
         try {
-            if (track.uri.startsWith("http://", true) || track.uri.startsWith("https://", true)) {
-                p.setDataSource(applicationContext, Uri.parse(track.uri), parseHeaders(track.headers))
-            } else {
-                p.setDataSource(applicationContext, Uri.parse(track.uri))
-            }
+            // http(s) 时 framework 捕获 ContentResolver 的 FileNotFoundException 后
+            // 内部回退到 setDataSource(uri.toString(), headers)，headers 会正常带入。
+            p.setDataSource(applicationContext, Uri.parse(mediaUri), parseHeaders(track.headers))
             p.prepareAsync()
         } catch (_: Exception) {
             releasePlayer()
@@ -295,22 +327,65 @@ class PlaybackService : Service() {
         notifyState()
     }
 
-    /** 惰性解析 pending:// 曲目：只在轮到该曲时解析，避免整队列串行预解析拖慢起播。 */
-    private fun resolvePending(track: Track) {
+    /** 记录片段直链的过期时间；完整整曲立即清除标记。 */
+    private fun markPreview(trackId: Long, complete: Boolean) {
+        if (complete) previewExpireAt.remove(trackId)
+        else previewExpireAt[trackId] = System.currentTimeMillis() + PREVIEW_RESOLVE_TTL_MS
+    }
+
+    /** 片段直链缓存过期后清库重解析，避免一次试听片段永久钉死该曲的播放时长。 */
+    private fun expireStalePreview(track: Track): Track {
+        val until = previewExpireAt[track.id] ?: return track
+        if (System.currentTimeMillis() < until) return track
+        previewExpireAt.remove(track.id)
+        if (track.playUrl.isBlank()) return track
+        OnlineRepository.invalidatePlayUrl(
+            track.source,
+            track.sourceKey.substringBefore(':'),
+            track.playUrl,
+        )
+        App.db.clearOnlinePlayUrl(track.id)
+        return App.db.getTrack(track.id) ?: track
+    }
+
+    /** 惰性解析 pending:// 曲目：先停掉旧播放器，再只解析当前请求，避免旧曲继续出声或迟到结果覆盖新选择。 */
+    private fun resolvePending(track: Track, seq: Int) {
+        releasePlayer()
+        mediaSession.isActive = false
         current = track
         updatePlaybackState()
+        updateNotification()
         notifyState()
         thread(name = "resolve-pending") {
             val song = OnlineRepository.songFromTrack(track) ?: return@thread
             val r = runCatching { OnlineRepository.resolve(App.db, song) }.getOrNull()
+            if (seq != requestSeq || current?.id != track.id) return@thread
             if (r == null) {
-                if (current?.id == track.id) handler.post { skipOnError() }
+                handler.post { if (seq == requestSeq) failExplicitSwitch() }
                 return@thread
             }
             val lyric = OnlineRepository.lyric(App.db, song, r.via)
-            App.db.updateOnlinePlayUrl(track.id, r.url, r.headers, lyric.merged())
-            if (current?.id == track.id) handler.post { playById(track.id) }
+            if (seq != requestSeq || current?.id != track.id) return@thread
+            // 行可能已被新开台/重新入库替换或已回填，只回填同一身份且仍待解析的行
+            val latest = App.db.getTrack(track.id)
+            if (latest != null && latest.sourceKey == track.sourceKey && shouldResolvePending(latest)) {
+                App.db.updateOnlinePlayUrl(track.id, r.url, r.headers, lyric.merged())
+                markPreview(track.id, r.complete)
+            }
+            handler.post {
+                if (seq == requestSeq && current?.id == track.id) playById(track.id)
+            }
         }
+    }
+
+    /** 显式切到某首在线曲但解析失败：停在原处提示，不沿旧歌单继续自动播放。 */
+    private fun failExplicitSwitch() {
+        releasePlayer()
+        mediaSession.isActive = false
+        updatePlaybackState()
+        updateNotification()
+        notifyState()
+        Ui.toast(this, "该曲目暂不可播放，请换一首或检查网络")
     }
 
     /** 起播后后台预热后续最多 2 首：直链写入缓存与曲库，切歌不再等待长超时探活。 */
@@ -319,11 +394,15 @@ class PlaybackService : Service() {
             for (offset in 1..2) {
                 val id = synchronized(queue) { queue.peek(offset) } ?: break
                 val t = App.db.getTrack(id) ?: continue
-                if (!t.uri.startsWith(PENDING_SCHEME, true)) continue
+                if (!shouldResolvePending(t)) continue
                 val song = OnlineRepository.songFromTrack(t) ?: continue
                 val r = runCatching { OnlineRepository.resolve(App.db, song) }.getOrNull() ?: continue
                 val lyric = OnlineRepository.lyric(App.db, song, r.via)
-                App.db.updateOnlinePlayUrl(t.id, r.url, r.headers, lyric.merged())
+                val latest = App.db.getTrack(t.id)
+                if (latest != null && latest.sourceKey == t.sourceKey && shouldResolvePending(latest)) {
+                    App.db.updateOnlinePlayUrl(t.id, r.url, r.headers, lyric.merged())
+                    markPreview(t.id, r.complete)
+                }
             }
         }
     }
@@ -333,7 +412,9 @@ class PlaybackService : Service() {
         val failed = current ?: return
         val song = OnlineRepository.songFromTrack(failed)
         if (failed.source == Track.SOURCE_ONLINE) {
-            OnlineRepository.invalidatePlayUrl(song?.source.orEmpty(), song?.id.orEmpty(), failed.uri)
+            OnlineRepository.invalidatePlayUrl(song?.source.orEmpty(), song?.id.orEmpty(), failed.effectiveUri)
+            // 清空坏直链，使重播/切回该曲时能重新解析，而不是再次命中同一死链
+            if (failed.playUrl.isNotBlank()) App.db.clearOnlinePlayUrl(failed.id)
         }
         releasePlayer()
         consecutiveErrors++
@@ -360,6 +441,7 @@ class PlaybackService : Service() {
             queue.currentId?.let { playById(it) }
             return
         }
+        if (!playerReady) return
         requestFocus()
         p.start()
         mediaSession.isActive = true
@@ -387,6 +469,9 @@ class PlaybackService : Service() {
     }
 
     private fun releasePlayer() {
+        playerReady = false
+        activePlayerTrackId = null
+        AudioFx.detach()
         player?.release()
         player = null
     }
@@ -536,7 +621,23 @@ class PlaybackService : Service() {
 
     companion object {
         const val PENDING_SCHEME = "pending://"
+        /** 纯逻辑：只有 pending 身份且尚无回填直链时才需要惰性解析，防止回填后循环重入。 */
+        internal fun shouldResolvePending(track: Track): Boolean =
+            track.uri.startsWith(PENDING_SCHEME, true) && track.playUrl.isBlank()
+
+        /** 仅当播放器实际加载的曲目与目标一致时才允许 resume，防止切歌时复用旧播放器。 */
+        internal fun shouldReusePlayer(targetId: Long, playerTrackId: Long?, playerExists: Boolean): Boolean =
+            playerExists && playerTrackId == targetId
+
+        /** 未就绪时绝不读取 MediaPlayer.duration，否则 PREPARING/IDLE 状态触发 native error(-38,0)。 */
+        internal fun snapshotDuration(ready: Boolean, trackDuration: Long, readPlayer: () -> Int): Long {
+            if (!ready) return trackDuration
+            val d = runCatching { readPlayer().toLong() }.getOrDefault(0L)
+            return if (d > 0) d else trackDuration
+        }
+
         private const val MAX_CONSECUTIVE_ERRORS = 5
+        private const val PREVIEW_RESOLVE_TTL_MS = 30_000L
         const val CHANNEL_ID = "gusi_playback"
         const val NOTIF_ID = 2026
         const val ACTION_TOGGLE = "com.gusi.music.local.TOGGLE"

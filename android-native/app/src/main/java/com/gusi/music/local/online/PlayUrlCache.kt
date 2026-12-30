@@ -26,9 +26,11 @@ object OnlineResolvePolicy {
 
 object PlayUrlCache {
 
-    data class Entry(val url: String, val headers: String, val via: String, val at: Long)
+    data class Entry(val url: String, val headers: String, val via: String, val at: Long, val complete: Boolean = true)
 
     private const val TTL_MS = 180_000L
+    /** 试听/截断片段只做短缓存，过期后重解析争取整曲，但不阻塞重播。 */
+    private const val PREVIEW_TTL_MS = 30_000L
     private const val MAX_ENTRIES = 300
     private val map = ConcurrentHashMap<String, Entry>()
     private val seq = AtomicInteger()
@@ -38,14 +40,18 @@ object PlayUrlCache {
     fun get(source: String, id: String, now: Long = System.currentTimeMillis()): Entry? {
         val k = key(source, id)
         val e = map[k] ?: return null
-        if (now - e.at >= TTL_MS) { map.remove(k, e); return null }
+        val ttl = if (e.complete) TTL_MS else PREVIEW_TTL_MS
+        if (now - e.at >= ttl) { map.remove(k, e); return null }
         return e
     }
 
     @Synchronized
-    fun put(source: String, id: String, url: String, headers: String, via: String, now: Long = System.currentTimeMillis()) {
+    fun put(
+        source: String, id: String, url: String, headers: String, via: String,
+        now: Long = System.currentTimeMillis(), complete: Boolean = true,
+    ) {
         val k = key(source, id)
-        map[k] = Entry(url, headers, via, now)
+        map[k] = Entry(url, headers, via, now, complete)
         if (map.size > MAX_ENTRIES) {
             map.entries.sortedBy { it.value.at }.take(map.size - MAX_ENTRIES).forEach { map.remove(it.key) }
         }
@@ -99,6 +105,7 @@ class EndpointHealth(private val nowMs: () -> Long = { System.currentTimeMillis(
     }
 
     fun failures(key: String): Int = states[key]?.fails ?: 0
+    fun coolingCount(now: Long = nowMs()): Int = states.values.count { it.until > now }
     fun clear() = states.clear()
 
     /** 清理过期冷却态，避免长时间运行后状态无限增长。 */

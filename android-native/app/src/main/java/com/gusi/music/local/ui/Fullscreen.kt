@@ -50,6 +50,19 @@ object Fullscreen {
     fun bottomPaddingFor(barsBottom: Int, imeBottom: Int, cutoutBottom: Int): Int =
         maxOf(0, barsBottom, imeBottom, cutoutBottom)
 
+    /** 水平安全区：同时避让刘海/挖孔与系统栏（横屏三键导航栏、车机侧边栏）。 */
+    fun safeHorizontal(
+        barsLeft: Int,
+        cutoutLeft: Int,
+        barsRight: Int,
+        cutoutRight: Int,
+    ): Padding = Padding(
+        left = maxOf(0, barsLeft, cutoutLeft),
+        top = 0,
+        right = maxOf(0, barsRight, cutoutRight),
+        bottom = 0,
+    )
+
     /** 水平留白：既避开左右刘海/挖孔，又把宽屏内容约束在最大宽度内居中。 */
     fun horizontalPadding(
         viewportWidthPx: Int,
@@ -77,6 +90,12 @@ object Fullscreen {
         controller.hide(WindowInsetsCompat.Type.statusBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        // Apple HIG Layout：系统栏图标明暗跟随系统浅/深色（uiMode），避免浅色主题下手势条/状态栏反白
+        val lightAppearance = (activity.resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        controller.isAppearanceLightStatusBars = lightAppearance
+        controller.isAppearanceLightNavigationBars = lightAppearance
 
         val root = window.decorView.findViewById<View>(android.R.id.content) ?: return
         if (root.getTag(R.id.fullscreen_insets_applied) == true) return
@@ -99,7 +118,8 @@ object Fullscreen {
                 val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
                 val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
                 val widthPx = if (v.width > 0) v.width else (res.configuration.screenWidthDp * density).roundToInt()
-                val horizontal = horizontalPadding(widthPx, maxWidthPx, cutout.left, cutout.right)
+                val safe = safeHorizontal(bars.left, cutout.left, bars.right, cutout.right)
+                val horizontal = horizontalPadding(widthPx, maxWidthPx, safe.left, safe.right)
                 val top = maxOf(0, cutout.top)
                 val bottom = bottomPaddingFor(bars.bottom, ime.bottom, cutout.bottom)
                 val rootBottom = if (bottomInsetView != null) 0 else bottom

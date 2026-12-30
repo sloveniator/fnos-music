@@ -1,26 +1,40 @@
 package com.gusi.music.local.ui
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.Switch
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SwitchCompat
+import androidx.core.widget.TextViewCompat
 import androidx.fragment.app.Fragment
 import com.gusi.music.local.App
 import com.gusi.music.local.R
 import com.gusi.music.local.databinding.FragmentSettingsBinding
-import com.gusi.music.local.library.Scanner
-import com.gusi.music.local.library.Importer
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
+import com.gusi.music.local.online.FmEngine
+import com.gusi.music.local.online.OnlineRepository
+import com.gusi.music.local.online.SourceUpdater
 import kotlin.concurrent.thread
 
 class SettingsFragment : Fragment(), Refreshable {
+
+    companion object {
+        private const val BADGE_DP = 24
+        private const val ICON_DP = 14
+    }
+
+    /** 字号取自尺寸资源，随屏幕尺寸档位变化；getDimension 返回 px，折算回 sp 供 TextView.textSize 使用。 */
+    private fun textSp(resId: Int): Float = resources.getDimension(resId) / resources.displayMetrics.scaledDensity
+    private val TEXT_PAGE get() = textSp(R.dimen.text_page)
+    private val TEXT_SECTION get() = textSp(R.dimen.text_section)
+    private val TEXT_ROW get() = textSp(R.dimen.text_row)
+    private val TEXT_SUB get() = textSp(R.dimen.text_sub)
 
     private var _b: FragmentSettingsBinding? = null
     private val b get() = _b!!
@@ -41,64 +55,323 @@ class SettingsFragment : Fragment(), Refreshable {
         buildUi()
     }
 
-    private fun section(title: String): LinearLayout {
-        val box = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_card)
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.bottomMargin = 16
-            layoutParams = lp
-            val pad = resources.getDimensionPixelSize(R.dimen.page_padding)
-            setPadding(pad, 14, pad, 14)
-        }
-        box.addView(TextView(requireContext()).apply {
-            text = title
-            setTextColor(requireColor(R.color.accent))
-            textSize = 15f
-            setPadding(0, 0, 0, 10)
-        })
-        return box
+    private fun color(id: Int): Int = resources.getColor(id, requireContext().theme)
+
+    /** dp 转 px：LayoutParams 与 margin 均以 px 为单位，必须按屏幕密度换算。 */
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    /** 独立 ImageView 以 fitCenter 完整渲染矢量图，避免 TextView 复合 drawable 度量导致的裁切。 */
+    private fun iconView(iconRes: Int, tint: Int, sizeDp: Int): ImageView = ImageView(requireContext()).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        setImageResource(iconRes)
+        imageTintList = ColorStateList.valueOf(Skin.resolve(requireContext(), tint))
     }
 
-    private fun requireColor(id: Int): Int = resources.getColor(id, requireContext().theme)
-
-    private fun row(box: LinearLayout, label: String, sub: String = "", onClick: (() -> Unit)? = null) {
-        val v = TextView(requireContext()).apply {
-            text = if (sub.isEmpty()) label else "$label\n$sub"
-            setTextColor(requireColor(R.color.text_main))
-            textSize = 14f
-            setPadding(4, 14, 4, 14)
-            if (onClick != null) {
-                setOnClickListener { onClick() }
-                isClickable = true
-            }
+    /** 统一 24dp 圆形图标徽标 + 14dp 完整图案（与 14sp 行标题字号等大）。 */
+    private fun iconBadge(iconRes: Int, tint: Int, violet: Boolean = false, size: Int = BADGE_DP): LinearLayout =
+        LinearLayout(requireContext()).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(14) }
+            setBackgroundResource(if (violet) R.drawable.bg_setting_icon_violet else R.drawable.bg_setting_icon)
+            gravity = Gravity.CENTER
+            addView(iconView(iconRes, tint, ICON_DP))
         }
-        box.addView(v)
+
+    /** 轻量箭头操作标识：仅可点击入口出现，纯信息行不显示。 */
+    private fun chevronBadge(): ImageView = iconView(R.drawable.ic_chevron, R.color.muted, 12).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(8) }
+        setBackgroundResource(R.drawable.bg_setting_chevron)
+    }
+
+    /** 行间距只存在于相邻行之间，避免卡片末行叠加额外下边距。 */
+    private fun rowParams(box: LinearLayout) = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { topMargin = if (box.childCount > 1) 8 else 0 } // 8dp = space.100
+
+    private fun titleBlock(label: String, sub: String = ""): LinearLayout =
+        LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(context).apply {
+                text = label
+                textSize = TEXT_ROW
+                TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_row))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(color(R.color.text_main))
+            })
+            if (sub.isNotEmpty()) addView(TextView(context).apply {
+                text = sub
+                textSize = TEXT_SUB
+                TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_sub))
+                setTextColor(color(R.color.muted))
+                setPadding(0, resources.getDimensionPixelSize(R.dimen.space_025), 0, 0)
+            })
+        }
+
+    private fun actionButton(label: String, iconRes: Int, onClick: () -> Unit): LinearLayout =
+        LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_setting_action)
+            setPadding(12, 8, 12, 8)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+            addView(iconView(iconRes, R.color.accent, 14).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(6) }
+            })
+            addView(TextView(context).apply {
+                text = label
+                textSize = TEXT_ROW
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Skin.resolve(requireContext(), R.color.accent))
+            })
+        }
+
+    private fun section(iconRes: Int, title: String, violet: Boolean = false): LinearLayout =
+        LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = resources.getDimensionPixelSize(R.dimen.space_200) }
+            setPadding(12, 12, 12, 12)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(2, 0, 0, 10)
+                addView(iconBadge(iconRes, R.color.accent, violet))
+                addView(TextView(context).apply {
+                    text = title
+                    setTextColor(color(R.color.text_main))
+                    textSize = TEXT_SECTION
+                    TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_section))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                })
+            })
+        }
+
+    /** 可点击入口：图标徽标 + 标题/副标题 + 轻量箭头 + 按压态。 */
+    private fun actionRow(
+        box: LinearLayout,
+        iconRes: Int,
+        label: String,
+        sub: String = "",
+        tint: Int = R.color.text_main,
+        violet: Boolean = false,
+        onClick: () -> Unit,
+    ): LinearLayout = LinearLayout(requireContext()).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutParams = rowParams(box)
+        setPadding(8, 9, 8, 9)
+        setBackgroundResource(R.drawable.bg_setting_tile)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+        addView(iconBadge(iconRes, tint, violet))
+        addView(titleBlock(label, sub))
+        addView(chevronBadge())
+        box.addView(this)
+    }
+
+    /** 开关入口：着色 Switch + 明确「开 / 关」状态文字。 */
+    private fun switchRow(
+        box: LinearLayout,
+        iconRes: Int,
+        label: String,
+        sub: String,
+        checked: Boolean,
+        onChange: (Boolean) -> Unit,
+    ) {
+        val on = ColorStateList.valueOf(Skin.resolve(requireContext(), R.color.accent))
+        val off = ColorStateList.valueOf(color(R.color.line))
+        box.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = rowParams(box)
+            setPadding(8, 9, 10, 9)
+            setBackgroundResource(R.drawable.bg_setting_row)
+            addView(iconBadge(iconRes, R.color.text_main))
+            addView(titleBlock(label, sub))
+            addView(TextView(context).apply {
+                text = if (checked) "开" else "关"
+                textSize = TEXT_SUB
+                setTextColor(Skin.resolve(requireContext(), if (checked) R.color.accent else R.color.muted))
+                setPadding(0, 0, 8, 0)
+            })
+            addView(SwitchCompat(context).apply {
+                isChecked = checked
+                thumbTintList = on
+                trackTintList = if (checked) on else off
+                setOnCheckedChangeListener { _, c ->
+                    trackTintList = if (c) on else off
+                    onChange(c)
+                }
+            })
+        })
+    }
+
+    /** 纯信息块：弱化底色、无箭头、无点击态，与可点击入口一眼可辨。 */
+    private fun infoRow(box: LinearLayout, iconRes: Int, label: String, value: String) {
+        box.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = rowParams(box)
+            setPadding(8, 8, 10, 8)
+            setBackgroundResource(R.drawable.bg_setting_static)
+            addView(iconBadge(iconRes, R.color.muted))
+            addView(TextView(context).apply {
+                text = label
+                textSize = TEXT_ROW
+                setTextColor(color(R.color.muted))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) }
+            })
+            addView(TextView(context).apply {
+                text = value
+                textSize = TEXT_ROW
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(color(R.color.text_main))
+                gravity = Gravity.END
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+        })
+    }
+
+    /** 皮肤色块单选：浅/深色由系统决定，这里只切换强调色系并即时重建当前界面。 */
+    private fun skinRow(box: LinearLayout) {
+        val current = Skin.current()
+        val row = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = rowParams(box)
+            setPadding(
+                resources.getDimensionPixelSize(R.dimen.space_050),
+                resources.getDimensionPixelSize(R.dimen.space_100),
+                resources.getDimensionPixelSize(R.dimen.space_050),
+                resources.getDimensionPixelSize(R.dimen.space_100)
+            )
+            setBackgroundResource(R.drawable.bg_setting_row)
+        }
+        Skin.OPTIONS.forEach { opt ->
+            val selected = opt.id == current
+            row.addView(LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setPadding(2, 4, 2, 4)
+                addView(android.view.View(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(opt.swatch)
+                        setStroke(
+                            if (selected) dp(3) else dp(1),
+                            Skin.resolve(requireContext(), if (selected) R.color.accent else R.color.line)
+                        )
+                    }
+                })
+                addView(TextView(context).apply {
+                    text = opt.name
+                    textSize = TEXT_SUB
+                    setTextColor(Skin.resolve(requireContext(), if (selected) R.color.accent else R.color.muted))
+                    setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                    setPadding(0, dp(4), 0, 0)
+                })
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (Skin.current() == opt.id) return@setOnClickListener
+                    Skin.select(opt.id)
+                    Ui.toast(requireContext(), "已切换皮肤：${opt.name}")
+                    requireActivity().recreate()
+                }
+            })
+        }
+        box.addView(row)
     }
 
     private fun buildUi() {
         b.settingsRoot.removeAllViews()
         val stats = App.db.stats()
 
-        b.settingsRoot.addView(TextView(requireContext()).apply {
-            text = "设置"
-            setTextColor(requireColor(R.color.text_main))
-            textSize = 20f
-            setPadding(0, 0, 0, 14)
-            setTypeface(null, android.graphics.Typeface.BOLD)
+        b.settingsRoot.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(2, 0, 0, 14)
+            addView(TextView(context).apply {
+                text = "设置"
+                setTextColor(color(R.color.text_main))
+                textSize = TEXT_PAGE
+                TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_page))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            addView(TextView(context).apply {
+                text = "外观 · 曲库 · 在线数据源 · 播放偏好"
+                textSize = TEXT_SUB
+                TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_sub))
+                setTextColor(color(R.color.muted))
+                setPadding(0, 2, 0, 0)
+            })
         })
+        val accountSection = section(R.drawable.ic_set_account, "账号与个性化", violet = true)
+        val aid = App.db.activeAccountId()
+        infoRow(accountSection, R.drawable.ic_set_account, "当前账号",
+            (App.db.activeAccount()?.displayName ?: "本地访客") +
+                " · 喜欢 ${App.db.likedIds(aid).size} / 不喜欢 ${App.db.dislikedIds(aid).size} / 偏好标签 ${App.db.tagWeights(aid).size}")
+        actionRow(accountSection, R.drawable.ic_set_account, "账号登录与偏好管理",
+            "按账号保存喜欢 / 不喜欢与歌曲标签，联动随机播放和为你推荐", violet = true) {
+            startActivity(Intent(requireContext(), AccountActivity::class.java))
+        }
+        b.settingsRoot.addView(accountSection)
 
-        val lib = section("本地曲库")
-        row(lib, "导入指定文件夹（含 .lrc 歌词）", "打开系统文件夹选择器，只扫描所选文件夹，不扫描全机")
-        lib.getChildAt(1).setOnClickListener { (activity as? MainActivity)?.openImport() }
-        row(lib, "扫描设备曲库", "读取 MediaStore 音频标签与内嵌封面")
-        lib.getChildAt(2).setOnClickListener { (activity as? MainActivity)?.rescan() }
-        row(lib, "曲库统计", "${stats.trackCount} 首曲目 · ${stats.playlistCount} 个歌单 · ${Ui.size(stats.totalBytes)}")
-        row(lib, "文件夹导入曲目", "${App.db.importedCount()} 首 · 引用所选文件夹原文件")
+        val look = section(R.drawable.ic_set_palette, "外观与皮肤")
+        infoRow(look, R.drawable.ic_set_info, "浅色 / 深色", "跟随系统自动切换")
+        skinRow(look)
+        b.settingsRoot.addView(look)
+        buildOnlineSection()
+
+        // 本地音乐只在一个层级表达：浏览 / 导入 / 扫描 / 统计，删除与底栏和首页重复的导航快捷入口
+        val lib = section(R.drawable.ic_set_folder, "本地音乐管理")
+        actionRow(lib, R.drawable.ic_set_songs, "浏览本地歌曲", "按歌曲 / 专辑 / 歌手 / 文件夹查看与搜索") {
+            (activity as? MainActivity)?.showTab("songs")
+        }
+        actionRow(lib, R.drawable.ic_set_folder, "导入指定文件夹（含 .lrc 歌词）", "打开系统文件夹选择器，只扫描所选文件夹，不扫描全机") {
+            (activity as? MainActivity)?.openImport()
+        }
+        actionRow(lib, R.drawable.ic_set_scan, "扫描设备曲库", "读取 MediaStore 音频标签与内嵌封面") {
+            (activity as? MainActivity)?.rescan()
+        }
+        infoRow(lib, R.drawable.ic_set_stats, "曲库统计", "${stats.trackCount} 首本地曲目 · ${stats.playlistCount} 个歌单 · ${Ui.size(stats.totalBytes)}")
         b.settingsRoot.addView(lib)
 
-        val maint = section("整理与清理")
-        row(maint, "清空回收站（${stats.trashCount} 首）", "仅移除曲库记录，不动设备音频文件") {
+        val fm = section(R.drawable.ic_set_fm, "在线 FM", violet = true)
+        switchRow(fm, R.drawable.ic_set_fm, "打开 APP 自动续播上次 FM 频道", "重启应用后自动恢复上次收听的电台", App.db.getSetting("fm_autoplay", "0") == "1") { checked ->
+            App.db.setSetting("fm_autoplay", if (checked) "1" else "0")
+        }
+        actionRow(fm, R.drawable.ic_set_source, "FM 音源选择", "在「在线 FM」页可切换自动（汽水优先）/ 汽水音乐 / 酷我音乐", violet = true) {
+            (activity as? MainActivity)?.showTab("fm")
+        }
+        b.settingsRoot.addView(fm)
+
+        buildWebDavSection()
+
+        val pref = section(R.drawable.ic_set_play, "播放与交互")
+        switchRow(pref, R.drawable.ic_set_play, "记住每首歌的播放进度", "再次播放同一曲目时从上次位置继续", App.db.getSetting("remember_pos", "1") == "1") { checked ->
+            App.db.setSetting("remember_pos", if (checked) "1" else "0")
+        }
+        switchRow(pref, R.drawable.ic_set_info, "退出前需连续两次返回", "首页等一级页面需 2 秒内连按两次返回键或右滑才退出", App.db.getSetting("double_back_exit", "1") == "1") { checked ->
+            App.db.setSetting("double_back_exit", if (checked) "1" else "0")
+        }
+        b.settingsRoot.addView(pref)
+
+        val maint = section(R.drawable.ic_set_clean, "整理与清理", violet = true)
+        actionRow(maint, R.drawable.ic_set_clean, "清空回收站（${stats.trashCount} 首）", "仅移除曲库记录，不动设备音频文件", tint = R.color.danger) {
             if (stats.trashCount == 0) {
                 Ui.toast(requireContext(), "回收站是空的")
             } else {
@@ -110,7 +383,7 @@ class SettingsFragment : Fragment(), Refreshable {
                     .show()
             }
         }
-        row(maint, "清除文件夹导入记录", "只移除导入曲库记录，不删除设备原文件") {
+        actionRow(maint, R.drawable.ic_set_folder, "清除文件夹导入记录", "只移除导入曲库记录，不删除设备原文件", tint = R.color.danger) {
             AlertDialog.Builder(requireContext())
                 .setTitle("清除文件夹导入记录？")
                 .setMessage("删除后可通过「导入指定文件夹」重新导入。")
@@ -122,97 +395,102 @@ class SettingsFragment : Fragment(), Refreshable {
         }
         b.settingsRoot.addView(maint)
 
-        val pref = section("播放偏好")
-        val sw = Switch(requireContext()).apply {
-            isChecked = App.db.getSetting("remember_pos", "1") == "1"
-            text = "记住每首歌的播放进度"
-            setTextColor(requireColor(R.color.text_main))
-            setPadding(4, 12, 4, 12)
-            setOnCheckedChangeListener { _, checked -> App.db.setSetting("remember_pos", if (checked) "1" else "0") }
+        // 关于独立成卡，点击仅显示当前版本号
+        val about = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 16 }
+            setPadding(12, 12, 12, 12)
         }
-        pref.addView(sw)
-        val fmSw = Switch(requireContext()).apply {
-            isChecked = App.db.getSetting("fm_autoplay", "0") == "1"
-            text = "打开 APP 自动续播上次 FM 频道"
-            setTextColor(requireColor(R.color.text_main))
-            setPadding(4, 12, 4, 12)
-            setOnCheckedChangeListener { _, checked -> App.db.setSetting("fm_autoplay", if (checked) "1" else "0") }
+        actionRow(about, R.drawable.ic_set_info, "关于") {
+            AlertDialog.Builder(requireContext())
+                .setTitle("关于")
+                .setMessage("古四音乐 v1.0.37")
+                .setPositiveButton("确定", null)
+                .show()
         }
-        pref.addView(fmSw)
-        b.settingsRoot.addView(pref)
-
-        buildOnlineSection()
-        buildWebDavSection()
-
-        val backup = section("备份与关于")
-        row(backup, "导出曲库清单（JSON）", "仅含本地曲目标签与歌单，不含音频文件") { exportJson() }
-        row(backup, "古四音乐 v1.0.6", getString(R.string.offline_notice))
-        b.settingsRoot.addView(backup)
+        b.settingsRoot.addView(about)
     }
 
+    /** 在线数据源 featured 卡片：状态一目了然，两个操作按钮均有图标与明确文案。 */
     private fun buildOnlineSection() {
-        val box = section("在线数据源（手机端内置 · 启动自动更新）")
-        val builtinCount = com.gusi.music.local.online.OnlineRepository.enabledBuiltins(App.db).size
-        val jsSources = com.gusi.music.local.online.OnlineRepository.enabledJsSources(App.db)
+        SourceUpdater.seedBuiltins(App.db)
+        val builtinCount = OnlineRepository.enabledBuiltins(App.db).size
+        val jsSources = OnlineRepository.enabledJsSources(App.db)
         val last = App.db.getSetting("source_last_result", "尚未更新")
         val lastAt = App.db.getSetting("source_last_update", "")
-        val time = lastAt.toLongOrNull()?.let { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(it) } ?: "未执行"
-        row(box, "立即更新数据源", "内置 $builtinCount 源 · 第三方 ${jsSources.size} 源 · 上次 $time：$last") {
-            Ui.toast(requireContext(), "正在更新数据源…")
-            thread {
-                val r = com.gusi.music.local.online.SourceUpdater.update(App.db)
-                requireActivity().runOnUiThread { Ui.toast(requireContext(), r.message); refresh() }
-            }
-        }
-        row(box, "添加第三方 JS 音源（URL）", "支持洛雪 userApi 协议脚本，隐藏沙箱执行") {
-            Ui.inputDialog(requireContext(), "粘贴音源脚本 URL", "https://.../latest.js") { url ->
+        val time = lastAt.toLongOrNull()?.let {
+            java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(it)
+        } ?: "未执行"
+
+        val box = section(R.drawable.ic_set_source, "在线数据源", violet = true)
+        box.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 0, 4, 0)
+            addView(TextView(context).apply {
+                text = "内置 $builtinCount 源 · 第三方 ${jsSources.size} 源 · 上次 $time"
+                textSize = TEXT_SUB
+                setTextColor(color(R.color.muted))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+        })
+        box.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 0, 4, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8 }
+            addView(actionButton("管理数据源", R.drawable.ic_set_source) {
+                startActivity(Intent(requireContext(), SourceManagerActivity::class.java))
+            })
+            addView(actionButton("一键更新", R.drawable.ic_set_update) {
+                Ui.toast(requireContext(), "正在更新数据源…")
                 thread {
-                    val resp = runCatching { com.gusi.music.local.online.Http.get(url.trim(), timeoutMs = 12000) }.getOrNull()
-                    val script = resp?.body.orEmpty()
-                    if (resp?.ok != true || script.length < 200 || !script.contains("lx")) {
-                        requireActivity().runOnUiThread { Ui.toast(requireContext(), "脚本下载失败或格式不正确") }
-                        return@thread
+                    val r = runCatching { SourceUpdater.update(App.db) }.getOrNull()
+                    FmEngine.clearCaches()
+                    requireActivity().runOnUiThread {
+                        Ui.toast(requireContext(), r?.message ?: "更新失败，请检查网络")
+                        refresh()
                     }
-                    val meta = com.gusi.music.local.online.OnlineMerge.parseScriptMeta(script)
-                    val id = "js:custom:" + url.trim().hashCode().toString(16)
-                    App.db.saveOnlineSource(com.gusi.music.local.db.Database.OnlineSourceRow(
-                        id, meta["name"] ?: "自定义音源", "js", meta["version"] ?: "", script, url.trim(),
-                        true, "已导入", System.currentTimeMillis()))
-                    requireActivity().runOnUiThread { Ui.toast(requireContext(), "已导入第三方音源"); refresh() }
                 }
-            }
-        }
-        jsSources.forEach { s ->
-            row(box, "${s.name}（${s.version.ifBlank { "未标版本" }}）", "点击启停；长按删除") {
-                App.db.setOnlineSourceEnabled(s.id, !s.enabled)
-                refresh()
-            }
-            box.getChildAt(box.childCount - 1).setOnLongClickListener {
-                AlertDialog.Builder(requireContext()).setTitle("删除「${s.name}」？")
-                    .setNegativeButton("取消", null)
-                    .setPositiveButton("删除") { _, _ -> App.db.deleteOnlineSource(s.id); refresh() }.show()
-                true
-            }
-        }
-        com.gusi.music.local.online.SourceUpdater.seedBuiltins(App.db)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = 10 }
+            })
+        })
+        box.addView(TextView(requireContext()).apply {
+            text = last
+            textSize = TEXT_SUB
+            setTextColor(color(R.color.muted))
+            setPadding(4, 0, 4, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8 }
+            maxLines = 2
+        })
         b.settingsRoot.addView(box)
     }
 
     private fun buildWebDavSection() {
-        val box = section("WebDAV 远程文件夹")
-        val accounts = App.db.webDavAccounts()
-        row(box, "添加 WebDAV 账号", "支持 NAS / AList / 网盘 WebDAV，远程刮削索引与播放") {
+        val box = section(R.drawable.ic_set_webdav, "WebDAV 远程文件夹", violet = true)
+        actionRow(box, R.drawable.ic_set_webdav, "添加 WebDAV 账号", "支持 NAS / AList / 网盘 WebDAV，远程刮削索引与播放", violet = true) {
             webdavDialog(null) { a ->
                 App.db.saveWebDavAccount(a)
                 refresh()
             }
         }
-        accounts.forEach { a ->
+        App.db.webDavAccounts().forEach { a ->
             val idx = App.db.webDavIndex(a.id).count { !it.isDir && com.gusi.music.local.webdav.WebDavClient.isAudio(it.name) }
-            row(box, a.name, "${a.url} · 已索引 $idx 首 · 点击打开") {
+            val rv = actionRow(box, R.drawable.ic_set_webdav, a.name,
+                "${a.url} · 已索引 $idx 首 · 点击打开 · 长按删除", violet = true) {
                 startActivity(Intent(requireContext(), WebDavActivity::class.java).putExtra("account_id", a.id))
             }
-            box.getChildAt(box.childCount - 1).setOnLongClickListener {
+            rv.setOnLongClickListener {
                 AlertDialog.Builder(requireContext()).setTitle("删除账号「${a.name}」？")
                     .setMessage("只删除本机索引与账号配置，不删除远程文件。")
                     .setNegativeButton("取消", null)
@@ -232,8 +510,8 @@ class SettingsFragment : Fragment(), Refreshable {
         fun field(hint: String, value: String, inputType: Int = android.text.InputType.TYPE_CLASS_TEXT): android.widget.EditText =
             android.widget.EditText(ctx).apply {
                 this.hint = hint; setText(value); this.inputType = inputType
-                setTextColor(requireColor(R.color.text_main))
-                setHintTextColor(requireColor(R.color.muted))
+                setTextColor(color(R.color.text_main))
+                setHintTextColor(color(R.color.muted))
                 container.addView(this)
             }
         val name = field("显示名称（如 群晖音乐）", existing?.name.orEmpty())
@@ -258,25 +536,4 @@ class SettingsFragment : Fragment(), Refreshable {
             }.show()
     }
 
-    private fun exportJson() {
-        thread {
-            try {
-                val tracks = App.db.allTracks(true)
-                val arr = JSONArray()
-                tracks.forEach { t ->
-                    arr.put(JSONObject().apply {
-                        put("title", t.displayTitle); put("artist", t.displayArtist); put("album", t.displayAlbum)
-                        put("duration_ms", t.durationMs); put("folder", t.folder); put("source", t.source)
-                    })
-                }
-                val doc = JSONObject().apply { put("tracks", arr) }
-                val dir = Scanner.usableExternalDir(requireContext())
-                val out = File(dir, "gusi-music-library.json")
-                out.writeText(doc.toString(2))
-                activity?.runOnUiThread { Ui.toast(requireContext(), "已导出到 ${out.absolutePath}") }
-            } catch (e: Exception) {
-                activity?.runOnUiThread { Ui.toast(requireContext(), "导出失败：${e.message}") }
-            }
-        }
-    }
 }

@@ -255,7 +255,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
           source: oSource,
           rid: oRid,
         }
-        const playUrl = await onlineResolvePlayUrl(oSource, oRid)
+        const playUrl = await onlineResolvePlayUrl(oSource, oRid, undefined, { expectedDurationMs: meta.duration, cache: true })
         await saveUrlToFile(playUrl, { Referer: onlineStreamReferer(oSource) }, tmpFile)
         // 封面地址由客户端带过来，必须过图床白名单——否则等于给了一个任意 URL 取回口子
         const pic = (url.searchParams.get('pic') ?? '').substring(0, 600)
@@ -280,7 +280,8 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     }
 
     const onlineStarted = performance.now()
-    void onlineResolvePlayUrl(oSource, oRid).then(async (playUrl) => {
+    const expectedDurMs = Number(url.searchParams.get('dur')) || 0
+    void onlineResolvePlayUrl(oSource, oRid, undefined, { expectedDurationMs: expectedDurMs, cache: true }).then(async (playUrl) => {
       if (res.destroyed) return
       // 加密流（汽水 PlayAuth 非空）必须整包拉取后解密，无法流式透传：
       // 解密要解析 moov 样本表 + senc 逐样本还原，且解密后字节变化，上游的
@@ -563,7 +564,8 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     const rid = url.searchParams.get('rid') ?? ''
     if (!isOnlineSource(source) || !/^[A-Za-z0-9_]{1,48}$/.test(rid)) return fail(res, 400, '参数非法'), true
     try {
-      const playUrl = await onlineResolvePlayUrl(source, rid)
+      const expectedDurationMs = Number(url.searchParams.get('dur')) || 0
+      const playUrl = await onlineResolvePlayUrl(source, rid, undefined, { expectedDurationMs, cache: true })
       ok(res, { url: playUrl })
     } catch (e) {
       fail(res, 502, (e as Error).message)

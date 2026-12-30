@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 播放队列：固定高度窗口 + weight=1 列表 + 独立底部按钮栏，杜绝列表越界抢占「关闭」点击 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/bg_fx_panel">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <TextView android:id="@+id/queue_title" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:text="播放队列"
+            android:textColor="@color/text_main" android:textSize="18sp" android:textStyle="bold" />
+        <TextView android:id="@+id/queue_sub" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:text="点击曲目立即切换" android:textColor="@color/muted" android:textSize="12sp" />
+    </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/line" />
+
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/queue_list"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:clipToPadding="false" android:padding="12dp" android:scrollbars="vertical" />
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/line" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="end" android:padding="12dp">
+        <Button android:id="@+id/queue_close" android:layout_width="wrap_content"
+            android:layout_height="48dp" android:minWidth="104dp" android:text="关闭"
+            android:textColor="@color/text_main" android:textSize="15sp"
+            android:background="@drawable/bg_fx_button" />
+    </LinearLayout>
+</LinearLayout>

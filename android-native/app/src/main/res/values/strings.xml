@@ -2,9 +2,9 @@
 <resources>
     <string name="app_name">古四音乐</string>
     <string name="tab_home">首页</string>
-    <string name="tab_songs">歌曲</string>
+    <string name="tab_songs">全部歌曲</string>
     <string name="tab_playlists">歌单</string>
-    <string name="tab_online">在线</string>
+    <string name="tab_online">在线音乐</string>
     <string name="tab_fm">FM</string>
     <string name="tab_settings">设置</string>
     <string name="my_favorite">我喜欢</string>

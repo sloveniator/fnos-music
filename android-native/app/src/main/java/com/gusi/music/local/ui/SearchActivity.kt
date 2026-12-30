@@ -15,6 +15,7 @@ class SearchActivity : AppCompatActivity() {
     private var results = emptyList<com.gusi.music.local.model.Track>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Skin.apply(this)
         super.onCreate(savedInstanceState)
         Fullscreen.apply(this)
         b = ActivitySearchBinding.inflate(layoutInflater)

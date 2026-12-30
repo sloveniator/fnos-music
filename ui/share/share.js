@@ -2,6 +2,11 @@
    CSP: script-src 'self' —— 不允许内联脚本/内联事件，一律 addEventListener */
 (function () {
   'use strict';
+  // 皮肤（v1.0.30）：与消费者端共享 localStorage gusi_skin，浅/深色仍由系统自动切换
+  (function () {
+    var s = localStorage.getItem('gusi_skin') || 'teal';
+    if (['blue', 'indigo', 'rose', 'amber'].indexOf(s) >= 0) document.documentElement.dataset.skin = s;
+  })();
   var root = document.getElementById('s-root');
   if (!root) return;
   var CODE = root.dataset.code || '';

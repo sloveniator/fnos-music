@@ -50,7 +50,9 @@ data class OnlineCollection(
     val pic: String = "",
     val desc: String = "",
     val songCount: Int = 0,
-)
+) {
+    val favoriteKey: String get() = "$source:$type:$id"
+}
 
 data class OnlineSearchPage(
     val songs: List<OnlineSong> = emptyList(),

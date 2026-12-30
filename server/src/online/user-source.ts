@@ -15,7 +15,7 @@ import crypto from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { getSettings } from '@/library'
 import { accessLog } from '@/utils/log4js'
-import { probePlayableUrl } from './probe'
+import { probePlayableUrlDetail, pickBestAudioCandidate, type AudioCompleteState } from './probe'
 
 // ============================== 类型 ==============================
 export interface UserSourceMeta {
@@ -569,7 +569,13 @@ const normalizeSourceId = (source: string, id: string): string => {
   }
 }
 
-export interface ResolveAttempt { url: string; via: string; ms: number }
+export interface ResolveAttempt {
+  url: string
+  via: string
+  ms: number
+  complete?: boolean
+  totalBytes?: number | null
+}
 
 /**
  * 依序产出启用的第三方源候选直链。
@@ -647,13 +653,13 @@ export const clearUserSourceCircuit = (): void => { circuitState.clear() }
 
 /**
  * 并发竞速解析（用户拍板 2026-12-22）：对所有启用且支持该平台的脚本并发调用 musicUrl，
- * 每个脚本返回的直链都必须经真实探活（`probePlayableUrl`）确认可播，首个可播者胜出。
+ * 每个脚本返回的直链都必须经真实探活确认可播，完整整曲优先胜出；只有试听片段时取最长者。
  *
  * 为什么不用 iterateUserSourceUrls（串行）：第三方脚本 qdy 内部用 `Promise.any` 抢跑，
  * 零延迟拼接的失效模板端点（175.27.166.236 / nxinxz）永远先于需真实请求的可用端点
  * （星海 gdstudio）返回。串行取第一个会被这个失效 URL 卡住，探活拒绝后虽会试下一个脚本，
- * 但同一脚本内的可用端点已被丢弃。并发竞速让每个脚本的结果都独立探活，谁先给出真正
- * 可播的直链谁胜出，绕开脚本内部抢跑缺陷。
+ * 但同一脚本内的可用端点已被丢弃。并发竞速让每个脚本的结果都独立探活，绕开脚本内部抢跑缺陷。
+ * 进一步按 Range 响应头总字节与标注时长判定整曲/片段，避免短试听抢先胜出导致播放时长不全。
  *
  * 返回 null 表示所有脚本都拿不到可播直链（交由内置源/报错）。
  */
@@ -666,6 +672,7 @@ export const raceUserSourceUrls = async (
   audioExt?: string,
   referer?: string,
   budgetMs?: number,
+  expectedDurationMs = 0,
 ): Promise<ResolveAttempt | null> => {
   ensureLoaded()
   if (!metas || !metas.length) return null
@@ -683,14 +690,30 @@ export const raceUserSourceUrls = async (
   if (!candidates.length) return null
 
   const info = buildMusicInfo(s, pid, extra)
+  const collected: ResolveAttempt[] = []
   let winner: ResolveAttempt | null = null
+  const stateOf = (c: ResolveAttempt): AudioCompleteState => c.complete === false ? 'incomplete' : 'unknown'
+  const bestPreview = (): ResolveAttempt | null =>
+    pickBestAudioCandidate(collected, (c) => c.totalBytes ?? null, stateOf)
 
   await new Promise<void>((resolve) => {
     let settled = false
     let pending = candidates.length
-    const finish = (): void => { if (!settled && (winner || pending === 0)) { settled = true; resolve() } }
+    const finish = (): void => {
+      if (settled) return
+      if (winner || pending === 0) {
+        settled = true
+        if (!winner) winner = bestPreview()
+        resolve()
+      }
+    }
     // 兜底定时器：到 deadline 仍未定出胜者就结束，避免悬挂
-    const timer = setTimeout(() => { if (!settled) { settled = true; resolve() } }, Math.max(0, deadline - Date.now()))
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      if (!winner) winner = bestPreview()
+      resolve()
+    }, Math.max(0, deadline - Date.now()))
     timer.unref?.()
 
     for (const m of candidates) {
@@ -707,16 +730,25 @@ export const raceUserSourceUrls = async (
           const res = await r.invoke(s, 'musicUrl', { type: quality, musicInfo: info }, Math.min(INVOKE_TIMEOUT, budget))
           const ms = Math.round(performance.now() - started)
           if (!res.ok || typeof res.data !== 'string' || !/^https?:\/\//i.test(res.data)) return
-          // 真实探活：失效模板 URL 在这里被拒绝，真正可播的直链才能胜出
+          // 真实探活：失效模板 URL 在这里被拒绝，并校验是否为试听/截断片段
           const remaining = Math.max(0, deadline - Date.now())
-          if (!(await probePlayableUrl(res.data as string, referer, remaining || budgetMs, audioExt))) {
+          const probe = await probePlayableUrlDetail(res.data as string, referer, remaining || budgetMs, audioExt, expectedDurationMs)
+          if (!probe.ok) {
             circuitFail(m.id)
             accessLog.warn(`竞速候选不可用：source=${s} via=${m.id} ms=${ms}`)
             return
           }
           circuitOk(m.id)
-          if (settled) return
-          winner = { url: res.data as string, via: m.id, ms }
+          const attempt: ResolveAttempt = {
+            url: res.data as string, via: m.id, ms,
+            complete: probe.complete, totalBytes: probe.totalBytes,
+          }
+          collected.push(attempt)
+          if (probe.complete && !settled) {
+            winner = attempt
+            settled = true
+            resolve()
+          }
         } catch {
           /* 单个脚本失败不影响其他并发候选 */
         } finally {

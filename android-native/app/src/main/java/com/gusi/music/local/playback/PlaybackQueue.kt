@@ -3,15 +3,23 @@ package com.gusi.music.local.playback
 import com.gusi.music.local.model.PlayMode
 import kotlin.random.Random
 
-/** 纯逻辑播放队列：顺序 / 单曲循环 / 随机，与 Web 端播放模式语义一致。 */
+/** 纯逻辑播放队列：顺序 / 单曲循环 / 随机；随机模式按账号偏好权重抽样，无权重时退化为均匀随机。 */
 class PlaybackQueue(
     private val order: MutableList<Long> = mutableListOf(),
     var index: Int = -1,
     var mode: PlayMode = PlayMode.SEQUENTIAL,
+    private val random: Random = Random.Default,
 ) {
+    private val weights = HashMap<Long, Double>()
     val size: Int get() = order.size
     val ids: List<Long> get() = order.toList()
     val currentId: Long? get() = if (index in order.indices) order[index] else null
+
+    /** 更新账号偏好权重：喜欢抬升、不喜欢显著压制，切换账号或偏好变更后立即生效。 */
+    fun updateWeights(newWeights: Map<Long, Double>) {
+        weights.clear()
+        weights.putAll(newWeights)
+    }
 
     /** 向前预看第 offset 首（1=下一首），供预热直链解析。 */
     fun peek(offset: Int = 1): Long? = (index + offset).takeIf { it in order.indices }?.let { order[it] }
@@ -34,12 +42,18 @@ class PlaybackQueue(
         return true
     }
 
+    private fun pickWeighted(candidates: List<Long>): Long {
+        if (candidates.isEmpty()) return currentId ?: order.first()
+        val ws = candidates.map { (weights[it] ?: 1.0).coerceAtLeast(0.000001) }
+        return RecommendationEngine.sampleByWeights(candidates, ws, random)
+    }
+
     fun next(auto: Boolean = true): Long? {
         if (order.isEmpty()) return null
         if (auto && mode == PlayMode.LOOP_ONE) return currentId
         if (mode == PlayMode.SHUFFLE && order.size > 1) {
-            val others = order.indices.filter { it != index }
-            index = others[Random.nextInt(others.size)]
+            val others = order.indices.filter { it != index }.map { order[it] }
+            index = order.indexOf(pickWeighted(others))
             return currentId
         }
         index = if (index + 1 < order.size) index + 1 else if (auto && mode == PlayMode.SEQUENTIAL) -1 else 0
@@ -50,8 +64,8 @@ class PlaybackQueue(
     fun nextForError(): Long? {
         if (order.isEmpty()) return null
         if (mode == PlayMode.SHUFFLE && order.size > 1) {
-            val others = order.indices.filter { it != index }
-            index = others[Random.nextInt(others.size)]
+            val others = order.indices.filter { it != index }.map { order[it] }
+            index = order.indexOf(pickWeighted(others))
             return currentId
         }
         index = if (index + 1 < order.size) index + 1 else -1

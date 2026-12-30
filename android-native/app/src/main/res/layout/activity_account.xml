@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:clipToPadding="false" android:paddingBottom="24dp">
+
+    <LinearLayout android:id="@+id/account_root" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:padding="@dimen/page_padding">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/header_height"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/account_back"
+                android:layout_width="44dp" android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_revert" android:padding="11dp"
+                android:tint="@color/muted" android:contentDescription="返回" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:gravity="center"
+                android:text="账号与个性化" android:textColor="@color/text_main"
+                android:textSize="@dimen/page_title_size" android:textStyle="bold" />
+            <View android:layout_width="44dp" android:layout_height="44dp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/bg_card"
+            android:padding="@dimen/space_150" android:layout_marginTop="@dimen/space_100">
+            <TextView android:id="@+id/account_status" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/text_main"
+                android:textSize="@dimen/section_title_size" android:textStyle="bold" />
+            <TextView android:id="@+id/account_summary" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/muted"
+                android:textSize="@dimen/text_sub" android:layout_marginTop="@dimen/space_050" />
+        </LinearLayout>
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="本机账号" android:textColor="?attr/gusiAccent"
+            android:textSize="@dimen/section_title_size" android:textStyle="bold"
+            android:layout_marginTop="@dimen/section_gap" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/bg_card"
+            android:padding="@dimen/space_150" android:layout_marginTop="@dimen/space_100">
+            <EditText android:id="@+id/account_username"
+                android:layout_width="match_parent" android:layout_height="48dp"
+                android:hint="用户名" android:inputType="text"
+                android:textColor="@color/text_main" android:textColorHint="@color/muted"
+                android:background="@drawable/bg_setting_tile" android:paddingStart="12dp" android:paddingEnd="12dp" />
+            <EditText android:id="@+id/account_password"
+                android:layout_width="match_parent" android:layout_height="48dp"
+                android:hint="密码（至少 4 位）" android:inputType="textPassword"
+                android:textColor="@color/text_main" android:textColorHint="@color/muted"
+                android:background="@drawable/bg_setting_tile" android:paddingStart="12dp" android:paddingEnd="12dp"
+                android:layout_marginTop="@dimen/space_100" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:layout_marginTop="@dimen/space_150">
+                <TextView android:id="@+id/account_login"
+                    android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
+                    android:gravity="center" android:text="登录" android:textStyle="bold"
+                    android:textSize="@dimen/text_row" android:textColor="?attr/gusiAccent"
+                    android:background="@drawable/bg_setting_action" />
+                <TextView android:id="@+id/account_register"
+                    android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
+                    android:gravity="center" android:text="注册并登录" android:textStyle="bold"
+                    android:textSize="@dimen/text_row" android:textColor="@color/text_main"
+                    android:background="@drawable/bg_setting_action"
+                    android:layout_marginStart="@dimen/space_100" />
+            </LinearLayout>
+            <TextView android:id="@+id/account_logout"
+                android:layout_width="match_parent" android:layout_height="44dp"
+                android:gravity="center" android:text="退出登录（回到本地访客）"
+                android:textSize="@dimen/text_row" android:textColor="@color/muted"
+                android:background="@drawable/bg_setting_tile"
+                android:layout_marginTop="@dimen/space_100" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/account_list_title" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="已保存账号"
+            android:textColor="?attr/gusiAccent" android:textSize="@dimen/section_title_size"
+            android:textStyle="bold" android:layout_marginTop="@dimen/section_gap" />
+        <LinearLayout android:id="@+id/account_list" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:background="@drawable/bg_card" android:padding="@dimen/space_100"
+            android:layout_marginTop="@dimen/space_100" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="个性化推送" android:textColor="?attr/gusiAccent"
+            android:textSize="@dimen/section_title_size" android:textStyle="bold"
+            android:layout_marginTop="@dimen/section_gap" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/bg_card"
+            android:padding="@dimen/space_150" android:layout_marginTop="@dimen/space_100">
+            <androidx.appcompat.widget.SwitchCompat android:id="@+id/account_personalization"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="按喜欢 / 不喜欢 / 标签加权随机推送"
+                android:textColor="@color/text_main" android:textSize="@dimen/text_row" />
+            <TextView android:id="@+id/account_rule_summary" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/muted"
+                android:textSize="@dimen/text_sub" android:layout_marginTop="@dimen/space_050" />
+            <TextView android:id="@+id/account_tag_weights" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/text_main"
+                android:textSize="@dimen/text_sub" android:layout_marginTop="@dimen/space_150" />
+            <TextView android:id="@+id/account_storage_note" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/muted"
+                android:textSize="@dimen/text_sub" android:layout_marginTop="@dimen/space_100" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -10,8 +10,8 @@
     <dimen name="cover_thumb">64dp</dimen>
     <dimen name="nav_icon">26dp</dimen>
     <dimen name="nav_label">13sp</dimen>
-    <dimen name="nav_padding_top">12dp</dimen>
-    <dimen name="nav_padding_bottom">14dp</dimen>
+    <dimen name="nav_padding_top">8dp</dimen>
+    <dimen name="nav_padding_bottom">10dp</dimen>
     <dimen name="mini_player_height">84dp</dimen>
     <dimen name="player_cover">360dp</dimen>
     <dimen name="player_disc">328dp</dimen>
@@ -24,6 +24,27 @@
     <dimen name="player_control_main">84dp</dimen>
     <dimen name="player_time_width">56dp</dimen>
     <dimen name="dialog_padding">40dp</dimen>
-    <dimen name="chip_padding_h">20dp</dimen>
-    <dimen name="chip_padding_v">12dp</dimen>
+    <dimen name="chip_padding_h">16dp</dimen>
+    <dimen name="chip_padding_v">8dp</dimen>
+    <dimen name="page_title_size">24sp</dimen>
+    <dimen name="section_title_size">17sp</dimen>
+    <dimen name="section_gap">22dp</dimen>
+    <dimen name="card_gap">14dp</dimen>
+    <dimen name="sub_text_size">12sp</dimen>
+
+    <dimen name="nav_min_touch">60dp</dimen>
+    <dimen name="entry_icon">64dp</dimen>
+    <dimen name="entry_icon_padding">18dp</dimen>
+    <dimen name="header_button">48dp</dimen>
+    <dimen name="header_button_padding">16dp</dimen>
+    <dimen name="card_cover">72dp</dimen>
+    <dimen name="collection_width">168dp</dimen>
+    <dimen name="collection_height">148dp</dimen>
+    <dimen name="mini_control">52dp</dimen>
+    <dimen name="mini_progress_height">20dp</dimen>
+    <dimen name="player_header_button">56dp</dimen>
+    <dimen name="text_page">24sp</dimen>
+    <dimen name="text_section">17sp</dimen>
+    <dimen name="text_row">14sp</dimen>
+    <dimen name="text_sub">11sp</dimen>
 </resources>

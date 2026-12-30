@@ -1,6 +1,6 @@
 package com.gusi.music.local.model
 
-/** 设备本地曲目：uri 为可直接交给 MediaPlayer 的 content:// 或 file:// 地址。 */
+/** 曲目身份与播放地址：uri 为稳定唯一标识（本地 content://、file:// 或在线 pending://），playUrl 为易变在线直链。 */
 data class Track(
     val id: Long = 0,
     val uri: String,
@@ -23,11 +23,14 @@ data class Track(
     val lyricText: String = "",
     /** 播放所需的附加 HTTP 头（JSON 数组 [[name,value],...]），如 WebDAV Basic 鉴权 / 在线 Referer */
     val headers: String = "",
+    /** 在线曲目惰性解析出的可播直链；与稳定身份 uri 分离，避免回填破坏唯一约束 */
+    val playUrl: String = "",
 ) {
+    val effectiveUri: String get() = playUrl.ifBlank { uri }
     val displayTitle: String get() = title.ifBlank { uri.substringAfterLast('/') }
     val displayArtist: String get() = artist.ifBlank { "未知歌手" }
     val displayAlbum: String get() = album.ifBlank { "未知专辑" }
-    val isRemote: Boolean get() = uri.startsWith("http://", true) || uri.startsWith("https://", true)
+    val isRemote: Boolean get() = effectiveUri.startsWith("http://", true) || effectiveUri.startsWith("https://", true)
 
     companion object {
         const val SOURCE_MEDIASTORE = "mediastore"

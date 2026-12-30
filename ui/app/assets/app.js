@@ -18,6 +18,22 @@
   const BASE = location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '')
   let token = localStorage.getItem('gusi-web-token') || ''
 
+  // 皮肤（v1.0.30）：仅覆盖品牌主色，浅/深色仍由 prefers-color-scheme 自动决定
+  const SKINS = [
+    { id: 'teal', name: '青绿', swatch: '#00695C' },
+    { id: 'blue', name: '谷歌蓝', swatch: '#175CD3' },
+    { id: 'indigo', name: '靛紫', swatch: '#3949AB' },
+    { id: 'rose', name: '玫瑰', swatch: '#B3265A' },
+    { id: 'amber', name: '琥珀', swatch: '#8A4B00' },
+  ]
+  const applySkin = (id) => {
+    const valid = SKINS.some(s => s.id === id) ? id : 'teal'
+    if (valid === 'teal') delete document.documentElement.dataset.skin
+    else document.documentElement.dataset.skin = valid
+    localStorage.setItem('gusi_skin', valid)
+  }
+  applySkin(localStorage.getItem('gusi_skin') || 'teal')
+
   const el = (tag, cls, text) => {
     const n = document.createElement(tag)
     if (cls) n.className = cls
@@ -32,6 +48,7 @@
     t.hidden = false
     t.style.color = isErr ? 'var(--danger)' : ''
     clearTimeout(toastTimer)
+    if (window.GusiMotion) window.GusiMotion.springOpen(t)
     toastTimer = setTimeout(() => { t.hidden = true }, 2600)
   }
 
@@ -45,6 +62,7 @@
       $('#dlg-msg').hidden = true
       $('#dlg-ok').textContent = okText || '确定'
       box.hidden = false
+      if (window.GusiMotion) window.GusiMotion.springOpen(box.querySelector('.dialog-box'))
       input.focus()
       input.select()
       const done = (v) => { box.hidden = true; $('#dlg-ok').onclick = $('#dlg-cancel').onclick = null; resolve(v) }
@@ -379,6 +397,7 @@
     view.classList.remove('route-in')
     void view.offsetWidth // 强制 reflow 重启动画
     view.classList.add('route-in')
+    if (window.GusiMotion) window.GusiMotion.observeView(view)
     if (!fn) {
       // 404：未知路由
       view.appendChild(el('div', 'empty nf404', ''))
@@ -3796,6 +3815,27 @@ kuwo.cn/playlist_detail/280301309</pre>
     // 标题
     v.appendChild(el('h2', 'page', '设置'))
 
+    // 外观与皮肤
+    const skinSec = el('section', 'set-section')
+    skinSec.appendChild(el('h3', 'set-sec-h', '外观与皮肤'))
+    skinSec.appendChild(el('p', 'set-hint', '浅色与深色随系统自动切换；皮肤只改变主色调。'))
+    const swatches = el('div', 'skin-swatches')
+    const currentSkin = localStorage.getItem('gusi_skin') || 'teal'
+    SKINS.forEach(s => {
+      const btn = el('button', 'skin-swatch' + (s.id === currentSkin ? ' on' : ''))
+      btn.style.setProperty('--swatch', s.swatch)
+      btn.appendChild(el('span', 'dot'))
+      btn.appendChild(el('span', null, s.name))
+      btn.onclick = () => {
+        applySkin(s.id)
+        swatches.querySelectorAll('.skin-swatch').forEach(x => x.classList.remove('on'))
+        btn.classList.add('on')
+      }
+      swatches.appendChild(btn)
+    })
+    skinSec.appendChild(swatches)
+    v.appendChild(skinSec)
+
     // 关于
     const about = el('section', 'set-section')
     about.appendChild(el('h3', 'set-sec-h', '关于'))
@@ -4719,7 +4759,8 @@ kuwo.cn/playlist_detail/280301309</pre>
       const t = this.queue[this.index + 1]
       if (!t || t.kind !== 'online' || !t.source || !t.rid) return
       if (!/^[A-Za-z0-9_]{1,16}$/.test(t.source) || !/^[A-Za-z0-9_]{1,48}$/.test(t.rid)) return
-      const path = '/api/online/url?source=' + encodeURIComponent(t.source) + '&rid=' + encodeURIComponent(t.rid)
+      const path = '/api/online/url?source=' + encodeURIComponent(t.source) + '&rid=' + encodeURIComponent(t.rid) +
+        '&dur=' + encodeURIComponent(String(t.interval || 0))
       setTimeout(() => { api(path).catch(() => {}) }, 300)
     },
     toggle() {

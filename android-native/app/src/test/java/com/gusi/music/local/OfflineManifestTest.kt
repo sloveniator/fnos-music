@@ -52,7 +52,9 @@ class OfflineManifestTest {
     fun resourcesHaveNativeBottomNavigationPlayerAndOnline() {
         val mainXml = File("src/main/res/layout/activity_main.xml").readText()
         assertTrue(mainXml.contains("android:id=\"@+id/bottom_nav\""))
+        assertTrue(mainXml.contains("android:id=\"@+id/nav_fm\""))
         assertTrue(mainXml.contains("android:id=\"@+id/nav_online\""))
+        assertFalse(mainXml.contains("android:id=\"@+id/nav_playlists\""))
         assertTrue(File("src/main/res/layout/activity_player.xml").readText().contains("player_lyrics"))
         assertTrue(File("src/main/res/layout/fragment_online.xml").readText().contains("online_list"))
     }

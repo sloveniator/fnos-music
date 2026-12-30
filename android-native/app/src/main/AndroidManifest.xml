@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <application
         android:name=".App"
@@ -50,6 +51,22 @@
         <activity
             android:name=".ui.WebDavActivity"
             android:exported="false" />
+        <activity
+            android:name=".ui.SourceManagerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.AudioFxActivity"
+            android:exported="false"
+            android:resizeableActivity="true" />
+        <activity
+            android:name=".ui.DownloadManagerActivity"
+            android:exported="false"
+            android:resizeableActivity="true" />
+        <activity
+            android:name=".ui.AccountActivity"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".playback.PlaybackService"

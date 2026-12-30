@@ -1,55 +1,215 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:clipToPadding="false" android:paddingBottom="20dp">
+
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="@dimen/page_padding">
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="在线音乐" android:textColor="@color/text_main"
-            android:textSize="20sp" android:textStyle="bold" />
-        <TextView android:id="@+id/online_source_status" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="正在检查数据源…"
-            android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="4dp" />
-
-        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:scrollbars="none" android:layout_marginTop="12dp">
-            <LinearLayout android:id="@+id/online_sources" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:layout_marginTop="10dp">
-            <EditText android:id="@+id/online_query" android:layout_width="0dp"
-                android:layout_height="44dp" android:layout_weight="1"
-                android:hint="搜索歌曲 / 歌手 / 专辑 / 歌单"
-                android:textColor="@color/text_main" android:textColorHint="@color/muted"
-                android:background="@drawable/bg_card" android:paddingStart="12dp"
-                android:paddingEnd="12dp" android:singleLine="true" android:imeOptions="actionSearch" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/online_search"
-                android:layout_width="wrap_content" android:layout_height="44dp"
-                android:text="搜索" android:textSize="13sp" android:layout_marginStart="8dp" />
+        <!-- 常驻：标题 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="在线音乐"
+                android:textColor="@color/text_main" android:textSize="@dimen/text_page"
+                android:textStyle="bold" />
         </LinearLayout>
 
-        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:scrollbars="none" android:layout_marginTop="8dp">
-            <LinearLayout android:id="@+id/online_types" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:orientation="horizontal" />
-        </HorizontalScrollView>
+        <!-- 搜索与分享链接导入合并；仅一级页显示，进入结果态后隐藏 -->
+        <LinearLayout android:id="@+id/online_search_bar" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="6dp"
+            android:background="@drawable/bg_card" android:layout_marginTop="4dp">
+            <EditText android:id="@+id/online_query" android:layout_width="0dp"
+                android:layout_height="42dp" android:layout_weight="1"
+                android:hint="搜索歌曲 / 歌手 / 歌单，或粘贴分享链接导入"
+                android:textColor="@color/text_main" android:textColorHint="@color/muted"
+                android:textSize="@dimen/text_row"
+                android:background="@null" android:paddingStart="8dp"
+                android:paddingEnd="8dp" android:singleLine="true" android:imeOptions="actionSearch" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/online_search"
+                android:layout_width="wrap_content" android:layout_height="36dp"
+                android:text="搜索" android:textSize="@dimen/text_row"
+                android:textColor="?attr/gusiAccent" app:backgroundTint="@color/card2"
+                app:strokeWidth="0dp" app:cornerRadius="18dp"
+                android:paddingStart="14dp" android:paddingEnd="14dp"
+                android:insetTop="0dp" android:insetBottom="0dp" />
+        </LinearLayout>
 
-        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:scrollbars="none" android:layout_marginTop="10dp">
-            <LinearLayout android:id="@+id/online_boards" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:orientation="horizontal" />
-        </HorizontalScrollView>
+        <!-- 任务归类：广场 / 榜单，同一时刻只展示一类 -->
+        <LinearLayout android:id="@+id/online_tabs" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="horizontal"
+            android:padding="4dp" android:background="@drawable/bg_card"
+            android:layout_marginTop="@dimen/card_gap">
+            <TextView android:id="@+id/online_tab_plaza" android:layout_width="0dp"
+                android:layout_height="36dp" android:layout_weight="1" android:gravity="center"
+                android:text="歌单广场" android:textSize="@dimen/text_row" android:textStyle="bold" />
+            <TextView android:id="@+id/online_tab_boards" android:layout_width="0dp"
+                android:layout_height="36dp" android:layout_weight="1" android:gravity="center"
+                android:text="排行榜" android:textSize="@dimen/text_row" android:textStyle="bold" />
+        </LinearLayout>
 
-        <TextView android:id="@+id/online_section" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:text="歌单广场"
-            android:textColor="@color/text_main" android:textSize="17sp" android:textStyle="bold"
-            android:layout_marginTop="18dp" android:layout_marginBottom="10dp" />
+        <!-- 广场：平台筛选 + 全量分页网格歌单，支持刷新与持续加载更多 -->
+        <LinearLayout android:id="@+id/online_plaza_view" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:layout_marginTop="@dimen/card_gap">
+            <HorizontalScrollView android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:scrollbars="none">
+                <LinearLayout android:id="@+id/online_sources" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:orientation="horizontal" />
+            </HorizontalScrollView>
+            <LinearLayout android:id="@+id/online_groups" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical"
+                android:layout_marginTop="@dimen/section_gap">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/online_plaza_header" android:layout_width="0dp"
+                        android:layout_height="wrap_content" android:layout_weight="1"
+                        android:text="歌单广场" android:textColor="?attr/gusiAccent"
+                        android:textSize="@dimen/text_section" android:textStyle="bold" />
+                    <com.google.android.material.button.MaterialButton android:id="@+id/online_plaza_refresh"
+                        android:layout_width="wrap_content" android:layout_height="36dp"
+                        android:text="刷新" android:textSize="@dimen/text_row"
+                        android:textColor="@color/muted" app:backgroundTint="@color/card2"
+                        app:strokeWidth="0dp" app:cornerRadius="18dp"
+                        android:insetLeft="0dp" android:insetRight="0dp"
+                        android:insetTop="0dp" android:insetBottom="0dp" />
+                </LinearLayout>
+                <TextView android:id="@+id/online_plaza_status" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:textColor="@color/muted"
+                    android:textSize="@dimen/text_sub" android:layout_marginTop="6dp" />
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/online_plaza_grid"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" android:layout_marginTop="10dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/online_plaza_more"
+                    android:layout_width="match_parent" android:layout_height="40dp"
+                    android:text="加载更多歌单" android:textSize="@dimen/text_row"
+                    android:textColor="@color/text_main" app:backgroundTint="@color/card2"
+                    app:strokeWidth="0dp" app:cornerRadius="20dp"
+                    android:insetTop="0dp" android:insetBottom="0dp"
+                    android:layout_marginTop="12dp" />
+            </LinearLayout>
+        </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/online_list"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:nestedScrollingEnabled="false" />
+        <!-- 榜单：按平台筛选，官方榜与公开热歌明确区分 -->
+        <LinearLayout android:id="@+id/online_boards_view" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:layout_marginTop="@dimen/section_gap" android:visibility="gone">
+            <HorizontalScrollView android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:scrollbars="none">
+                <LinearLayout android:id="@+id/online_board_sources" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:orientation="horizontal" />
+            </HorizontalScrollView>
+            <TextView android:id="@+id/online_board_note" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/muted"
+                android:textSize="@dimen/text_sub" android:layout_marginTop="8dp" />
+            <LinearLayout android:id="@+id/online_boards" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+
+        <!-- 结果态：搜索 / 榜单曲目 / 歌单详情 / 导入结果；类型筛选仅搜索时出现 -->
+        <LinearLayout android:id="@+id/online_result_view" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:layout_marginTop="@dimen/section_gap" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/online_result_title" android:layout_width="0dp"
+                    android:layout_height="wrap_content" android:layout_weight="1"
+                    android:textColor="@color/text_main" android:textSize="@dimen/text_section"
+                    android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/online_select" android:layout_width="wrap_content"
+                    android:layout_height="36dp" android:gravity="center"
+                    android:paddingStart="12dp" android:paddingEnd="12dp"
+                    android:layout_marginEnd="6dp" android:text="多选" android:textSize="@dimen/text_row"
+                    android:textColor="?attr/gusiAccent" android:background="@drawable/bg_chip"
+                    android:clickable="true" android:focusable="true" android:visibility="gone" />
+                <TextView android:id="@+id/online_result_back" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="‹ 返回"
+                    android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_row"
+                    android:paddingStart="8dp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/online_result_actions" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="horizontal"
+                android:gravity="center_vertical" android:layout_marginTop="10dp"
+                android:visibility="gone">
+                <com.google.android.material.button.MaterialButton android:id="@+id/online_play_all"
+                    android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+                    android:text="播放全部" android:textSize="@dimen/text_row" android:singleLine="true"
+                    android:paddingStart="4dp" android:paddingEnd="4dp"
+                    android:textColor="?attr/gusiAccent" app:backgroundTint="?attr/gusiAccentSoft"
+                    app:strokeWidth="0dp" app:cornerRadius="20dp"
+                    android:insetLeft="0dp" android:insetRight="0dp"
+                    android:insetTop="0dp" android:insetBottom="0dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/online_download_all"
+                    android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+                    android:layout_marginStart="6dp" android:text="下载全部" android:textSize="@dimen/text_row"
+                    android:singleLine="true" android:paddingStart="4dp" android:paddingEnd="4dp"
+                    android:textColor="?attr/gusiAccent" app:backgroundTint="?attr/gusiAccentSoft"
+                    app:strokeWidth="0dp" app:cornerRadius="20dp"
+                    android:insetLeft="0dp" android:insetRight="0dp"
+                    android:insetTop="0dp" android:insetBottom="0dp" />
+                <com.google.android.material.button.MaterialButton android:id="@+id/online_fav_collection"
+                    android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+                    android:layout_marginStart="6dp" android:text="收藏歌单" android:textSize="@dimen/text_row"
+                    android:singleLine="true" android:paddingStart="4dp" android:paddingEnd="4dp"
+                    android:textColor="@color/text_main" app:backgroundTint="@color/card2"
+                    app:strokeWidth="0dp" app:cornerRadius="20dp"
+                    android:insetLeft="0dp" android:insetRight="0dp"
+                    android:insetTop="0dp" android:insetBottom="0dp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/online_select_bar" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="horizontal"
+                android:gravity="center_vertical" android:layout_marginTop="10dp"
+                android:visibility="gone">
+                <TextView android:id="@+id/online_select_count" android:layout_width="0dp"
+                    android:layout_height="36dp" android:layout_weight="1"
+                    android:gravity="center_vertical" android:text="已选 0 首"
+                    android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_row" />
+                <TextView android:id="@+id/online_select_all" android:layout_width="wrap_content"
+                    android:layout_height="36dp" android:gravity="center"
+                    android:paddingStart="12dp" android:paddingEnd="12dp"
+                    android:text="全选" android:textSize="@dimen/text_row" android:textColor="@color/text_main"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true" android:focusable="true" />
+                <TextView android:id="@+id/online_select_cancel" android:layout_width="wrap_content"
+                    android:layout_height="36dp" android:gravity="center"
+                    android:paddingStart="12dp" android:paddingEnd="8dp"
+                    android:text="取消" android:textSize="@dimen/text_row" android:textColor="@color/muted"
+                    android:clickable="true" android:focusable="true" />
+            </LinearLayout>
+            <HorizontalScrollView android:id="@+id/online_batch_bar" android:layout_width="match_parent"
+                android:layout_height="52dp" android:scrollbars="none"
+                android:layout_marginTop="6dp" android:visibility="gone"
+                android:background="@color/bg_elevated">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent"
+                    android:orientation="horizontal" android:gravity="center_vertical"
+                    android:paddingStart="6dp" android:paddingEnd="6dp">
+                    <TextView android:id="@+id/online_batch_download" style="@style/BatchBarButton" android:text="下载" />
+                    <TextView android:id="@+id/online_batch_favorite" style="@style/BatchBarButton" android:text="喜欢" />
+                    <TextView android:id="@+id/online_batch_playlist" style="@style/BatchBarButton" android:text="加入歌单" />
+                    <TextView android:id="@+id/online_batch_queue" style="@style/BatchBarButton" android:text="加入队列" />
+                    <TextView android:id="@+id/online_batch_more" style="@style/BatchBarButton" android:text="更多" />
+                </LinearLayout>
+            </HorizontalScrollView>
+            <HorizontalScrollView android:id="@+id/online_types_scroll"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:scrollbars="none" android:layout_marginTop="8dp">
+                <LinearLayout android:id="@+id/online_types" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:orientation="horizontal" />
+            </HorizontalScrollView>
+            <TextView android:id="@+id/online_section" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/muted"
+                android:textSize="@dimen/text_sub"
+                android:layout_marginTop="8dp" android:visibility="gone" />
+            <TextView android:id="@+id/online_error" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="@color/danger"
+                android:textSize="@dimen/text_row" android:padding="14dp"
+                android:background="@drawable/bg_setting_static" android:visibility="gone" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/online_list"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false" android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

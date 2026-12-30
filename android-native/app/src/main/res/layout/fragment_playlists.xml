@@ -1,63 +1,190 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 音乐库：我喜欢的歌曲 / 我喜欢的歌单 / 我创建的歌单 三分区，按 Atlassian 8px 基线分组 -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/lib_scroll"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:clipToPadding="false" android:paddingBottom="20dp">
+    android:clipToPadding="false" android:paddingBottom="@dimen/space_300">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="@dimen/page_padding">
 
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="@string/tab_playlists" android:textColor="@color/text_main"
-            android:textSize="20sp" android:textStyle="bold" android:layout_marginBottom="14dp" />
-
-        <LinearLayout android:id="@+id/pl_favorite" android:layout_width="match_parent"
-            android:layout_height="64dp" android:orientation="horizontal"
-            android:gravity="center_vertical" android:padding="14dp"
-            android:background="@drawable/bg_card" android:layout_marginBottom="10dp">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:text="@string/my_favorite"
-                android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/pl_favorite_count" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="0 首"
-                android:textColor="@color/muted" android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/pl_recent" android:layout_width="match_parent"
-            android:layout_height="64dp" android:orientation="horizontal"
-            android:gravity="center_vertical" android:padding="14dp"
-            android:background="@drawable/bg_card" android:layout_marginBottom="10dp">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:text="@string/recent_played"
-                android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/pl_recent_count" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="0 首"
-                android:textColor="@color/muted" android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/pl_trash" android:layout_width="match_parent"
-            android:layout_height="64dp" android:orientation="horizontal"
-            android:gravity="center_vertical" android:padding="14dp"
-            android:background="@drawable/bg_card" android:layout_marginBottom="18dp">
-            <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:text="@string/trash"
-                android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/pl_trash_count" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:text="0 首"
-                android:textColor="@color/muted" android:textSize="13sp" />
-        </LinearLayout>
-
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <!-- 标题行：回收站收为右上角小按钮，不单独占一行 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/space_500"
             android:orientation="horizontal" android:gravity="center_vertical">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:text="我的歌单"
-                android:textColor="@color/text_main" android:textSize="17sp" android:textStyle="bold" />
-            <com.google.android.material.button.MaterialButton android:id="@+id/pl_create"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:text="＋ 新建" android:textSize="13sp" />
+                android:layout_weight="1" android:text="音乐库"
+                android:textColor="@color/text_main"
+                android:textSize="@dimen/page_title_size" android:textStyle="bold" />
+            <LinearLayout android:id="@+id/pl_trash" android:layout_width="wrap_content"
+                android:layout_height="32dp" android:orientation="horizontal"
+                android:gravity="center_vertical" android:paddingStart="@dimen/space_100" android:paddingEnd="@dimen/space_100"
+                android:background="@drawable/bg_setting_icon"
+                android:clickable="true" android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:contentDescription="@string/trash">
+                <ImageView android:layout_width="14dp" android:layout_height="14dp"
+                    android:src="@drawable/ic_set_clean" android:tint="@color/muted"
+                    android:contentDescription="回收站" />
+                <TextView android:id="@+id/pl_trash_count" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="0 首"
+                    android:textColor="@color/muted" android:textSize="11sp"
+                    android:paddingStart="@dimen/space_050" />
+            </LinearLayout>
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/pl_list"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:nestedScrollingEnabled="false" android:layout_marginTop="8dp" />
+        <!-- 三类内容的分区切换入口 -->
+        <LinearLayout android:id="@+id/lib_tabs" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical" android:layout_marginTop="@dimen/space_150">
+            <TextView android:id="@+id/lib_tab_fav_songs" android:layout_width="0dp"
+                android:layout_height="40dp" android:layout_weight="1"
+                android:gravity="center" android:text="我喜欢的歌曲"
+                android:textSize="@dimen/text_row" android:textStyle="bold"
+                android:background="@drawable/bg_fx_chip_on" android:textColor="?attr/gusiAccent"
+                android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/lib_tab_fav_playlists" android:layout_width="0dp"
+                android:layout_height="40dp" android:layout_weight="1"
+                android:gravity="center" android:text="我喜欢的歌单"
+                android:textSize="@dimen/text_row" android:textStyle="bold"
+                android:layout_marginStart="@dimen/space_075"
+                android:background="@drawable/bg_fx_chip" android:textColor="@color/text_main"
+                android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/lib_tab_created" android:layout_width="0dp"
+                android:layout_height="40dp" android:layout_weight="1"
+                android:gravity="center" android:text="我创建的歌单"
+                android:textSize="@dimen/text_row" android:textStyle="bold"
+                android:layout_marginStart="@dimen/space_075"
+                android:background="@drawable/bg_fx_chip" android:textColor="@color/text_main"
+                android:clickable="true" android:focusable="true" />
+        </LinearLayout>
+
+        <!-- 分区一：我喜欢的歌曲（含快捷入口与歌曲预览） -->
+        <LinearLayout android:id="@+id/lib_section_fav_songs" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:layout_marginTop="@dimen/space_200">
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="快捷入口" android:textColor="@color/muted"
+                android:textSize="@dimen/text_label" android:layout_marginBottom="@dimen/space_075" />
+
+            <LinearLayout android:id="@+id/pl_favorite" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="horizontal"
+                android:gravity="center_vertical" android:padding="@dimen/space_150"
+                android:background="@drawable/bg_card" android:layout_marginBottom="@dimen/space_100">
+                <ImageView android:id="@+id/pl_favorite_cover"
+                    android:layout_width="44dp" android:layout_height="44dp"
+                    android:scaleType="centerCrop" android:background="@drawable/bg_cover_circle"
+                    android:contentDescription="我喜欢封面" />
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:text="@string/my_favorite"
+                    android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold"
+                    android:paddingStart="@dimen/space_150" />
+                <TextView android:id="@+id/pl_favorite_count" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="0 首"
+                    android:textColor="@color/muted" android:textSize="13sp" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/pl_recent" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="horizontal"
+                android:gravity="center_vertical" android:padding="@dimen/space_150"
+                android:background="@drawable/bg_card">
+                <ImageView android:id="@+id/pl_recent_cover"
+                    android:layout_width="44dp" android:layout_height="44dp"
+                    android:scaleType="centerCrop" android:background="@drawable/bg_cover_circle"
+                    android:contentDescription="最近播放封面" />
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:text="@string/recent_played"
+                    android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold"
+                    android:paddingStart="@dimen/space_150" />
+                <TextView android:id="@+id/pl_recent_count" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="0 首"
+                    android:textColor="@color/muted" android:textSize="13sp" />
+            </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:layout_marginTop="@dimen/space_200" android:layout_marginBottom="@dimen/space_075">
+                <TextView android:id="@+id/lib_fav_songs_title" android:layout_width="0dp"
+                    android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="我喜欢的歌曲" android:textColor="@color/text_main"
+                    android:textSize="@dimen/section_title_size" android:textStyle="bold" />
+                <TextView android:id="@+id/lib_fav_songs_more" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:text="查看全部 ›"
+                    android:textColor="?attr/gusiAccent" android:textSize="12sp"
+                    android:padding="@dimen/space_050" android:clickable="true" android:focusable="true" />
+            </LinearLayout>
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/lib_fav_songs_list"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false" />
+            <TextView android:id="@+id/lib_fav_songs_empty" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="center"
+                android:padding="@dimen/space_200" android:background="@drawable/bg_card"
+                android:text="还没有喜欢的歌曲，点播放页或歌曲菜单中的「喜欢」即可加入"
+                android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- 分区二：我喜欢的歌单（在线收藏歌单按 favoriteKey 单一事实源映射） -->
+        <LinearLayout android:id="@+id/lib_section_fav_playlists" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:layout_marginTop="@dimen/space_200" android:visibility="gone">
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="收藏自在线音乐平台的歌单" android:textColor="@color/muted"
+                android:textSize="@dimen/text_label" />
+
+            <LinearLayout android:id="@+id/pl_online_header" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="horizontal"
+                android:gravity="center_vertical" android:visibility="gone"
+                android:layout_marginTop="6dp">
+                <TextView android:id="@+id/pl_online_title" android:layout_width="0dp"
+                    android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="我喜欢的歌单" android:textColor="@color/text_main"
+                    android:textSize="@dimen/section_title_size" android:textStyle="bold" />
+            </LinearLayout>
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/pl_online_list"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false" android:visibility="gone"
+                android:layout_marginTop="@dimen/space_050" />
+            <TextView android:id="@+id/lib_fav_playlists_empty" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="center"
+                android:padding="@dimen/space_200" android:background="@drawable/bg_card"
+                android:layout_marginTop="@dimen/space_100"
+                android:text="还没有收藏歌单，去「在线音乐」收藏喜欢的歌单吧"
+                android:textColor="@color/muted" android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- 分区三：我创建的歌单 -->
+        <LinearLayout android:id="@+id/lib_section_created" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"
+            android:layout_marginTop="@dimen/space_200" android:visibility="gone">
+
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="本地自建歌单，支持歌曲加入、移出与跨歌单转移" android:textColor="@color/muted"
+                android:textSize="@dimen/text_label" />
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:layout_marginTop="@dimen/space_100" android:layout_marginBottom="@dimen/space_050">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:text="我创建的歌单"
+                    android:textColor="@color/text_main" android:textSize="@dimen/section_title_size"
+                    android:textStyle="bold" />
+                <ImageButton android:id="@+id/pl_create"
+                    android:layout_width="32dp" android:layout_height="32dp"
+                    android:background="@drawable/bg_setting_icon"
+                    android:src="@android:drawable/ic_menu_add" android:padding="10dp"
+                    android:tint="@color/text_main"
+                    android:contentDescription="新建歌单" />
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/pl_list"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:nestedScrollingEnabled="false" />
+            <TextView android:id="@+id/lib_created_empty" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="center"
+                android:padding="@dimen/space_200" android:background="@drawable/bg_card"
+                android:text="还没有创建歌单，点右上角 + 新建一个吧"
+                android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

@@ -5,9 +5,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.widget.ImageView
+import android.widget.SeekBar
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -18,6 +21,7 @@ import com.gusi.music.local.R
 import com.gusi.music.local.databinding.ActivityMainBinding
 import com.gusi.music.local.library.Importer
 import com.gusi.music.local.library.Scanner
+import com.gusi.music.local.online.OnlineCollection
 import com.gusi.music.local.playback.PlaybackManager
 import com.gusi.music.local.playback.PlaybackSnapshot
 import com.gusi.music.local.util.CoverLoader
@@ -31,19 +35,21 @@ class MainActivity : AppCompatActivity(), Refreshable {
 
     private data class NavItem(val id: Int, val tag: String, val iconId: Int, val labelId: Int)
 
+    /** 底部导航仅 3 个一级入口；歌单 / 本地歌曲由首页快捷入口承载，设置由首页右上角进入。 */
     private val navItems = listOf(
         NavItem(R.id.nav_home, "home", R.id.nav_home_icon, R.id.nav_home_label),
-        NavItem(R.id.nav_songs, "songs", R.id.nav_songs_icon, R.id.nav_songs_label),
-        NavItem(R.id.nav_playlists, "playlists", R.id.nav_playlists_icon, R.id.nav_playlists_label),
         NavItem(R.id.nav_online, "online", R.id.nav_online_icon, R.id.nav_online_label),
         NavItem(R.id.nav_fm, "fm", R.id.nav_fm_icon, R.id.nav_fm_label),
-        NavItem(R.id.nav_settings, "settings", R.id.nav_settings_icon, R.id.nav_settings_label),
     )
 
     private lateinit var b: ActivityMainBinding
     private var currentSnapshot = PlaybackSnapshot()
     private var applyingTab = false
     private var currentTab = "home"
+    private var miniSeeking = false
+    private var lastBackPressMs = 0L
+    private val subTabStack = ArrayDeque<String>()
+    private lateinit var backCallback: OnBackPressedCallback
 
     /** 系统文件夹选择器：只扫描用户所选文件夹，不做全机 MediaStore 扫描。 */
     private val importFolderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
@@ -73,18 +79,59 @@ class MainActivity : AppCompatActivity(), Refreshable {
     } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Skin.apply(this)
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
         // 底部手势区交由导航栏承载，保证底栏背景连续到屏幕底边且内容不被遮挡
         Fullscreen.apply(this, b.bottomNav)
 
+        // 系统返回手势（含右滑）由 OnBackPressedDispatcher 分发：
+        // 在线结果态先退回原分类；二级页（歌单 / 全部歌曲 / 设置）按进入层级逐级返回；
+        // 只有回到一级页（首页 / 在线音乐 / FM）才进入「连续两次返回退出」判断。
+        backCallback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val online = supportFragmentManager.findFragmentByTag("online") as? OnlineFragment
+                if (currentTab == "online" && online != null && online.handleBack()) return
+                if (subTabStack.isNotEmpty()) {
+                    lastBackPressMs = 0L
+                    val prev = subTabStack.removeLast()
+                    showTab(prev, syncNav = isRootTab(prev), recordHistory = false)
+                    return
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (App.db.getSetting("double_back_exit", "1") == "1" &&
+                    now - lastBackPressMs >= 2000L
+                ) {
+                    lastBackPressMs = now
+                    Ui.toast(this@MainActivity, "再按一次返回退出")
+                    return
+                }
+                lastBackPressMs = 0L
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, backCallback)
+
         navItems.forEach { item ->
             b.bottomNav.findViewById<View>(item.id).setOnClickListener { showTab(item.tag) }
         }
-        showTab(savedInstanceState?.getString("tab") ?: "home")
+        savedInstanceState?.getStringArrayList("sub_tab_stack")?.let { subTabStack.addAll(it) }
+        showTab(savedInstanceState?.getString("tab") ?: "home", recordHistory = false)
 
         b.miniPlayer.root.setOnClickListener { startActivity(Intent(this, PlayerActivity::class.java)) }
+        b.miniPlayer.miniProgress.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = Unit
+            override fun onStartTrackingTouch(seekBar: SeekBar?) { miniSeeking = true }
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                miniSeeking = false
+                val duration = currentSnapshot.durationMs
+                if (seekBar != null && duration > 0) {
+                    PlaybackManager.seekTo(seekBar.progress.toLong() * duration / 1000L)
+                }
+            }
+        })
         b.miniPlayer.miniPlay.setOnClickListener { PlaybackManager.playPause() }
         b.miniPlayer.miniNext.setOnClickListener { PlaybackManager.next() }
         b.miniPlayer.miniFav.setOnClickListener {
@@ -128,6 +175,13 @@ class MainActivity : AppCompatActivity(), Refreshable {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("tab", currentTab)
+        outState.putStringArrayList("sub_tab_stack", ArrayList(subTabStack))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 从播放页/曲目菜单下载完成后返回时同步本地曲库（全部歌曲、文件夹、曲库统计）
+        refreshAll()
     }
 
     override fun onDestroy() {
@@ -172,14 +226,20 @@ class MainActivity : AppCompatActivity(), Refreshable {
             val active = item.id == id
             val view = b.bottomNav.findViewById<View>(item.id)
             view.isSelected = active
-            val color = ContextCompat.getColor(this, if (active) R.color.accent else R.color.muted)
+            val color = Skin.resolve(this, if (active) R.color.accent else R.color.muted)
             b.bottomNav.findViewById<ImageView>(item.iconId).setColorFilter(color)
             b.bottomNav.findViewById<TextView>(item.labelId).setTextColor(color)
         }
     }
 
-    fun showTab(tag: String, syncNav: Boolean = true) {
+    private fun isRootTab(tag: String): Boolean = navItems.any { it.tag == tag }
+
+    fun showTab(tag: String, syncNav: Boolean = true, recordHistory: Boolean = true) {
         if (applyingTab) return
+        if (tag != currentTab && recordHistory) {
+            // 底栏一级页是新的导航根，清空二级页栈；进入二级页时记录来源层级供返回键逐级回退。
+            if (isRootTab(tag)) subTabStack.clear() else subTabStack.addLast(currentTab)
+        }
         applyingTab = true
         try {
             val existing = supportFragmentManager.findFragmentByTag(tag)
@@ -195,11 +255,26 @@ class MainActivity : AppCompatActivity(), Refreshable {
             supportFragmentManager.fragments.forEach { tx.hide(it) }
             if (existing == null) tx.add(R.id.container, frag, tag) else tx.show(frag)
             tx.commitAllowingStateLoss()
+            supportFragmentManager.executePendingTransactions()
             currentTab = tag
-            if (syncNav) selectNav(navItems.firstOrNull { it.tag == tag }?.id ?: R.id.nav_home)
+            if (syncNav) selectNav(navItems.firstOrNull { it.tag == tag }?.id ?: -1)
+            if (::backCallback.isInitialized) backCallback.isEnabled = true
+            (frag as? Refreshable)?.refresh()
         } finally {
             applyingTab = false
         }
+    }
+
+    /** 首页快捷入口直达音乐库三类分区之一。 */
+    fun openLibrary(section: String) {
+        showTab("playlists")
+        (supportFragmentManager.findFragmentByTag("playlists") as? PlaylistsFragment)?.selectSection(section)
+    }
+
+    /** 从「音乐库 → 我喜欢的歌单」直达在线音乐对应歌单详情。 */
+    fun openOnlineCollection(c: OnlineCollection) {
+        showTab("online")
+        (supportFragmentManager.findFragmentByTag("online") as? OnlineFragment)?.openCollection(c)
     }
 
     private fun renderMini(s: PlaybackSnapshot) {
@@ -208,10 +283,17 @@ class MainActivity : AppCompatActivity(), Refreshable {
         if (!s.hasTrack) return
         b.miniPlayer.miniTitle.text = s.title
         b.miniPlayer.miniArtist.text = s.artist
+        if (!miniSeeking) {
+            b.miniPlayer.miniProgress.progress = if (s.durationMs > 0) {
+                (s.positionMs * 1000 / s.durationMs).toInt().coerceIn(0, 1000)
+            } else 0
+        }
         b.miniPlayer.miniPlay.setImageResource(if (s.playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play)
-        b.miniPlayer.miniFav.setImageResource(
-            if (App.db.isFavorite(s.trackId)) android.R.drawable.btn_star_big_on else android.R.drawable.btn_star_big_off
+        val favorited = App.db.isFavorite(s.trackId)
+        b.miniPlayer.miniFav.setImageResource(if (favorited) R.drawable.ic_favorite_on else R.drawable.ic_favorite_off)
+        b.miniPlayer.miniFav.imageTintList = android.content.res.ColorStateList.valueOf(
+            Skin.resolve(this, if (favorited) R.color.accent else R.color.text_main)
         )
-        App.db.getTrack(s.trackId)?.let { b.miniPlayer.miniCover.setImageBitmap(CoverLoader.load(this, it)) }
+        App.db.getTrack(s.trackId)?.let { CoverLoader.bind(b.miniPlayer.miniCover, it) }
     }
 }

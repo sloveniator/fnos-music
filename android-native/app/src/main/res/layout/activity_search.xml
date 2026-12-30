@@ -9,7 +9,8 @@
         <ImageButton android:id="@+id/search_back"
             android:layout_width="40dp" android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_revert" android:contentDescription="返回" />
+            android:src="@android:drawable/ic_menu_revert" android:padding="10dp"
+            android:tint="@color/muted" android:contentDescription="返回" />
         <EditText android:id="@+id/search_input"
             android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
             android:background="@drawable/bg_card" android:paddingStart="14dp" android:paddingEnd="14dp"

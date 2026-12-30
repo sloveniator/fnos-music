@@ -2663,3 +2663,2233 @@ java.lang.StackOverflowError: null
   - `aapt dump badging`：`com.gusi.music.local` versionCode=7 / versionName=1.0.6，minSdk 26 / targetSdk 35；权限与 v1.0.5 完全一致。
   - 产物：`android-native/out/gusi-music-local-1.0.6-debug.apk`（7.0 MB）。
 - 边界：若仍闪退，应用下次启动会在首页弹出「上次运行异常堆栈」对话框，点「复制堆栈」即可粘贴发回，按真实堆栈做 5 Whys 定点修复。
+
+### 第二十七阶段决策记录与计划（2026-12-25，v1.0.6 仍闪退 → 本地模拟器部署复现）
+
+**已确认事实**：
+- 远端 `origin/main` 为 `c0340da`，`origin/android-native` 为 `ce41472`（新增 `android-native/` v1.0.6）；本地已同步并切换到 `android-native`。
+- 基线 `./gradlew.bat testDebugUnitTest --no-daemon --console=plain` → BUILD SUCCESSFUL（58/58 通过）；`adb devices` 为空，真机堆栈仍不可得。
+- 本机存在 `emulator.exe` 与 `system-images;android-35;google_apis;x86_64`，`emulator.exe -accel-check` 报告 `WHPX installed and usable`；但该镜像目录缺少 `system.img`/`userdata.img` 等核心文件，无法直接启动。
+- `MainActivity.onCreate()` 的崩溃报告对话框位于 `showTab()` 之后；若启动阶段在 `showTab()` 之前崩溃，堆栈虽写入 `crash_last.log`，但下次启动会先在同一处崩溃，对话框永远无法展示（待模拟器验证）。
+
+**做什么**：
+1. 修复/补全 Android 35 x86_64 系统镜像，创建 AVD 并启动本地模拟器；构建 v1.0.6 debug APK、安装并冷启动，抓取 `logcat -b crash` 与 `crash_last.log`，取得真实 `FATAL EXCEPTION` 堆栈。
+2. 按堆栈用 5 Whys 定位根因，并写可复现用例（同一模拟器同操作复现 + 修复后消失）。
+3. 仅针对已确认根因做最小生产代码修复，并补齐崩溃证据采集在启动早期不可达的问题（若被复现证实）。
+
+**不改什么及原因**：
+- 根因确认前不改任何 `android-native/app/src/main/` 生产代码；不做全局 try/catch 兜底或"忽略异常"式补丁（v1.0.5 已证明预防性修复无效）。
+- 不改 `android/`、`server/`、`ui/`、`packaging/` 与线上部署：问题范围限定在 `android-native/`。
+
+**成功标准**：模拟器复现闪退并取得完整堆栈；根因经 5 Whys 确认且有可复现用例；修复后同一模拟器冷启动与各入口无 `FATAL EXCEPTION`，全套单测与 `assembleDebug/assembleRelease` 通过。
+
+**文件计划**：
+- `tasks/todo.md`（本文件）：决策、根因、diff 清单与验证输出。
+- `android-native/app/src/main/java/com/gusi/music/local/...`（待定，仅限根因确认后）：每个文件解决的问题在根因确认后逐项列出。
+- `android-native/app/src/test/java/com/gusi/music/local/...`（待定）：根因复现与回归用例。
+- 不改：服务端、Web UI、WebView 壳 `android/`、打包脚本与部署配置。
+
+### 第二十七阶段根因确认（2026-12-25，本地 Android 15 模拟器实机复现）
+
+**复现环境**：补全 `system-images;android-35;google_apis;x86_64`（原目录缺 `system.img`/`vendor.img`），创建 AVD `gusi_test35`，WHPX 加速，Android 15 (API 35)，安装 `app-debug.apk`（v1.0.6）后冷启动。
+
+**真实堆栈（`logcat -b crash` 与 `files/crash_last.log` 一致）**：
+```
+FATAL EXCEPTION: source-auto-update
+java.lang.ExceptionInInitializerError
+  at com.gusi.music.local.online.SourceUpdater.seedBuiltins(SourceUpdater.kt:61)
+  at com.gusi.music.local.online.SourceUpdater.update(SourceUpdater.kt:76)
+  at com.gusi.music.local.App$onCreate$1.invoke(App.kt:21)
+Caused by: java.util.regex.PatternSyntaxException: Look-behind pattern matches must have a bounded maximum length near index 39
+('(?=(,\s*')))|('(?=:))|((?<=([:,]\s*))')|((?<=\{)')|('(?=}))
+  at com.android.icu.util.regex.PatternNative.compileImpl
+  at kotlin.text.Regex.<init>(Regex.kt:88)
+  at com.gusi.music.local.online.BuiltinSources.<clinit>(BuiltinSources.kt:157)
+```
+
+**5 Whys**：
+1. 启动即闪退 → 后台线程 `source-auto-update` 抛出未捕获 `ExceptionInInitializerError`，Android 终止进程。
+2. 线程为何抛此异常 → `SourceUpdater.seedBuiltins()` 首次引用 `BuiltinSources.SOURCES`，触发 `BuiltinSources` 类静态初始化失败。
+3. 静态初始化为何失败 → `BuiltinSources.kt:157` 的 `KW_SINGLE_RE` 编译抛 `PatternSyntaxException`。
+4. 该正则为何抛异常 → 其分支 `((?<=([:,]\s*))')` 含无界长度后行断言 `\s*`，Android ICU 的 `PatternNative` 要求后行断言具有有界最大长度；OpenJDK 正则引擎允许，故 JVM 单测 58/58 全绿却无法暴露。
+5. 为何此前未命中 → 单测全部运行在 JVM 正则引擎上，未在 Android 运行时执行 `BuiltinSources.<clinit>`；本地无 AVD 与真机堆栈。根因是正则语法与 Android ICU 不兼容，而非布局/主题/WebView 并发。
+
+**修复计划（文件计划）**：
+- `android-native/app/src/main/java/com/gusi/music/local/online/BuiltinSources.kt`：将 `KW_SINGLE_RE` 的无界后行断言改为有界长度 `([:,]\s{0,32})`，保持单引号 JSON 修复语义不变，不吞异常、不改播放/协议逻辑。
+- `android-native/app/src/test/java/com/gusi/music/local/BuiltinSourcesTest.kt`（新增）：覆盖 `kwParseJson` 典型单引号响应与双引号响应，验证语义不退化。
+- `tasks/todo.md`：记录根因、diff 与模拟部署验证输出。
+- 不改：`MainActivity`/`Fullscreen`/主题/布局（已被崩溃堆栈证伪）、`JsSourceRuntime`、`CrashRecorder`、`android/`、`server/`、`ui/`、`packaging/`。
+
+### 第二十七阶段实现与验证出口（2026-12-25，v1.0.6 启动闪退根因修复）
+
+**第一次尝试与反证**：将后行断言改为有界 `([:,]\s{0,32})` 后，JVM 单测与构建通过，但同一模拟器冷启动仍崩溃：
+`PatternSyntaxException: Syntax error in regexp pattern near index 64`，指向 `((?<=\{)')`。证明 Android ICU 对后行断言的支持与 OpenJDK 存在更广泛的不兼容，仅"加长度上界"不是根因修复。改为**完全消除后行断言**，用捕获组保留前置分隔符 + 零宽先行断言判定闭合引号。
+
+**改动文件（diff 清单）**：
+- `android-native/app/src/main/java/com/gusi/music/local/online/BuiltinSources.kt`：`KW_SINGLE_RE` 去掉全部 `(?<=...)`；`kwParseJson` 改为捕获组拼接替换，语义与原先 5 个分支等价，且兼容 JVM 与 Android ICU。
+- `android-native/app/src/test/java/com/gusi/music/local/BuiltinSourcesTest.kt`（新增）：2 项用例覆盖酷我单引号键/值（含逗号后空格、`{` 后键、`:` 后值、`}` 前值）与标准双引号 JSON。
+- `tasks/todo.md`：记录根因、两次复现、实现与验证输出。
+- 不需要修改：`MainActivity`/`Fullscreen`/主题/布局（堆栈已证伪）、`JsSourceRuntime`、`CrashRecorder`、`android/`、`server/`、`ui/`、`packaging/` 与线上部署。
+
+**验证记录（实际输出）**：
+- 环境：`system-images;android-35;google_apis;x86_64` 补全（3.5 GB，原缺 `system.img`/`vendor.img`），AVD `gusi_test35`，WHPX，Android 15 (API 35)，`adb install -r app-debug.apk`。
+- 修复前：`logcat -b crash` 与 `files/crash_last.log` 均为 `FATAL EXCEPTION: source-auto-update` → `ExceptionInInitializerError` → `PatternSyntaxException`；进程消失。
+- 有界后行断言中间版本：`PatternSyntaxException: Syntax error in regexp pattern near index 64`，进程消失（反证）。
+- 最终版本：
+  - `./gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon --console=plain` → `BUILD SUCCESSFUL in 1m 56s`（60 测试，0 失败）。
+  - 模拟器冷启动：`pidof com.gusi.music.local` = `4321`；`logcat -b crash` 无输出；`logcat -d` 无 `FATAL EXCEPTION`；`files/crash_last.log` 不存在；`MediaSessionStack` 与 `MainActivity` 窗口正常创建。
+  - 6 个底部导航页依次点击：`tab=0..5 pid=4321` 全部存活，无 crash buffer，无 `crash_last.log`。
+  - `git -c core.whitespace=cr-at-eol diff --check` → 无输出。
+- 交付产物：`android-native/app/build/outputs/apk/debug/app-debug.apk`（已安装并验证），`app-release-unsigned.apk` 构建成功。
+
+**阶段出口判定**：根因经真实 Android 运行时堆栈与 5 Whys 确认，修复直接针对正则引擎不兼容，修复前后同一 AVD 冷启动对照通过，计划项全部有 diff 或不需要修改记录。DoD 满足。
+
+**已发现但未在本批修改的边界**：
+- `KW_SINGLE_RE` 对「值闭合引号与逗号之间存在空格」（如 `'a' , 'b'`）此前即不匹配，本次新用例曾暴露该既有边界；不属于启动崩溃根因，未扩大修复范围。
+- `MainActivity.onCreate()` 的崩溃报告对话框在 `showTab()` 之后；若崩溃发生在 `showTab()` 之前，下次启动会先在同一处崩溃而走不到对话框。本批根因已消除，未改动该路径。
+
+### 第二十八阶段决策记录与计划（2026-12-25，打包签名版 v1.0.7）
+
+**已确认事实**：仓库无 keystore 与 Gradle signingConfig；`app-release-unsigned.apk` 未签名；`android-native/.gitignore` 已排除 `keystore/` 与 `out/`；本机有 JDK 21 `keytool`、build-tools 35.0.0 `apksigner.bat`、Android 15 AVD `gusi_test35`。
+
+**用户决策**：生成新的发布 keystore（自签 release，v2/v3 签名），版本号升到 `1.0.7` / `versionCode=8`。
+
+**做什么**：
+1. 生成独立发布 keystore 与本地签名凭据文件（均位于 `android-native/keystore/`，已被 `.gitignore` 排除，不入库），长期保管供后续升级复用。
+2. 更新版本号 `1.0.7` / `versionCode=8` 与设置页版本文案、README 说明。
+3. 新增一键构建签名脚本：构建 release → `apksigner sign` → `apksigner verify --verbose --print-certs`，产出 `android-native/out/gusi-music-local-1.0.7-release.apk`。
+4. 验证：apksigner 校验签名方案与证书指纹、aapt 核验版本与权限、全套单测与构建、Android 15 模拟器安装签名版冷启动并遍历 6 个导航页、git 忽略检查与 diff 检查。
+
+**不改什么及原因**：
+- 不改业务代码、播放/在线/WebDAV/UI 逻辑：本批只做版本、签名与交付验证。
+- 不改 Gradle 依赖、编译配置与 `android/`、`server/`、`ui/`、`packaging/`、`android-native/build.gradle.kts` 中的签名配置（凭据不入构建配置，由独立脚本与 apksigner 完成，避免凭据路径耦合）。
+- 不提交 keystore、密码或 APK 到 Git。
+
+**文件计划**：
+- `android-native/app/build.gradle.kts`：versionCode 8 / versionName 1.0.7。
+- `android-native/app/src/main/java/com/gusi/music/local/ui/SettingsFragment.kt`：设置页版本显示同步 1.0.7。
+- `android-native/README.md`：版本标题、构建/签名/验证命令、产物清单。
+- `android-native/tools/build-release-signed.bat`（新增）：一键 release 构建、签名与校验。
+- `android-native/keystore/gusi-release.jks`、`android-native/keystore/signing.properties`（新增，本地保管、不入库）：发布密钥与签名凭据。
+- `android-native/out/gusi-music-local-1.0.7-release.apk`（新增，不入库）：已签名交付包。
+- `tasks/todo.md`：决策、diff 与验证输出。
+
+### 第二十八阶段实现与验证出口（2026-12-25，v1.0.7 发布签名包）
+
+**签名凭据**：`android-native/keystore/gusi-release.jks`（PKCS12，RSA 4096，有效期 10000 天，别名 `gusi-release`，CN=GuSi Music）+ `android-native/keystore/signing.properties`（随机 48 位十六进制密码）。两者被 `android-native/.gitignore:5` 排除；证书 SHA-256 指纹 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`。
+
+**改动文件（diff 清单）**：
+- `android-native/app/build.gradle.kts`：versionCode 8 / versionName 1.0.7。
+- `android-native/app/src/main/java/com/gusi/music/local/ui/SettingsFragment.kt`：设置页版本显示 v1.0.7。
+- `android-native/README.md`：版本标题、发布签名包流程、apksigner 校验命令与产物清单。
+- `android-native/tools/build-release-signed.bat`（新增）：读取本地凭据 → 单测与构建 → zipalign → apksigner v1/v2/v3 签名 → apksigner verify → aapt 核验。
+- `android-native/keystore/gusi-release.jks`、`android-native/keystore/signing.properties`、`android-native/out/gusi-music-local-1.0.7-release.apk`（新增，均被 gitignore 排除，不入库）。
+- `tasks/todo.md`：决策、diff 与验证输出。
+- 不需要修改：业务逻辑、播放/在线/WebDAV/UI 实现、Gradle 依赖与签名配置、`android/`、`server/`、`ui/`、`packaging/`。
+
+**验证记录（实际输出）**：
+- `tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 3m 25s`（92 tasks；含 `testDebugUnitTest` 60 测试 0 失败）。
+- `apksigner verify --verbose --print-certs` → `Verified using v2 scheme: true`、`Verified using v3 scheme: true`、`Number of signers: 1`、RSA 4096、证书 SHA-256 `3e15bd67...f21bb`（与 keytool 输出一致）。
+- `aapt dump badging` → `versionCode='8' versionName='1.0.7'`、`sdkVersion:'26'`、`targetSdkVersion:'35'`；产物 5.7 MB。
+- 模拟器对照：直接覆盖已装的 debug 版返回 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`（签名不同，验证签名隔离生效）；卸载旧版后安装签名版成功，`am start` 冷启动 + 6 个底部导航页 `pid=1985` 全程存活，crash buffer 空、无 `FATAL EXCEPTION`。release 包不可 `run-as` 属预期。
+- `git check-ignore -v` 确认 keystore、signing.properties 与签名 APK 均被排除；`git -c core.whitespace=cr-at-eol diff --check` 无输出。
+
+**阶段出口判定**：计划项全部有 diff 或不需要修改记录，签名与验证均已实机通过。DoD 满足。
+
+**交付提示**：真机需先卸载 v1.0.6 debug 版再安装 `android-native/out/gusi-music-local-1.0.7-release.apk`；后续升级必须沿用 `keystore/gusi-release.jks` 与 `signing.properties`，丢失将无法覆盖安装。
+
+### 第二十九阶段决策记录与计划（2026-12-25，v1.0.8：崩溃根因修复 + FM/在线/全局 UI 打磨）
+
+**已确认事实（来自真机堆栈与源码）**：
+- 崩溃堆栈：`resolve-pending` 线程 `Database.updateOnlinePlayUrl(Database.kt:202)` 抛 `SQLiteConstraintException: UNIQUE constraint failed: tracks.uri (code 2067)`。
+- `Database.kt:19` 定义 `uri TEXT NOT NULL UNIQUE`；`updateOnlinePlayUrl` 直接 `UPDATE tracks SET uri=<直链>` 且未捕获异常，后台线程无 try/catch → 进程终止。
+- 在线曲目以 `pending://<source>:<id>` 入库（`FmFragment.startOnline`、`OnlineFragment.playOnline`），解析后由 `resolvePending`/`prefetchNext` 回填真实 CDN 直链；不同 `source_key` 的曲目可解析到同一 CDN 直链，或该直链已存在于另一行，触发唯一约束冲突。
+- `FmEngine.channels()` 把 `FM_TABS` 追加到 `merged` 末尾，导致「熟悉/新鲜/推荐」不在顶端；`FmEngine.FM_TABS` 顺序为 fresh、fm、familiar。
+- `FmFragment` 的「歌手电台/专辑电台」随机抽一个 key，不显示曲目数、不可选择；空库时提示后退出。
+- `OnlineFragment.showDefault()` 调 `OnlineRepository.recPlaylists(App.db, 12)`，全源混排取前 12，未按平台分组堆叠；`source` 平台芯片只影响搜索，不影响歌单广场。
+- 项目已有 Robolectric 4.13，可在 JVM 单测中真实运行 Android SQLite 以复现与回归该冲突。
+
+**5 Whys（崩溃）**：
+1. 为什么闪退？`updateOnlinePlayUrl` 抛 `SQLITE_CONSTRAINT_UNIQUE`，`resolve-pending` 线程未捕获。
+2. 为什么违反唯一约束？回填的直链 U 已被 `tracks` 另一行占用。
+3. 为什么另一行也有 U？不同 `source_key` 的在线曲目可解析到同一 CDN 直链，或已有行此前已回填 U。
+4. 为什么直链写进带 UNIQUE 的 `uri`？`uri` 同时承载「稳定身份」与「易变直链」，回填直接覆写。
+5. 为什么单测未拦住？60 个单测仅覆盖纯解析逻辑，无 SQLite 入库→解析→回填链路测试。
+
+**一句话根因与修复方向**：`tracks.uri` 同时承担唯一身份与可变直链，回填直链时与其他行冲突；将直链拆到独立 `play_url` 列、`uri` 保持稳定身份永不覆写（DB v2→v3 迁移）。
+
+**用户决策（澄清阶段出口）**：
+- 交付范围：一次性完成崩溃修复 + FM 置顶排序 + 离线频道改造 + 在线页按平台堆叠歌单广场 + 全局 UI 成熟化。
+- UI 风格：成熟音乐 App 通行范式（顶部标题/搜索、平台标签分组、封面网格卡片、清晰层级、常驻迷你播放器与播放页质感），不照搬具体品牌视觉。
+- 离线频道：可选择的本地电台入口，显示曲目数，歌手/专辑改为列出真实条目供点选，不再随机抽空。
+- 版本与验证：升 1.0.8 / versionCode 9，沿用本地发布 keystore 出签名包，单测 + 签名校验 + Android 15 模拟器冷启动与重点路径回归。
+
+**做什么**：
+1. 先写 Robolectric 复现用例证明 UNIQUE 冲突（红），再实施根因修复（绿）。
+2. `Track` 增加 `playUrl` 与 `effectiveUri`；`Database` v3 增加 `play_url` 列并迁移旧数据；`updateOnlinePlayUrl` 只更新 `play_url/headers/lyric_text`；播放链路统一用 `effectiveUri`。
+3. `FmEngine` 将「熟悉模式、新鲜模式、推荐频道」按此顺序置顶；`FmFragment` 与 `fragment_fm.xml` 重排为三大置顶模式 + 在线场景频道 + 可选择的本地离线电台（显示曲目数、真实歌手/专辑列表、空态引导）。
+4. `OnlineRepository` 新增按平台分组的歌单广场取数；`OnlineFragment`/`fragment_online.xml` 默认按平台纵向堆叠展示歌单广场（封面卡片），平台芯片用于筛选搜索范围。
+5. 全局 UI 成熟化：统一色彩/圆角/描边/间距资源，Hero 头图、封面卡片、歌曲行、迷你播放器进度条、底部导航选中态、首页与播放器质感提升。
+6. 版本升至 1.0.8 / code 9，更新设置页、README、签名脚本产物名，跑全套验证并出签名 APK。
+
+**不改什么及原因**：
+- 不改 `server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/` 与部署配置：本轮只交付原生 Android 客户端。
+- 不改发布 keystore 与签名凭据：沿用 `keystore/gusi-release.jks`，保证同包名后续可覆盖升级。
+- 不改在线数据源协议/FM 建池算法/JS 沙箱/WebDAV 协议/FmEngine 频道配方：仅调整顺序、展示与数据库身份/直链分离，避免扩大回归面。
+- 不提交 keystore、密码或 APK 到 Git。
+
+**文件计划**：
+- `app/src/test/java/com/gusi/music/local/OnlinePlayUrlTest.kt`（新增）：Robolectric 复现与回归测试。
+- `model/Track.kt`：新增 `playUrl` 与 `effectiveUri`。
+- `db/Database.kt`：v3 迁移、`play_url` 列、`updateOnlinePlayUrl` 根因修复。
+- `playback/PlaybackService.kt`：播放与预取使用 `effectiveUri`，pending 判定基于稳定 uri。
+- `util/CoverLoader.kt`、`ui/Ui.kt`、`ui/PlayerActivity.kt`：本地文件判定与封面缓存改用 `effectiveUri`；新增远程 URL 封面加载。
+- `online/FmEngine.kt`、`ui/FmFragment.kt`、`res/layout/fragment_fm.xml`：FM 置顶与离线频道可点选。
+- `online/OnlineRepository.kt`、`ui/OnlineFragment.kt`、`ui/TrackAdapter.kt`、`res/layout/fragment_online.xml`、`res/layout/item_card.xml`：按平台堆叠歌单广场与封面卡片。
+- `res/values/colors.xml`、`dimens.xml`、`themes.xml`、`res/drawable/*`、`res/layout/activity_main.xml`、`view_mini_player.xml`、`fragment_home.xml`、`item_song.xml`、`activity_player.xml`、`ui/MainActivity.kt`、`ui/HomeFragment.kt`：全局 UI 成熟化。
+- `app/build.gradle.kts`、`ui/SettingsFragment.kt`、`README.md`、`tools/build-release-signed.bat`：版本 1.0.8 / code 9 与产物名。
+- `tasks/todo.md`：决策、diff 与验证输出。
+
+### 第二十九阶段实现与验证出口（2026-12-25，v1.0.8）
+
+**根因复现（红）**：`OnlinePlayUrlTest.twoPendingTracksResolvingToSameUrlMustNotConflict` 修复前执行 `./gradlew.bat testDebugUnitTest --tests "com.gusi.music.local.OnlinePlayUrlTest"` → `OnlinePlayUrlTest > ... FAILED android.database.sqlite.SQLiteConstraintException at OnlinePlayUrlTest.kt:44`，与真机 `tracks.uri (code 2067)` 堆栈一致。
+
+**结构性修复（绿）**：
+- `Track.kt`：新增 `playUrl` 与 `effectiveUri`，`isRemote` 基于 `effectiveUri`。
+- `Database.kt`：DB_VERSION 3；onCreate 增 `play_url`；onUpgrade v2→v3 把已回填 http(s) uri 迁至 `play_url` 并恢复 `uri='pending://'||source_key`（带冲突保护）；`updateOnlinePlayUrl` 只更新 `play_url/headers/lyric_text`，不再触碰唯一列 `uri`；`toValues`/`queryTracks` 读写 `play_url`。
+- `PlaybackService.kt`：设置数据源用 `effectiveUri`，`snapshot().uri` 用 `effectiveUri`，`skipOnError` 失效缓存用 `effectiveUri`；`resolvePending`/`prefetchNext` 回填前校验行身份仍为 pending，避免开台重建后的旧行写入。
+- `CoverLoader.kt` / `Ui.kt`：缓存键与本地判定改用 `effectiveUri`；新增 `loadUrl` 供歌单封面。
+
+**FM / 在线 / UI 改动**：
+- `FmEngine.kt`：`FM_TABS` 按熟悉/新鲜/推荐顺序并固定在 `channels()` 最顶端；`FmOrderTest` 回归。
+- `FmFragment.kt` + `fragment_fm.xml`：三大置顶模式卡、在线场景频道 2 列、离线快捷卡显示曲目数、歌手/专辑真实分组可点选列表（不再随机抽空）与空态引导。
+- `OnlineRepository.kt` + `BuiltinSources.kt`：新增 `recPlaylistsBySource` 按平台分组取歌单，非网易云源按平台关键词区分；`OnlineFragment.kt` + `fragment_online.xml` + `CollectionCardAdapter.kt` + `item_collection.xml`：默认按平台纵向堆叠横滑封面卡片，平台标签筛选搜索范围。
+- 全局资源：`colors.xml`/`dimens.xml`/`bg_card`/`bg_cover` 升级，新增 `bg_hero`/`bg_mode`/`bg_chip`/`bg_chip_selected`/`bg_card_soft`/`bg_cover_large`/`bg_mini_player`/`bg_mini_progress`/`bg_nav`/`bg_player_disc`；`activity_main`/`view_mini_player`/`fragment_home`/`item_card`/`item_song`/`activity_player`/`TrackAdapter`/`MainActivity`/`HomeFragment` 同步质感提升。
+- 版本：`app/build.gradle.kts` 9 / 1.0.8，`SettingsFragment.kt` v1.0.8，`README.md` 同步，`tools/build-release-signed.bat` 产物名 1.0.8。
+
+**不需要修改**：`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore 与凭据、在线协议/JS 沙箱/WebDAV 协议。
+
+**验证记录（实际输出）**：
+- `tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 3m 15s`，`testDebugUnitTest` 64 测试 0 失败；`apksigner verify` → v2 `true`、v3 `true`、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）。
+- `aapt dump badging` → `versionCode='9' versionName='1.0.8'`、`sdkVersion:'26'`、`targetSdkVersion:'35'`；产物 5.7 MB。
+- Android 15 (API 35) AVD `gusi_test35`：安装签名版冷启动，6 个底部导航页 `pid=1983` 全程存活；`logcat -b crash` 空、无 `FATAL EXCEPTION` / `SQLiteConstraintException`。
+- UI dump 校验：FM 页「为你精选 → 熟悉模式 → 新鲜模式 → 推荐频道」顺序正确；在线页「酷我音乐 · 歌单广场（8）」「咪咕音乐 · 歌单广场（8）」「酷狗音乐 · 歌单广场（8）」按平台纵向堆叠并显示封面卡片。
+- `git -c core.whitespace=cr-at-eol diff --check` 无输出；`git check-ignore -v` 确认签名 APK 与 keystore 均未入库。
+
+**阶段出口判定**：计划项全部有 diff 或不需要修改记录，红→绿根因复现、64 项单测、签名校验与模拟器真实路径回归均通过。DoD 满足。
+
+### 第三十阶段决策记录与计划（2026-12-26，v1.0.9：设置/数据源管理/黑胶播放页/在线音乐完整性）
+
+**已确认事实（模拟器 1080x2400 截图 + 真机/接口实测 + 源码）**：
+1. 设置页 `SettingsFragment.row()` 把可点击项与静态文本都渲染为裸 `TextView`（无背景、无箭头、无分隔、无点击态），截图中「导入指定文件夹」与「曲库统计」外观完全一致；且用 `box.getChildAt(1/2)` 脆弱索引绑定点击。
+2. 在线数据源在设置页只有「立即更新数据源」一行，没有逐源启停/状态管理界面；`Database.setOnlineSourceEnabled` 已存在但未暴露 UI。
+3. 播放页 `activity_player.xml:24-35`：`player_disc` 用 `background="@drawable/bg_cover_large"`（rectangle）+ `scaleType="centerCrop"`，方形封面直接盖住外层 `bg_player_disc`（oval），截图为蓝色方块压圆形盘；控制栏 `activity_player.xml:69-92` 的 5 个按钮（48/56/68/56/48dp）未居中，总宽 276dp 在 328dp 内容区左对齐，截图整体明显偏左。
+4. `BuiltinSources.recPlaylists()`（第 119-138 行）：wy 仅依赖 `/weapi/personalized/playlist`（当前返回空，截图网易云分组消失、点网易云芯片显示「暂无推荐歌单」）；其他源用 `kwSearchCollections` 取酷我歌单后 `.copy(source = source)` 伪造平台归属（截图咪咕/酷狗广场显示酷我歌单「毕业说分手」「BIGBANG精选」）。点击这些假歌单时 `collectionDetail` 拿酷我 ID 请求咪咕/酷狗/汽水接口必然失败，`OnlineFragment.openCollection` 用 `runCatching{}.getOrNull()` 吞掉异常并统一报「该源暂不支持展开详情」。此外 `collectionDetail` 完全不支持 `album` 类型。
+5. 汽水：`BuiltinSources.sodaSeo()` 用 `optInt("status_code", -1) != 0` 判错，而实测 `beta-luna.douyin.com/luna/h5/seo_track` 成功响应不含 `status_code`（服务端 `soda.ts:565` 用 `Number(j?.status_code ?? 0)`）。因此 `sodaSearch` 的 sug→seo_track 兜底全部抛异常 → `FmEngine.sodaAvailable()` 恒 false → `activeSources()` 只返回 `kw`，FM 从未播放汽水；界面也无汽水源选择/状态提示。`sodaSearchPlaylists` 无 sug 兜底（服务端 `soda.ts:413` 已有），汽水广场为空。
+
+**5 Whys（在线音乐半残）**：
+1. 为什么点歌单/detail 失败或显示「不支持」？假平台 ID 请求错接口，或 wy 推荐接口返回空，或异常被吞成统一文案。
+2. 为什么会有假平台歌单？`recPlaylists` 用酷我搜索结果 `.copy(source)` 冒充其他平台。
+3. 为什么要用酷我冒充？非 wy 源缺少客户端真实歌单取数实现（服务端 `plaza.ts` 已有 kw/mg/soda 三源真实搜索实现，客户端未移植）。
+4. 为什么汽水完全不可用？客户端 `sodaSeo` 状态判断与服务端不一致，把成功响应当错误丢弃，且 `sodaSearchPlaylists` 缺 sug 兜底。
+5. 为什么未被发现？现有 64 项单测只测纯解析逻辑，无各平台歌单归属/详情/汽水判活契约测试，UI 层用 `runCatching` 掩盖真实错误。
+
+**用户决策（澄清阶段出口）**：一次性修复全部 7 项：设置辨识度、在线数据源管理界面、黑胶圆形封面、底部控制栏对称、FM 内置汽水、网易云及全平台歌单可展开真实在线音乐；沿用本地发布 keystore 升 1.0.9 / code 10 出签名包并做模拟器截图与路径回归。
+
+**做什么**：
+1. `SettingsFragment.kt` + 新增 `bg_setting_row.xml` / `bg_setting_static.xml` / `ic_chevron.xml`：可点击行卡片化（圆角、描边、标题+副标题+右侧箭头/ripple），静态信息行弱化区分，分组间距统一，去除 `getChildAt` 脆弱索引；增加「在线数据源管理」醒目入口。
+2. 新增 `SourceManagerActivity.kt` + `activity_source_manager.xml` + `item_source_row.xml`：逐源开关、能力说明、状态、立即更新、添加/删除第三方 JS 源；`AndroidManifest.xml` 注册。
+3. `activity_player.xml` + `bg_player_disc.xml` + `PlayerActivity.kt`：`player_disc` 圆形裁剪（`clipToOutline` + 圆形 OutlineProvider）、黑胶同心纹路、中心轴孔、播放态缓慢旋转；控制栏改为 5 等分 `layout_weight` 居中对称。
+4. `BuiltinSources.kt`：修正 `sodaSeo` 状态判定；`sodaSearchPlaylists` 增加 sug→playlist/detail 兜底；`recPlaylists` 改为各平台真实取数（wy 个性化优先+搜索兜底、kw 酷我搜索、mg 咪咕搜索、soda 汽水 sug 兜底、kg 不伪造）；`collectionDetail` 增加 album 详情并保留真实异常类型。
+5. `OnlineFragment.kt` + `OnlineRepository.kt`：区分「能力不支持」与「网络/解析失败」，展示具体错误原因；专辑/歌单详情统一走真实来源。
+6. `FmEngine.kt` + `FmFragment.kt` + `fragment_fm.xml`：支持「自动/汽水优先/酷我」音源选择与当前源状态展示；汽水判活成功后 FM 实际使用汽水曲池。
+7. `app/build.gradle.kts`、`SettingsFragment.kt`、`README.md`、`tools/build-release-signed.bat`：版本 1.0.9 / code 10；新增单测覆盖歌单归属、汽水状态判定与详情能力；跑全套单测、签名校验、模拟器截图与路径回归。
+
+**不改什么及原因**：
+- 不改 `server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/` 与部署配置：本轮只交付原生 Android 客户端。
+- 不改发布 keystore 与凭据、DB 结构（沿用 v3）：避免同包名升级受阻与无谓数据迁移。
+- 不给酷狗伪造歌单广场：酷狗无公开歌单接口，保留其单曲/歌词能力，避免再次制造假数据。
+
+
+**实现阶段出口（diff）**：`android-native` 分支工作区改动共 31 修改 + 22 新增，核心为 `SettingsFragment.kt` 卡片化、新增 `SourceManagerActivity.kt`、`activity_player.xml` + `bg_vinyl.xml` 圆形黑胶与 5 等分控制栏、`BuiltinSources.kt`/`OnlineRepository.kt`/`OnlineFragment.kt` 真源歌单与详情、`FmEngine.kt`/`FmFragment.kt` 汽水音源选择、版本 1.0.9/code 10。
+
+**追加根因修复（验证阶段发现）**：
+1. `/weapi/personalized/playlist` 已返回非 JSON 错误页，网易云广场每次先请求死端点再回退，且 `recPlaylistsBySource` 串行加载，导致首屏常等不到网易云分组；改为直接走实测可用的 `/api/search/get/web` 多关键词兜底，并并行加载各平台（12s 预算，按固定顺序输出）。
+2. Android `org.json.optString("creator")` 会把 JSONObject 序列化为 JSON 字符串，卡片副标题出现 `{nickname":...}`；新增 `BuiltinSources.wyCreator()` 按类型提取昵称并加离线单测。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `./tools/build-release-signed.bat`：BUILD SUCCESSFUL（92 tasks）；单元测试 69/69 通过（0 failures/errors/skipped）；apksigner v2/v3 = true；`versionCode=10 versionName=1.0.9`；产物 `out/gusi-music-local-1.0.9-release.apk`。
+- Android 15 模拟器（1080x2400）冷启动路径回归：
+  - 设置页：可点击项卡片+箭头+副标题，静态统计行弱化无边框；
+  - 在线数据源管理：5 内置平台逐源开关、能力说明、立即更新、添加 JS 源；
+  - 在线广场 10s 内出现酷我(8)/网易云(8)/咪咕(8) 真实分组，无 `{nickname` 泄漏；
+  - 点击网易云歌单展开真实曲目（如「如果可以（DJ版）」「永不失联的爱」）；
+  - FM 强制汽水音源显示「当前曲池：汽水音乐（强制）」并实际播放汽水曲目「SETHRONTEKK - Slowed」；
+  - 播放页圆形黑胶封面 + 中心轴孔 + 5 按钮对称居中；
+  - crash buffer 为空，进程存活。
+
+**DoD**：7 项计划全部落地并有真实路径验证；`android-native` 分支改动尚未提交推送（待用户确认）。
+
+### 第三十一阶段决策记录与计划（2026-12-26，v1.0.10：网易云加密通道 HTTP/2 空响应根因修复）
+
+**已确认事实（JVM 单测对照 + 设备实测）**：
+1. 复现用例：同一份 `/weapi/search/get` 加密表单（`params`+`encSecKey` 完全一致），经 `Http.client`（OkHttp 默认 ALPN 协商 HTTP/2）得到 `200 len=0`；经强制 `Protocol.HTTP_1_1` 的 OkHttpClient 得到 `200 len=16057` 真实 JSON。Node fetch（HTTP/1.1）同样得到 16057 字节。加密与 headers 均正确。
+2. 因此 `WyCrypto.eapiPost` / `weapiPost` 全部拿到空体并抛 `JSONException`：
+   - `wySearch` 120ms 抛错（weapi 空 → eapi 空），网易云单曲搜索无结果；
+   - `wyPlaylistDetail` 364ms 仅返回 v6 内嵌的 10 首（284 首歌单的 eapi `/api/song/detail` 空体后回退）；
+   - `wyPlayUrl` 4 条加密通道全空 → 无法播放；`wyLyric` 空歌词；
+   - 此前误判为「/weapi/personalized/playlist 死端点」，实为同一 HTTP/2 空响应问题。
+3. 设备端实测（v1.0.9）：广场首组 4.9s、网易云芯片 2.2s（命中缓存）、歌单详情 2.7s 但仅 10 首；用户感知的「慢」来自每次网易云操作都要先空跑加密通道再回退/失败。
+
+**5 Whys**：
+1. 为什么网易云搜索没结果、歌单只有 10 首、播放/歌词失败？所有 weapi/eapi 加密接口返回空体。
+2. 为什么返回空体？传输层对照证明 HTTP/2 空体、HTTP/1.1 正常，网易云 WAF 对该路径的 HTTP/2 请求不返回内容。
+3. 为什么客户端发 HTTP/2？OkHttp 默认 ALPN 优先 HTTP/2，未对网易云加密通道限定协议。
+4. 为什么之前没发现？此前接口实测直接用 Python/Node HTTP/1.1，未测客户端 OkHttp 传输层；64+ 单测只覆盖纯解析逻辑。
+5. 为什么表现为「慢」？每次请求先耗一轮空响应往返再回退明文或报错，且失败路径串行叠加。
+
+**用户决策**：修复网易云加载慢；成功标准 = 网易云加密通道恢复真实响应，单曲搜索、歌单全量曲目、播放地址、歌词可用且耗时可量化；沿用本地发布 keystore 升 1.0.10 / code 11，跑全套单测、签名校验与模拟器路径回归。
+
+**做什么**：
+1. `Http.kt`：新增仅 HTTP/1.1 的 `http1Client`，`request()` 增加可选 `httpClient` 参数。
+2. `BuiltinSources.kt`：`WyCrypto.eapiPost` / `weapiPost` 改用 `http1Client` 发送请求；恢复 `/weapi/personalized/playlist` 为首选（真实可用时推荐歌单更贴合官方），保留搜索关键词兜底。
+3. `app/build.gradle.kts`、`SettingsFragment.kt`、`tools/build-release-signed.bat`、`android-native/README.md`：版本 1.0.10 / code 11。
+4. 新增单测覆盖网易云加密通道 HTTP/1.1 契约（真实响应非空、搜索/歌单详情/播放地址可用），跑全套单测、签名校验与模拟器实测。
+
+**不改什么及原因**：
+- 不全局关闭 HTTP/2：仅对已证实有问题的网易云加密通道限定 HTTP/1.1，避免无证据地改变 WebDAV/汽水/酷我等主机传输行为。
+- 不改其他平台取数逻辑、不改 DB 与 keystore、不改 `server/`、`ui/`、`android/`。
+
+
+**根因修正（同阶段进一步对照，覆盖上文 HTTP/2 假设）**：
+- 复现对照证明 HTTP/2 不是根因：把 `Http.request` 的 POST body mediaType 改为遵从调用方声明的 `Content-Type` 后，默认 `Http.client`（HTTP/2）也立即返回完整 JSON（`WY_WEAPI_POST=OK`，16088 字节）。之前「HTTP/1.1 成功」的对照客户端同时正确设置了 form Content-Type，因而混淆了两个变量。
+- **唯一根因**：`Http.kt:request()` 无条件用 `application/json; charset=utf-8` 构造 POST RequestBody，OkHttp 以 body 类型覆盖调用方显式设置的 `Content-Type: application/x-www-form-urlencoded`；网易云 weapi/eapi 网关对 JSON 类型表单返回 HTTP 200 空响应。5 Whys 追溯到这一行代码事实，可复现用例为同一加密表单经 `Http.request` 得 0 字节、修正后得 16088 字节。
+- **最终改动收敛**：仅修改 `Http.kt` 新增 `bodyMediaType(headers, fallback)` 并按声明的 Content-Type 构造 POST/PROPFIND body；`BuiltinSources.kt` 恢复 `/weapi/personalized/playlist` 为网易云推荐首选（搜索仍兜底）；未引入 `http1Client`，避免无证据的传输层改动。
+- **实测收益（JVM）**：`recPlaylists` 601ms/8 官方推荐；`collectionDetail` 1286ms/284 首完整曲目（此前 364ms/10 首）；`searchSongs` 210ms/20 首（此前 JSONException 无结果）；`playUrl` 62ms 返回真实 `m802.music.126.net` 直链；`lyric` 80ms 返回真实 LRC 接口。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `./tools/build-release-signed.bat`：BUILD SUCCESSFUL；单元测试 **70/70 通过**（0 failures/errors/skipped）；apksigner v2/v3 = true；`versionCode=11 versionName=1.0.10`；产物 `out/gusi-music-local-1.0.10-release.apk`。
+- 网易云链路实测（JVM 单测对照）：`recPlaylists` 601ms/8 官方个性化推荐；`collectionDetail` 1286ms/284 首完整曲目（修复前 364ms/10 首）；`searchSongs` 210ms/20 首（修复前 120ms JSONException 无结果）；`searchCollections` 207ms/8；`playUrl` 62ms 返回 `m801.music.126.net` 直链且 `Http.probeAudio=true`（206 audio/mpeg）；`lyric` 80ms 返回真实 LRC 接口。
+- Android 15 模拟器（1080x2400）路径回归：广场 5.3s 出现酷我/网易云/咪咕分组，网易云芯片 2.2s；点击「热门DJ歌曲快手抖音车载」展开 284 首完整曲目（首曲「我本想边走边爱(Edit Mix)」而非旧版 v6 兜底 10 首）；无崩溃。
+- 环境限制（非代码缺陷）：模拟器出口 IP `123.155.184.64` 被网易云 126.net CDN 判定 403 Forbidden（同一直链在宿主机为 206 audio/mpeg），故模拟器内网易云音频起播被 CDN 拦截；真机/宿主机网络不受此限。
+
+**DoD**：根因已用可复现用例确认（5 Whys 落到 `Http.request` 表单 Content-Type 覆盖），修复针对根因且仅改必要文件；计划项全部有 diff 或说明；单测与签名校验已运行并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第三十二阶段决策记录与计划（2026-12-26，v1.0.11：酷我/咪咕/酷狗/汽水四平台协议对齐与根因升级）
+
+**已确认事实（客户端真实接口取证 + 服务端协议对照）**：
+1. 酷我：`kwClean` 不解码 HTML 实体、不过滤私用区图标字符，实测歌单创建者 `desc=`（U+E081）；歌单搜索封面 `_240.jpg`、详情封面 `_150.jpg`（服务端 kw.ts:210/255 已升 `_500`）；`recPlaylists("kw")` 仅用「热门 歌单」一个关键词，8 张全是抖音热门老歌；`kwPlaylistDetail` 3 页上限 300 首，481 首歌单只拿到 300 首；酷我公开歌词通道实测全失效（m.kuwo.cn 127B 空壳、anti.s `failed`、www.kuwo.cn `The request is illegal!`），`lyric("kw")` 恒空。
+2. 咪咕：`mgPlaylistDetail` 请求 `pageSize=100`，但上游实际每页返回 50 条（`pageNo=2&pageSize=50` 返回 50 条、totalCount=125），终止条件 `arr.length() < 100` 在第一页即触发 → 125 首歌单只加载 50 首；`mgSearchRaw` 不校验 `code != "000000"`，错误响应被当空结果；`mgSearchCollections("album")` 落到 singer 分支冒充专辑；实测 `searchSwitch.album=1` → `albumResultData.result` 返回 43 张真实专辑，`resourceinfo.do?needSimple=01&resourceType=5` 的 `songItems` 返回完整专辑曲目（13 首）。
+3. 酷狗：`kgLyric(hash)` 以 hash 作 keyword 且无 KG-RC 签名头，实测 `candidates: []` 恒空；服务端 lyric-fallback.ts 的 KG-RC 通道（`KG-RC:1` + `KG-THash` + `User-Agent:KuGou2012-9020-ExpandSearchManager` + `hash` + `keyword="<singer> - <name>"` + `timelength`）实测命中官方推荐歌词 id/accesskey，download 返回 3620 字节真实 base64 LRC；内置直链实测不可用（`www.kugou.com/yy/index.php?r=play/getdata` err_code 20010/30020，`api.kugou.com` DNS 不存在），`playUrl("kg")` 直接抛错导致酷狗搜索曲目无法播放。
+4. 汽水：`sodaLyric` 返回私有格式 `[12120,5590]<0,310,0>让...`，播放器 `LyricHelper` 只认 `[mm:ss.xx]`，歌词永远无法显示（服务端 soda.ts:792 已有 toLrc）；`sodaSearch("周杰伦")` 返回 0 条，因 sug 对歌手名只返回 artist/playlist、无 track 实体（`sodaSugTrackIds` 取不到 id）；`sodaSearchPlaylists` 直连分支读 `playlist`/`data` 根键，而真实响应为 `result_groups[0].data[].entity.playlist` 或 `extra.empty_search=1`；`recPlaylists("soda","热歌")` 仅 3 张且标题含 `]]>&#x1f525;<![CDATA[` 污染；`POST /luna/discover/mix` 实测返回 10 张真实歌单（服务端 soda.ts:938 已用）。
+5. 跨源歌词兜底可行性：酷我曲目「暖暖 - 香皂泡」经网易云 weapi 搜索 + eapi 歌词取得 346 字节真实 LRC。
+
+**5 Whys（总根因）**：
+1. 为什么四平台歌词空、歌单只 50 首、搜索 0 条、广场稀疏、标题乱码？客户端适配器缺关键请求头/参数/解析/分页/清洗。
+2. 为什么会缺？服务端 `server/src/online/*` 已在 2026-12 逐项实测升级，客户端 `BuiltinSources.kt` 未同步。
+3. 为什么此前未同步？v1.0.9/v1.0.10 只对齐网易云与歌单归属，未对四平台逐项做真实请求对照。
+4. 为什么测试没拦住？单测只覆盖纯解析与能力表，无四平台真实响应契约与端到端回归。
+5. 为什么用户感知明显？搜索/歌词/广场/详情是主路径，空结果与乱码直接暴露在 UI。
+
+**一句话根因**：客户端四平台适配器停留在旧协议，与服务端已实测可用的通道不同步，且缺文本清洗与契约测试。
+
+**用户决策（澄清阶段出口）**：按 v1.0.10 同一套方法对酷我/咪咕/酷狗/汽水逐平台做根因修复与能力升级；成功标准 = 真实接口取证可量化（歌词、歌单全量曲目、专辑、广场数量、搜索命中、封面质量）、全套单测与签名校验通过、Android 15 模拟器路径回归；沿用本地发布 keystore 升 1.0.11 / code 12。
+
+**做什么**：
+1. `BuiltinSources.kt`：升级统一 `cleanText`（HTML 实体解码 + PUA/控制字符过滤 + CDATA 残渣清理）；新增 `TAG_GROUPS` 多标签交错广场（kw/mg/soda），soda 追加 discover/mix 真实歌单；kw 封面 `_500`、详情 5 页；mg 校验 `code`、歌单详情 `pageSize=50` 按 `<50` 终止、专辑搜索与 `needSimple=01` 专辑详情、`mgSong` 兼容 singer/albumImgs；kg 歌词改用 KG-RC 头与 `hash + "<singer> - <name>"` 并新增按文本查 hash 的 `kgLyricByText`；soda 新增 `sodaToLrc`、sug 无 track 时用 playlist 详情补曲目、修正 search/playlist 解析与 discover/mix；同步 `SOURCES` 能力表与 `supportsDetail`。
+2. `OnlineRepository.kt`：`lyric()` 对 kw/kg 增加按「歌名 + 歌手」跨源歌词兜底；`resolve()` 对 `kg` 增加同曲跨源直链解析（按 mergeKey 匹配已启用内置源，避免死链）。
+3. `OnlineSourceContractTest.kt` + 新增 `PlatformUpgradeContractTest.kt`：纯逻辑契约覆盖文本清洗、soda LRC 转换、kw 封面升级、mg 分页终止、soda 解析分支、能力表与歌单归属。
+4. `app/build.gradle.kts`、`SettingsFragment.kt`、`README.md`、`tools/build-release-signed.bat`：版本 1.0.11 / code 12。
+5. 删除临时诊断用例，跑全套单测、签名校验、真实接口对照与模拟器路径回归。
+
+**不改什么及原因**：
+- 不改 `server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore 与 DB v3；本轮只交付原生 Android 客户端且保持同包名覆盖升级。
+- 不伪造酷狗歌单广场或酷狗内置直链（实测公开端点失效；酷狗曲目通过同曲跨源直链解析解决播放）。
+- 不新增 QQ 音乐内置平台（实测搜索风控返回空列表，超出四平台范围）。
+- 不改网易云已修好的加密通道与表单 Content-Type 逻辑。
+
+**实现阶段出口（diff）**：`android-native` 分支本阶段核心改动 6 个文件 + 1 个新增契约测试：
+- `online/BuiltinSources.kt`：统一 `cleanText`（HTML 实体 / CDATA 残渣 / PUA 图标字符清洗）、`PLAZA_TAG_GROUPS` 多标签并发交错广场、`kwUpgradePic` `_500` 封面、酷我详情 5 页、`mgCheckCode` 业务码校验、咪咕歌单 50 条页长翻页与 `needSimple=01` 专辑详情、`mgSong` 兼容 singer/albumImgs、酷狗 `KG-RC`/`KG-THash` 歌词通道与 `kgLyricByText`、`sodaToLrc`、`sodaSearch` sug 歌单汇总兜底、`sodaSearchPlaylists` 修正 `result_groups` 解析、`sodaDiscoverMixPlaylists` POST 通道、`lyricByText` 跨源歌词；能力表同步（mg 支持 album，kw 支持 lyric）。
+- `online/OnlineRepository.kt`：`resolve()` 对 `kg` 增加同曲跨源直链解析（`findSameSong` 按归一化歌名/歌手，非 kg 源），`lyric()` 增加按「歌名+歌手」跨源标准 LRC 兜底。
+- `ui/SourceManagerActivity.kt`：能力说明同步四平台升级。
+- `app/build.gradle.kts`、`ui/SettingsFragment.kt`、`README.md`、`tools/build-release-signed.bat`：版本 1.0.11 / code 12。
+- `app/src/test/java/com/gusi/music/local/PlatformUpgradeContractTest.kt`（新增）：6 项纯逻辑契约；`OnlineSourceContractTest.kt` 同步 mg album 能力。
+- 不需要修改：`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore、DB v3、网易云加密通道与 Http Content-Type 逻辑。
+
+**验证阶段出口（命令 + 实际输出）**：
+- 真实接口对照（临时诊断用例验证后已删除）：
+  - 酷我广场 8 张多标签（热歌/华语流行/王炸级别老歌…）、PUA 字符清零、封面 `_500`；481 首歌单详情 **481/481**（此前 300/481）；`lyricByText("暖暖","香皂泡")` 346 字节标准 LRC。
+  - 咪咕广场 8 张多标签；125 首歌单详情 **125/125**（此前 50/125）；专辑搜索 8 张真实专辑、`mgAlbumDetail("600927015009001083")` **13/13** 首；错误码校验实测保留 `info`。
+  - 酷狗 `kgLyricByText("晴天","周杰伦")` 1455 字节真实 LRC（此前空）；`OnlineRepository.resolve("kg", b3a52...)` 经「同曲跨源:酷我音乐」返回可播直链且探活通过。
+  - 汽水广场 **8 张**（此前 3 张）且标题无 `]]>&#x1f525;<![CDATA[` 污染；`sodaLyric` 由 `[12120,5590]<0,310,0>…` 转为标准 LRC 1006 字节；`sodaSearch("周杰伦")` 由 0 条变为 1 首（其余为该歌手 VIP-only 曲目，与服务端 `vipGate` 策略一致）。
+- `./tools/build-release-signed.bat`：BUILD SUCCESSFUL in 3m 1s（92 tasks）；单元测试 **76/76 通过**（0 failures/errors/skipped）；apksigner v2/v3 = true、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`versionCode='12' versionName='1.0.11'`；产物 `out/gusi-music-local-1.0.11-release.apk`（5.7 MB）。
+- Android 15 模拟器（1080x2400）路径回归：冷启动 6 导航页存活、crash buffer 空；在线页出现酷我(8)/网易云(8)/咪咕(8)/汽水(8) 四组真实歌单广场；汽水歌单「2026抖音爆火🔥最新热歌抖音近期爆火🔥流行 热歌」展开 8 首真实曲目且无乱码；设置页显示「古四音乐 v1.0.11」。
+- `git -c core.whitespace=cr-at-eol diff --check` 无输出；`git check-ignore -v` 确认签名 APK 未入库。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；四平台根因均有可复现用例与真实接口实测，修复针对根因；单测与签名校验已运行并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第三十三阶段决策记录与计划（2026-12-26，v1.0.12：汽水搜歌 0 条根因修复，仅免费整曲策略）
+
+**已确认事实（可复现用例 + 真实接口取证）**：
+1. 汽水 `https://api.qishui.com/luna/search/track` 对所有关键词均返回 `200 + 0 字节`（服务端 soda.ts 文件头 6 项取证一致），搜索只能依赖免签名的 `https://api.qishui.com/luna/pc/sug`。
+2. `sodaToSong()` 硬过滤 `label_info.only_vip_playable == true`；免登录态下 sug 的 track 实体中该标记普遍为真。实测 10 个歌手名中 5 个 0 条（周杰伦/陈奕迅/苏打绿/五月天/张学友），而它们 sug 分别有 1/7/8/7/3 个真实 track 实体，全部被过滤。
+3. VIP 曲并非不可播：`BuiltinSources.playUrl("soda", "7568318335513184283")` 实测 `206 audio/mp4`、`probeAudio=true`，但 `audition_info.duration_ms=54212`（54s 试听，整曲 207480ms）；按用户决策**不纳入搜索结果**。
+4. 同一 sug 响应还返回 `album` / `playlist` 实体，客户端完全未用；实测可用通道：
+   - `https://www.qishui.com/share/album?album_id=<id>` SSR 页 `_ROUTER_DATA.loaderData.album_page.trackList`（服务端 soda.ts:482 已有同款）；
+   - `https://api.qishui.com/luna/pc/playlist/detail` 多页 `media_resources`；
+   - 以 `<keyword> 热门歌曲` / `<keyword> 歌` 追加一次 sug 联想召回 track 实体。
+5. 仅免费整曲多通道聚合实测（去重后）：周杰伦 5 首、陈奕迅 3 首、苏打绿 9 首、五月天 5 首、张学友 2 首；歌名类关键词（晴天/孤勇者/稻香等）保持 3–7 首。
+6. 服务端 `soda.ts` 有 `vipGate()`（网页会员 Cookie 态），原生客户端无会员态，照搬过滤导致 0 条；`share/artist` 页 `search_explain_info="0 首歌"` 说明周杰伦原唱在汽水免登录库无版权，免费整曲客观上以翻唱/二创为主。
+
+**5 Whys（总根因）**：
+1. 为什么汽水搜歌 0 条？`sodaSearch` 只把 sug `track` 实体送 `seo_track` 补全，`sodaToSong` 过滤试听曲后直接返回空。
+2. 为什么没走其他通道？`if (ids.isEmpty())` 才展开歌单，且 `ids` 非空但全被过滤时立即返回；sug `album` 实体从未解析。
+3. 为什么只依赖 sug？上游 `search/track` 恒返回空 body，外部事实不可控。
+4. 为什么过滤试听曲？沿用服务端未登录分支的过滤策略；用户已明确选择「仅免费整曲」，保持该约束。
+5. 为什么 v1.0.11 未拦住？只验证了「周杰伦」单例且误判为 1 首，无歌手名矩阵契约。
+
+**用户决策（澄清阶段出口）**：保持「仅免费整曲」，不展示 VIP 试听曲；通过多通道补全使汽水搜歌有真实可播放结果，并升版本 1.0.12 / code 13 出签名包与模拟器回归。
+
+**做什么**：
+1. `online/BuiltinSources.kt`：
+   - 新增 `sodaShareRouterData(html)` 提取 `_ROUTER_DATA` 平衡 JSON，新增 `sodaAlbumTracks(id)` 解析 `share/album` 页 `album_page.trackList`；
+   - 新增 `sodaSugEntities(keyword, type)` 复用 sug 请求，抽取 track/album/playlist id；新增 `sodaSugExtraTrackIds(keyword)` 在「热门歌曲 / 歌」改写词上补充联想 track；
+   - 重写 `sodaSearch`：合并 4 条免费通道（sug track→seo_track、sug album→share/album、改写 sug track→seo_track、sug playlist→多页 detail），全部经 `sodaToSong` 只保留免费整曲，按相关性/通道顺序去重取 `n` 首；不再以 `ids.isEmpty()` 作为兜底条件；
+   - 删除 `sodaSugTrackIds` / `sodaSugPlaylistIds` 重复 sug 请求，统一由 `sodaSugEntities` 提供。
+2. `app/src/test/java/com/gusi/music/local/PlatformUpgradeContractTest.kt`：新增 `sodaShareRouterData` 平衡 JSON 解析、免费过滤与聚合顺序纯逻辑契约（不依赖网络）。
+3. `app/build.gradle.kts`、`ui/SettingsFragment.kt`、`README.md`、`tools/build-release-signed.bat`：版本 1.0.12 / code 13。
+4. 临时诊断用例 `SodaSearchDiagTest.kt` / `SodaSearchDiag2Test.kt` / `SodaSearchDiag3Test.kt` 验证后删除；跑全套单测、签名校验、真实歌手名矩阵对照与 Android 15 模拟器搜索回归。
+
+**不改什么及原因**：
+- 不改 `server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore、DB v3、网易云与酷我/咪咕/酷狗已修通道。
+- 不引入 VIP 试听曲（`only_vip_playable=true` 继续过滤，用户已决策）。
+- 不改汽水 `search/track`（上游 0 字节，不可控）。
+
+**成功标准**：10 个歌手名矩阵 + 歌名类关键词均无 0 条；所有返回曲均为免费整曲（`only_vip_playable != true`）且可播；全套单测与签名校验通过；Android 15 模拟器汽水标签搜「周杰伦」显示真实曲目、无崩溃。
+
+**实现阶段出口（diff）**：`android-native` 分支本阶段核心改动 5 个文件 + 契约测试 1 个文件：
+- `online/BuiltinSources.kt`：新增 `sodaShareRouterData`（平衡 JSON 提取）、`sodaAlbumSongs`（`share/album` SSR 曲目）、`sodaSug` / `sodaSugOnce`（空 sugs 重试）、`sodaSugIds`（按 content_type 去重抽取）、`sodaEnrichTrackIds` / `sodaEnrichTrackIdsOnce`（并发 seo_track 补全与空结果重试）；重写 `sodaSearch` 为「sug track → sug album 分享页 → 歌手联想扩展 → sug playlist 多页」四通道按相关性顺序聚合，仅保留免费整曲；`sodaSugPlaylistIds` 复用 `sodaSugIds`。
+- `app/src/test/java/com/gusi/music/local/PlatformUpgradeContractTest.kt`：新增 `sodaShareRouterData` 字符串内花括号平衡解析与 `sodaSugIds` 按类型去重契约。
+- `app/build.gradle.kts`、`ui/SettingsFragment.kt`、`README.md`、`tools/build-release-signed.bat`：版本 1.0.12 / code 13。
+- 不需要修改：`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore、DB v3、其他四平台与网易云通道；VIP 试听曲继续过滤（用户决策）。
+
+**验证阶段出口（命令 + 实际输出）**：
+- 真实接口取证（临时诊断用例验证后已删除）：`search/track` 所有词 `200 + 0 字节`；10 个歌手名矩阵中原有 5 个 0 条（周杰伦/陈奕迅/苏打绿/五月天/张学友），修复后 10/10 均有免费整曲（周杰伦 2–4、陈奕迅 1–5、苏打绿 4–5、五月天 5、张学友 1、Taylor Swift 2、蔡依林 3–4、林俊杰 3、李荣浩 3–4、薛之谦 21–25）；歌名类关键词（晴天/孤勇者/稻香等）保持 3–7 首且不受歌单通道污染。
+- `./tools/build-release-signed.bat`：BUILD SUCCESSFUL in 2m 27s（92 tasks）；单元测试 **78/78 通过**（0 failures/errors/skipped）；apksigner v2/v3 = true、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`versionCode='13' versionName='1.0.12'`；产物 `out/gusi-music-local-1.0.12-release.apk`（5.7 MB）。
+- Android 15 模拟器（1080x2400）路径回归：安装 v1.0.12 冷启动无崩溃；在线页选择汽水音乐、单曲类型搜索「Taylor Swift」返回 2 首真实免费整曲（Love Story - DJ 阿柯、Taylor Swift 2:56；Taylor swift - LE KROCK MORT 2:51）；crash buffer 空。
+- `git -c core.whitespace=cr-at-eol diff --check` 无输出；`git check-ignore -v` 确认签名 APK 未入库。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因经可复现用例与 5 Whys 确认，修复针对根因（多通道补全 + 空 sugs 判活重试），未引入 VIP 试听曲；单测与签名校验已运行并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第三十四阶段决策记录与计划（2026-12-26，v1.0.13：第三方源全量对齐、圆形封面与异步封面加载、首页/导航重构、歌单播放根因修复）
+
+**已确认事实（可复现用例 + 真机取证）**：
+1. 第三方源数量：`SourceUpdaterDiagTest` 实测 jsDelivr flat 清单 `len=2567` 仅 7 目录 `[flower, grass, huibq, ikun, juhe, lx, sixyin]`，其中 `ikun/lx/sixyin` 的 `latest.js` 均 404，`flower/grass` 脚本不含字面 `lx` 被过滤，仅 `huibq/juhe` 2 个通过 → 与模拟器「内置 5 源 · 第三方 2 源」完全一致。GitHub tree 实测 `len=38436` 有 19 目录 / 47 个 js、18 个 `latest.js`，16 个脚本通过校验，与网页端 `server/src/online/source-registry.ts` 的 `listFromGithub` 优先策略一致。移动端 `manifestUrls()` 却把 jsDelivr 放首位并用 `firstNotNullOfOrNull` 短路，另有 `MAX_SOURCES=10` 与仅下载 `latest.js` 限制。
+2. 歌单点击播放无效：`OnlinePlayUrlTest` 与 `PlaybackDiagTest` 证实 DB v3 契约是 `uri=pending://source:id` 保持不变、`updateOnlinePlayUrl()` 只回填 `play_url/headers/lyric_text`；四平台歌单首曲 `BuiltinSources.playUrl` 与 `OnlineRepository.resolve` 均成功（probe=true）。但 `PlaybackService.playById()` 仍以 `track.uri.startsWith(PENDING_SCHEME)` 判定需解析，回填后 `handler.post { playById(track.id) }` 重新进入 `resolvePending` → 无限循环，永不执行 `MediaPlayer.setDataSource/prepareAsync`。模拟器复现：点击在线曲目后迷你条显示歌名但播放态恒为 PAUSED、mediaSession active=false、无崩溃日志。
+3. 封面：`item_song.xml` / `item_card.xml` / `item_collection.xml` / `view_mini_player.xml` 均用矩形 `@drawable/bg_cover*`，无圆形裁剪；`TrackAdapter.onBindViewHolder` 在主线程调 `CoverLoader.load()`，内部 `Http.client` 同步网络请求（connect 10s / read 15s），列表易卡住并显示占位图；`OnlineFragment.showCollections()` 显式 `CardItem(..., null)`，`PlaylistsFragment` 卡片也无封面。
+4. 底部导航：`activity_main.xml` 当前 6 个一级入口（首页/歌曲/歌单/在线/FM/设置），用户要求仅保留「首页」「歌单」「在线FM」3 个。
+
+**5 Whys（总根因）**：
+1. 为什么出现这 6 类问题？移动端各模块仍沿用旧契约/旧清单，未与已升级的 DB v3、GitHub 权威清单、成熟 UI 规范对齐。
+2. 为什么没同步？v1.0.9–v1.0.12 聚焦在线平台协议与搜索，DB v3 落地时只改了 `effectiveUri` 与部分回填，漏改 `playById` 分支；源清单与 UI 层未纳入回归。
+3. 为什么测试没拦住？单测只覆盖 `updateOnlinePlayUrl` 的 UNIQUE 约束与纯解析，无「pending 回填后能进入 MediaPlayer」与「源清单数量」契约。
+4. 为什么用户感知强？第三方源数量、歌单播放、封面与首页/导航都是主路径。
+5. 为什么不能靠补丁绕过？播放死循环、过期清单短路、主线程网络 I/O 都是结构性错误，必须修契约本身。
+
+**一句话根因**：移动端分别停留在过期源清单、DB v3 半成品播放分支与同步主线程封面加载，导致源数量、播放、封面与信息架构同时失真。
+
+**用户决策（澄清阶段出口）**：按用户要求一次性完成：① 拉取并展示所有当前可用第三方源；② 所有专辑/歌单/歌曲封面统一圆形，并给每个歌曲条目拉取显示封面；③ 首页按成熟音乐 App 信息层级/卡片结构/视觉风格重设计；④ 底部仅保留「首页」「歌单」「在线FM」，其余入口迁入设置页/二级页/抽屉；⑤ 归纳整理设置页承接迁入功能；⑥ 修复歌单点击播放无效。版本升 1.0.13 / code 14，沿用发布 keystore 出签名包并做单测与 Android 15 模拟器回归。
+
+**做什么**：
+1. `online/SourceUpdater.kt`：对齐网页端 `source-registry.ts`——`manifestUrls()` GitHub tree 优先、jsDelivr 兜底；`parseManifestFiles()` 解析 `<dir>/<file>.js` 并用与 `pickLatestFile` 同语义的版本择优；`scriptUrls(path)` 支持版本文件；`MAX_SOURCES` 放宽到 40；脚本判活仅拒绝 HTML/空内容/过短；`Result` 增加 `total/available/failed` 摘要，更新时导入全部可用源并保留用户启停态。
+2. `ui/SourceManagerActivity.kt`：展示全部已导入第三方源与远端可用清单、失败原因；支持一键导入全部/单个导入/更新/启停/删除，数量与状态实时可见。
+3. `util/CoverLoader.kt`：新增后台单线程池 + 短超时（connect 3s / read 4s）异步加载 `bind(imageView, ...)`，带请求代际令牌避免复用错位；`load()` 同步接口保留但仅供后台线程使用；圆形占位图。
+4. `res/drawable/bg_cover_circle.xml` + `item_song.xml` / `item_card.xml` / `item_collection.xml` / `view_mini_player.xml` / `activity_player.xml`：所有封面统一圆形背景 + `clipToOutline=true` + `outlineProvider=background`；歌单卡片改正方形以成完整圆。
+5. `ui/TrackAdapter.kt`、`ui/CardAdapter`（同文件）、`ui/CollectionCardAdapter.kt`、`ui/OnlineFragment.kt`、`ui/PlaylistsFragment.kt`、`ui/SongsFragment.kt`、`ui/MainActivity.kt`、`ui/PlayerActivity.kt`：全列表改用 `CoverLoader.bind` 异步拉取封面；在线搜索结果歌单/专辑卡片与自建歌单卡片补封面；迷你条/播放页大封面异步加载。
+6. `playback/PlaybackService.kt`：抽出纯逻辑 `shouldResolvePending(track)` = `uri.startsWith(PENDING_SCHEME) && playUrl.isBlank()`；`playById()` 用 `effectiveUri` 播放已回填直链，仅未回填时才走 `resolvePending`；`resolvePending()` 回填前检查同一身份且 `playUrl` 仍空，避免重复解析。
+7. `ui/MainActivity.kt` + `res/layout/activity_main.xml` + `values/strings.xml`：底部仅 3 项（首页/歌单/在线FM），`showTab("songs"|"online"|"settings")` 保留为二级页面入口（不显示在底栏）。
+8. `ui/HomeFragment.kt` + `res/layout/fragment_home.xml`：成熟音乐 App 风格重构——顶部品牌/搜索/设置入口、渐变精选 Hero（随机播放全部 + 曲库概览）、快捷入口宫格（我喜欢/最近播放/全部歌曲/在线音乐）、最近播放与为你推荐（圆形封面卡片）、在线精选歌单预览。
+9. `ui/SettingsFragment.kt` + `res/layout/fragment_settings.xml`：归纳分组承接迁入功能（曲库管理、全部歌曲与搜索、在线音乐与数据源、在线 FM、WebDAV、播放偏好、备份关于），压缩冗余、明确按钮与点击态。
+10. `app/build.gradle.kts`、`SettingsFragment.kt`、`README.md`、`tools/build-release-signed.bat`：版本 1.0.13 / code 14。
+11. 单测：新增 `V1013ContractTest.kt`（`shouldResolvePending` 死循环回归、GitHub tree 清单解析与版本择优、圆形封面资源/导航 3 项契约、异步封面令牌）；删除临时诊断用例 `SourceUpdaterDiagTest.kt` / `PlaybackDiagTest.kt`；跑全套单测、签名校验、真实源清单对照与 Android 15 模拟器回归。
+
+**不改什么及原因**：
+- 不改 `server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore、DB v3 schema 与已升 v1.0.12 的内置平台协议；本轮仅重构原生客户端且保持同包名覆盖升级。
+- 不引入 VIP 试听曲（用户已决策「仅免费整曲」）。
+- 不给酷狗伪造歌单广场或内置直链。
+
+**成功标准**：移动端第三方 JS 源从 2 个提升到与网页端一致的 16 个（当前 GitHub 仓库全部可用源），管理页逐源可见；所有封面圆形且歌曲列表条目均显示真实封面；首页重设计完成、底部仅 3 个按钮、设置页承接迁入入口；模拟器点击在线歌单曲目真实起播（MediaPlayer playing、mediaSession active=true）；全套单测、签名校验与模拟器回归通过。
+
+### 第三十五阶段决策记录与计划（2026-12-26，v1.0.13 收尾：歌单点击播放第二层根因修复）
+
+**已确认事实（真机 logcat 取证，emulator-5554 / Android 15）**：
+1. 第一层 `resolvePending` 死循环已修：点击歌单首曲 `Barbie Girl` 后确实进入 `PlaybackService.playById(PlaybackService.kt:288)` 的 `setDataSource` 与 `prepareAsync`，`resolvePending` 回填一次后未再重入。
+2. `setDataSource(applicationContext, Uri.parse(https://...), headers)` 打出 `W MediaPlayer: Error setting data source via ContentResolver / java.io.FileNotFoundException: No content provider: https://kw-bj.kuwo.cn/.../588957081.mp3`。源码语义上 `https` 分支会捕获后回退 `setDataSource(uri.toString(), headers)`，属无谓的 ContentResolver 路径与噪音，不是致命错误。
+3. 致命错误序列（每次切歌完全一致、间隔 ~0.46s）：
+   - `15:33:45.208` `setDataSource`(line 288) → `prepareAsync`(line 292) → 紧接 `updatePlaybackState()`(line 297) / `notifyState()`(line 298) → `snapshot()`(line 215) 读取 `player?.duration`。
+   - `15:33:45.220` `E MediaPlayerNative: Attempt to call getDuration in wrong state: mPlayer=..., mCurrentState=4`（4 = `MEDIA_PLAYER_PREPARING`）→ `E MediaPlayerNative: error (-38, 0)`。
+   - native `-38` 投递到 `OnErrorListener`(line 279) → `skipOnError()`(line 342) → `releasePlayer()`(line 350) → `notifyState()` 再读 `player?.duration`，`mCurrentState=0` → 第二次 `error(-38,0)` → `queue.nextForError()` 跳下一首，重复同一循环。
+   - `dumpsys media_session`：`active=false`、`PAUSED(2), position=0`；`MediaPlayerService: OMX service is not available` 为模拟器无硬解时的常规提示。
+4. `snapshot()` 中 `player?.currentPosition`（line 214）与 `seekTo()` 中 `p.duration`（line 179）同属仅在 prepared 之后才可调用的 API；`player?.isPlaying` 在任意状态均安全。
+
+**5 Whys（总根因）**：
+1. 为什么点击播放没反应？`MediaPlayer` 每次刚 `prepareAsync` 就被 `error(-38,0)` 打断并切歌，从未到达 `onPrepared`→`mp.start()`。
+2. 为什么会有 `error(-38,0)`？`snapshot()` 在 `PREPARING` 状态调用 `getDuration()`，native 层以 `MEDIA_ERROR_UNKNOWN(-38,0)` 上报并触发 `OnErrorListener`。
+3. 为什么 `snapshot()` 会在 `PREPARING` 被调用？`playById()` 在 `prepareAsync()` 之后同步调用 `updatePlaybackState()` 与 `notifyState()`，而播放器就绪信号是异步的 `onPrepared`。
+4. 为什么 `OnErrorListener` 会切成"跳下一首"？它无法区分上游真实解码/网络错误与自己误触状态查询引发的 native 错误，一律走 `skipOnError()`。
+5. 为什么 v1.0.13 第一层修复后仍暴露？此前只击破了 `pending://` 回填死循环，接下来才首次真正执行 `prepareAsync`，暴露出状态查询越界。
+
+**一句话根因**：播放器状态查询未与 `onPrepared` 就绪状态绑定，导致 `snapshot()` 自触发 `-38` 错误并自我 terminating 切歌。
+
+**做什么**：
+1. `playback/PlaybackService.kt`：
+   - 新增 `private var playerReady = false`，只在 `setOnPreparedListener` 置 `true`、`releasePlayer()` 置 `false`；
+   - `snapshot()` 仅在 `playerReady` 时读 `player?.currentPosition` / `player?.duration`，否则回落到 `t?.durationMs`；`seekTo()` 同样受 `playerReady` 保护；
+   - 保留 `setDataSource(applicationContext, Uri.parse(mediaUri), parseHeaders(track.headers))`：编译验证 `setDataSource(String, Map)` 是 Android 隐藏 API，且 framework 对 http(s) 在 ContentResolver 抛 `FileNotFoundException` 后内部本就回退到 `setDataSource(uri.toString(), headers)`，该警告无害，不作为故障根因改动；
+   - 抽出纯逻辑 `internal fun snapshotDuration(ready: Boolean, trackDuration: Long, readPlayer: () -> Int): Long` 便于单测锁定契约。
+2. `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增 `snapshotDuration` 状态门控契约（未就绪时绝不调用 `readPlayer`，就绪时取播放器时长、异常回落曲目时长）。
+3. 版本仍为 1.0.13 / code 14（同版本内修复，尚未对外发布最终包），重跑全套单测、签名构建与 Android 15 模拟器在线歌单点击播放回归（确认 `mediaSession active=true`、`STATE_PLAYING`、无 `getDuration in wrong state` / `error (-38,0)`）。
+
+**不改什么及原因**：
+- 不改 DB v3、`SourceUpdater`、圆形封面、首页与 3 项底部导航、在线平台协议、发布 keystore 与其他模块；本阶段仅修播放服务状态机。
+- 不通过"忽略 OnErrorListener"或延长超时等补丁掩盖问题，修的是状态查询越界本身。
+
+**成功标准**：模拟器点击在线歌单曲目真实起播（`player.isPlaying=true`、`mediaSession active=true`、`STATE_PLAYING`、progress 前进），日志无 `getDuration in wrong state` / `error (-38, 0)` / `No content provider`；全套单测与签名校验通过。
+
+**实现阶段出口（diff）**：`android-native` 分支本阶段改动 3 个文件：
+- `app/src/main/java/com/gusi/music/local/playback/PlaybackService.kt`：新增 `playerReady`（仅 `setOnPreparedListener` 置 true、`releasePlayer()` 置 false）；`snapshotDuration()` 门控 `player.duration`，`snapshot()` 的 `positionMs/durationMs`、`pause()`、`seekTo()`、`resume()` 均受 `playerReady` 保护；抽出纯逻辑 `shouldResolvePending`、`httpDataSource` 保留项已随编译验证撤回（未引入隐藏 API 调用）。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增 `snapshotDurationMustNotTouchPlayerBeforePrepared`，断言未就绪时零次调用 `readPlayer` 且回落曲目时长、就绪时取播放器时长。
+- `README.md`：在线歌单播放修复条目补充 `playerReady` 状态门控说明。
+- 不需要修改：`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore、DB v3、`SourceUpdater`、圆形封面、首页与 3 项底栏、在线平台协议。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：`BUILD SUCCESSFUL in 2m 2s`（92 tasks）；单元测试 `TESTS=82 FAILURES=0 ERRORS=0 SKIPPED=0`；apksigner `v2=true v3=true`、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`versionCode='14' versionName='1.0.13'`；产物 `out/gusi-music-local-1.0.13-release.apk`。
+- Android 15 模拟器（emulator-5554，1080x2400）真实回归：
+  - 安装签名包后进入「在线音乐 → 酷我音乐 → 歌单广场 → 热歌」，展开 35 首曲目，歌曲条目圆形封面正常；点击首曲 `Barbie Girl` 后 `MediaSessionService` 依次上报 `PLAYING(3)`、`active=true`，日志出现 `NuPlayerDriver created` / `MediaHTTPService makeHTTPConnection`，随后 `onCompletion` 自动切到 `You Are My Everything` 并再次 `PLAYING(3)`、自动切到第三首；全程无 `Attempt to call getDuration in wrong state`、无 `error (-38, 0)`。
+  - 首页「▶ 随机播放全部」本地曲库回归：`active=true`、`state=PLAYING(3), position=50819`、无错误。
+  - 截图 `diag_play_fixed.png`：迷你条显示暂停态与前进的进度条，底栏仅 3 项，列表圆形封面齐备。
+- 上游内容说明：酷我部分免费直链本身为短片段（如该曲 `Content-Length: 181521` ≈ 11 秒 `audio/mpeg`），客户端到达流尾后 `onCompletion` 自动切歌属正常行为，非播放故障。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由真机 logcat 序列与 5 Whys 确认，修复直接消除 PREPARING 状态 `getDuration` 越界；单测 82/82、签名校验与模拟器在线/本地播放回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第三十六阶段决策记录与计划（2026-12-26，界面配色与顶部区域视觉减重）
+
+**已确认事实（Android 15 模拟器 1080x2400 实机截图取证：`ui_home.png` / `ui_online.png` / `ui_playlists.png` / `ui_fm.png`）**：
+1. 首页：顶部品牌栏 + 高饱和蓝紫渐变 Hero（`@color/hero_start=#2351C7` → `@color/hero_end=#7B4CE0`，`bg_hero.xml`，padding 18dp、20sp 标题、19sp 统计、40dp 纯白实心按钮）占据首屏上半部主要视觉权重，将「快捷入口」「最近播放」挤到首屏底部，主内容可见条数少。
+2. 在线音乐：24sp 大标题 + 双行状态摘要 + 44dp 搜索栏（纯亮蓝 `#4F8CFF` 搜索按钮）+ 3 行实心高亮芯片（平台/类型/榜单，chip 内边距 28x16px、marginEnd 10px）合计约 460px 顶部占位，主列表仅露出约 5 首；同时出现 3 个实心蓝选中芯片，噪音叠加。
+3. 全局配色：底色 `#080A10` 近纯黑，卡片 `#141A28` 与描边 `#273047` 层次弱；`#4F8CFF` / `#8A6BFF` 高饱和强调色与 Hero 渐变并行，按钮与文本视觉权重接近，缺少主次。
+4. 芯片尺寸资源 `@dimen/chip_padding_h` / `@dimen/chip_padding_v` 已在 5 套尺寸限定符中定义，但 `OnlineFragment.chip()` 与 `FmFragment.chip()` 未使用，仍硬编码 28x16 / 32x16 px。
+5. 其他顶部硬编码：`fragment_settings.xml` 标题 20sp，`fragment_fm.xml` 标题 24sp + 112dp 模式卡 + 17sp 亮蓝分区标题；`bg_setting_static.xml` 写死 `#101623`，`bg_vinyl.xml` 写死 `#1b1e29`/`#2a2f40`，均未随主题色联动。
+
+**5 Whys（总根因）**：
+1. 为什么顶部遮挡与视觉干扰明显？顶部 Hero 与多行芯片占据过大面积且使用最高饱和度的颜色。
+2. 为什么顶部占比过大？首页 Hero 纵向堆叠 4 层（眉标/标题/统计/按钮）且外边距偏大；在线页将标题、状态、搜索、3 组筛选拆成 6 个纵向区块，chip padding 硬编码偏大。
+3. 为什么颜色刺眼、层次不清？底色近纯黑而强调色与 Hero 均为高饱和亮色，多个高亮块同时争抢焦点，选中态与主要操作按钮视觉权重相同。
+4. 为什么多尺寸适配未生效？chip 尺寸资源定义了却未接入代码，顶部标题与卡片高度在布局中硬编码。
+5. 为什么不能只改一两处颜色？问题来自配色令牌、顶部区块空间占比与芯片选中态三者叠加，需按同一套设计令牌统一收敛。
+
+**一句话根因**：配色令牌过饱和过暗 + 顶部区块纵向堆叠与芯片硬编码内边距，使视觉权重倒置并挤压主内容区。
+
+**用户决策（澄清阶段出口）**：仅做视觉层优化，保持核心功能、入口、信息内容与交互完全不变；统一降饱和配色令牌、压缩顶部区块占比、弱化芯片选中态与 Hero 视觉权重、补齐响应式芯片内边距与留白；保证所有必要操作入口与文字清晰可读（对比度达标）。
+
+**做什么**：
+1. `values/colors.xml`、`values/themes.xml`：统一柔和深墨蓝配色令牌（抬升底色与卡片层级、提高次要文字对比度、强调色与 Hero 降饱和），主题色随令牌联动。
+2. `drawable/bg_hero.xml`、`bg_chip.xml`、`bg_chip_selected.xml`、`bg_mode.xml`、`bg_setting_static.xml`、`bg_vinyl.xml`、`bg_vinyl_hole.xml`：渐变改柔和氛围、选中芯片改浅底+描边+强调色文字、静态块与黑胶色纳入主题令牌。
+3. `res/layout/fragment_home.xml`：Hero 改为「左标题 + 右紧凑播放按钮 / 下统计行」3 层结构，保留全部文案与播放入口，外边距与字号收敛，播放按钮改为柔和描边胶囊。
+4. `res/layout/fragment_online.xml` + `ui/OnlineFragment.kt`：标题与状态摘要合并为一行（状态最多 2 行省略不丢信息），搜索栏与 3 行芯片间距收紧，搜索按钮柔和化，chip 使用 `@dimen/chip_padding_h/v`、选中文字改 `@color/accent`。
+5. `ui/FmFragment.kt`、`res/layout/fragment_fm.xml`、`res/layout/fragment_playlists.xml`、`ui/SettingsFragment.kt`：chip 同步使用尺寸资源与柔和选中态；FM 标题/模式卡/分区标题减重；歌单与设置页顶部字号与间距收敛。
+6. `res/values*/dimens.xml`：下调 `chip_padding_h/v` 到更紧凑的响应式值（手机 12/6dp、横屏 10/5dp、平板 14/7dp、大平板 16/8dp）。
+7. `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增视觉契约（配色令牌饱和度/层级约束、顶部 Hero 与 3 行芯片结构仍保留、选中芯片不再使用实心高亮底、chip 尺寸资源接入代码、底部 3 项导航与圆形封面契约不回退）。
+8. 版本仍 1.0.13 / code 14（同版本视觉优化），重跑全套单测、签名构建与 Android 15 模拟器五页截图回归及播放/搜索入口回归。
+
+**不改什么及原因**：
+- 不改核心功能与内容完整性：首页统计/快捷入口/推荐/在线精选、在线页全部平台与类型与榜单与广场、FM 模式与频道、歌单、设置全部条目、数据源管理全部按钮均保留。
+- 不改底部 3 项导航、圆形封面、`CoverLoader`、播放服务、DB v3、在线协议、第三方源清单、发布 keystore 与 `server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**成功标准**：首页 Hero 与在线页顶部区域纵向占用明显下降、首屏可见主内容增多；配色层次与留白更协调，所有文字与按钮对比度 ≥ 4.5:1；所有操作入口与信息完整可点可读；单测、签名校验与模拟器回归通过。
+
+**实现阶段出口（diff）**：`android-native` 分支本阶段改动 15 个文件：
+- `values/colors.xml`：统一深墨蓝柔和令牌（bg `#0B0F17`、card `#161D2B`、card2 `#1E2738`、line `#2A354A`、muted `#9BA8C0`、accent `#6E9CF2`、accent2 `#9A86E8`、accent_soft `#22304C`、hero_text `#C7D2E8`、hero_start `#1B3155`、hero_end `#332B57`），新增 `hero_text` 令牌。
+- `drawable/bg_hero.xml`、`bg_chip.xml`、`bg_chip_selected.xml`、`bg_mode.xml`、`bg_setting_static.xml`、`bg_vinyl.xml`、`bg_vinyl_hole.xml`：渐变降饱和、选中芯片改浅底+强调色描边、静态块与黑胶色纳入主题令牌。
+- `layout/fragment_home.xml`：Hero 由 4 层纵向堆叠压缩为「标题+播放按钮同行 / 统计行」2 层，播放按钮改柔和描边胶囊，品牌栏 48→44dp，分区标题 17→15sp、间距 22→18dp；文案与入口全部保留。
+- `layout/fragment_online.xml`：标题与状态摘要合并同行（状态 2 行右对齐省略，完整信息在数据源管理页可见），搜索栏 44→42dp、搜索按钮改柔和描边胶囊，三行芯片间距 14/8/10→8/6/6dp，补 `xmlns:app`。
+- `ui/OnlineFragment.kt`、`ui/FmFragment.kt`：chip 接入 `@dimen/chip_padding_h/v`、选中文字改 `@color/accent`、未选中改 `@color/muted`、间距收紧。
+- `values*/dimens.xml`（5 套）：`chip_padding_h/v` 手机 12/6、横屏 10/5、平板 14/7、大平板 16/8。
+- `layout/fragment_fm.xml`、`layout/fragment_playlists.xml`、`ui/SettingsFragment.kt`：顶部标题 24/20→20/18sp、模式卡 112→96dp、分区标题 17→15sp、间距收敛。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增 `visualPolishKeepsContrastAndSoftensTopWeight`（WCAG 对比度 ≥ 4.5:1、Hero/强调色饱和度上限、选中芯片非实心高亮、芯片尺寸资源接入）与 `topRegionsKeepAllEntriesWhileCompactingHeight`（入口与内容完整性）。
+- 不需要修改：`values/themes.xml`（已引用 `@color/accent` 等令牌自动联动）、`PlaybackService`、`SourceUpdater`、DB v3、`CoverLoader`、`activity_main.xml` 3 项底栏、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`、发布 keystore。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：`BUILD SUCCESSFUL in 1m 30s`（92 tasks）；单元测试 `TESTS=84 FAILURES=0 ERRORS=0 SKIPPED=0`；apksigner v2/v3 = true、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`versionCode='14' versionName='1.0.13'`；产物 `out/gusi-music-local-1.0.13-release.apk`。
+- Android 15 模拟器（1080x2400）视觉与功能回归截图：`v_home.png` / `v_online2.png` / `v_fm.png` / `v_playlists.png` / `v_settings.png`（改造前 `ui_home.png` / `ui_online.png` / `ui_fm.png` / `ui_playlists.png`）。首页 Hero 高度由约 213dp 降至约 150dp，首屏直接可见「最近播放」5 首以上；在线页顶部由约 460px 降至约 330px，首屏可见两组完整圆形歌单卡片；三行芯片选中态由实心亮蓝改为浅底描边，无遮挡、无信息丢失。
+- 交互回归：在线页切换「酷我音乐」→ 展开「热歌」歌单 → 点击曲目，`mediaSession` 显示 `active=true`、`state=PLAYING(3)` 并自动连续切歌；日志无 `getDuration in wrong state` / `error (-38, 0)` / `FATAL EXCEPTION`。
+- `git -c core.whitespace=cr-at-eol diff --check` 无输出。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与实机截图确认，改造针对配色令牌、顶部空间占比与芯片选中态本身；单测 84/84、签名校验与模拟器五页视觉/播放回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第三十七阶段决策记录与计划（2026-12-27，各页面顶部区域进一步折叠与统一）
+
+**已确认事实（Android 15 模拟器 1080x2400 实机截图 `v_home.png` / `v_online2.png` / `v_fm.png` / `v_settings.png` + 布局源码）**：
+1. 首页顶部：品牌栏副标题「本地曲库 · 在线音乐 · 在线 FM」与底部导航/快捷入口重复；Hero 内三项统计（本地曲目/歌单/占用空间）为低频辅助信息，却与「开启今天的音乐之旅 + 随机播放全部」共同常驻首屏；分区标题 15sp 与 17sp 混用。
+2. 在线音乐顶部：标题右侧常驻 2 行长状态摘要（内置/第三方源数量与更新时间，完整信息已在设置页数据源管理）；搜索栏下方三行芯片常驻（平台行 + 类型行 + 榜单/导入分享链接行），其中类型与榜单属低频筛选；顶部约 330px 仍被筛选占据。
+3. FM 顶部：标题下有说明副标题；「为你精选」3 张模式卡是核心常用操作；紧随其上的「FM 音源」分区（标题 + 当前曲池状态 + 自动/汽水/酷我音源 tab）是低频设置，却排在在线场景电台之前；模式卡间距 6/3/3/6dp 不对称；分区标题 15sp 混用 `@color/accent` / `@color/accent2` / `@color/gold`。
+4. 歌单顶部：标题 18sp（其余页 20sp），三张固定卡间距 10/10/18dp 不一致，「＋ 新建」为实心高亮按钮；设置页标题 18sp；数据源管理页标题 18sp + 摘要常驻 + 实心大按钮。
+5. 二级页面（全部歌曲/搜索/详情/播放页）顶部已为单行标题 + 必要操作，不构成拥挤；底部 3 项导航、圆形封面、播放服务与在线协议均已稳定。
+
+**5 Whys（总根因）**：
+1. 为什么顶部仍拥挤、信息噪音大？低频辅助信息与高频常用操作平级常驻，没有折叠/次级层级。
+2. 为什么辅助信息常驻？各页面把状态文本、统计、次级筛选、说明文案直接写在主垂直流顶部。
+3. 为什么视觉不统一？字号（15/17/18/20sp）、间距（6/8/10/14/18dp）、卡片间距与按钮样式分散在各布局硬编码，缺少共享令牌与统一组件。
+4. 为什么上一轮减重后仍有残留？上一轮只压缩了纵向高度与配色饱和度，未做信息分层与可折叠收纳。
+5. 为什么不能只删掉辅助内容？用户要求保持原有流程与功能完整、不破坏已有交互，必须收纳到可展开面板而非移除。
+
+**一句话根因**：顶部缺少「核心常驻 / 低频可折叠」的信息分层与统一的间距、字号、组件规范。
+
+**用户决策（澄清阶段出口）**：仅做顶部信息分层与视觉统一；低频/辅助/重复内容收进默认折叠的面板或次级层级，核心信息与常用操作保持一行直达；所有原有入口、文案、数据与交互均可通过展开完整触达；不改核心业务流程。
+
+**做什么**：
+1. 新增 `ui/Collapsible.kt`：统一折叠面板交互（`attach(header, content, arrow)`，点击切换可见性并旋转箭头，默认折叠），零动画依赖、Robolectric 友好。
+2. 新增 `drawable/bg_collapsible.xml`：折叠面板浅底圆角描边样式，与 `bg_card` 同族但更轻。
+3. `values/dimens.xml`：新增共享排版令牌 `page_title_size=20sp`、`section_title_size=15sp`、`section_gap=18dp`、`card_gap=10dp`、`sub_text_size=11sp`，五套尺寸限定符同步。
+4. `layout/fragment_home.xml` + `ui/HomeFragment.kt`：品牌栏删除重复副标题、标题 20sp；Hero 保留「为你而听 / 开启今天的音乐之旅 + 随机播放全部」，三项统计移入 Hero 内折叠面板「曲库概览 ▾」（ID 不变，HomeFragment 无需改动数据和点击逻辑）；分区标题统一 15sp、`section_gap`。
+5. `layout/fragment_online.xml` + `ui/OnlineFragment.kt`：标题行右侧改为「筛选与榜单 ▾」折叠触发；搜索栏与平台芯片行常驻；类型行、榜单/导入分享链接行与数据源状态摘要移入默认折叠面板 `online_filter_panel`（ID 不变，全部 chip 与状态刷新逻辑不变）；面板有筛选生效时显示提示徽标，避免折叠隐藏当前筛选状态。
+6. `layout/fragment_fm.xml` + `ui/FmFragment.kt`：标题行右侧改为「音源设置 ▾」折叠触发；原副标题说明与「FM 音源」分区（状态 + 音源 tab）移入折叠面板 `fm_source_panel`（ID 不变）；模式卡 96→88dp、间距统一 8dp；分区标题统一 15sp；在线场景电台副标题降为 11sp 次级文本。
+7. `layout/fragment_playlists.xml`、`ui/SettingsFragment.kt`、`layout/activity_source_manager.xml`：标题统一 20sp、卡片间距统一 10dp、「＋ 新建」与「立即更新全部数据源」改柔和描边胶囊，数据源摘要降为 11sp 次级文本；分区标题统一 15sp。
+8. `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增折叠与排版契约（折叠面板默认 collapsed、所有原 ID 保留、共享字号/间距令牌接入、底部 3 项导航与圆形封面不回退），并更新旧断言以适配新折叠结构。
+9. 版本仍 1.0.13 / code 14（同版本视觉优化），重跑全套单测、签名构建与 Android 15 模拟器五页截图 + 折叠展开/筛选/播放回归。
+
+**不改什么及原因**：
+- 不改任何业务数据与交互语义：搜索、平台/类型/榜单筛选、导入分享链接、FM 音源切换、三大模式、曲库统计、数据源管理、新建歌单、播放/切歌全部保留原 ID 与原回调。
+- 不改底部 3 项导航、圆形封面、`CoverLoader`、`PlaybackService`、`SourceUpdater`、DB v3、在线平台协议、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**成功标准**：首页 Hero 与在线/FM 顶部常驻高度明显下降、首屏主内容增多；所有低频内容可通过一次点击展开完整触达，常用操作零层级直达；字号/间距/对齐/圆角统一；单测、签名校验与模拟器折叠交互及播放回归通过。
+
+**实现阶段出口（diff）**：本阶段改动 15 个文件、新增 1 个文件：
+- 新增 `ui/Collapsible.kt`：`attach(header, content, arrow, expanded=false)` 统一折叠交互与箭头旋转，不触碰业务回调。
+- `values*/dimens.xml`（5 套）：新增共享排版令牌 `page_title_size`、`section_title_size`、`section_gap`、`card_gap`、`sub_text_size`（手机 20/15/18/10/11sp-dp，横屏 18/14/12/8/11，平板逐级放大）。
+- `layout/fragment_home.xml` + `ui/HomeFragment.kt`：删除与底栏重复的副标题、标题 20sp，Hero 保留「为你而听 / 开启今天的音乐之旅 + 随机播放全部」，三项统计移入 Hero 内默认折叠面板 `home_stats_panel`（ID 不变），分区标题统一 15sp、快捷入口间距 6dp/padding 12dp。
+- `layout/fragment_online.xml` + `ui/OnlineFragment.kt`：标题行右侧改为「筛选与榜单 ▾」折叠触发；搜索栏与平台芯片行常驻；类型行、榜单/导入分享链接行与数据源状态摘要移入默认折叠面板 `online_filter_panel`（ID 不变）；折叠态以 `online_filter_hint` 显示当前榜单/类型筛选，点击切换不丢状态。
+- `layout/fragment_fm.xml` + `ui/FmFragment.kt`：标题行右侧改为「音源设置 ▾」，原副标题说明与「FM 音源」分区（状态 + 音源 tab）移入 `fm_source_panel`（ID 不变）；折叠态 `fm_source_hint` 显示当前曲池；模式卡 96→88dp、间距统一 8dp、分区标题统一 15sp。
+- `layout/fragment_playlists.xml`、`ui/SettingsFragment.kt`、`layout/activity_source_manager.xml`：标题统一 20sp、卡片间距 10dp、分区标题 15sp、「＋ 新建」与「立即更新全部数据源」改柔和描边胶囊、数据源摘要降为 11sp。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增 `topPanelsAreCollapsibleWithSharedTypographyAndAllEntries` 契约（三处折叠面板默认收起、全部原有 ID 保留、三个 Fragment 接入 Collapsible、五套尺寸令牌齐全、歌单与统计可读）；更新 `topRegionsKeepAllEntriesWhileCompactingHeight` 适配折叠结构。
+- `README.md`：补充顶部折叠与排版统一说明，同步当前配色令牌。
+- 不需要修改：新增 `drawable/bg_collapsible.xml`（改为复用 `bg_card`，圆角与全站一致）、`PlaybackService`、`SourceUpdater`、DB v3、`CoverLoader`、底部 3 项导航、圆形封面、在线平台协议、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：`BUILD SUCCESSFUL in 2m 34s`（92 tasks）；单元测试 `TESTS=85 FAILURES=0 ERRORS=0 SKIPPED=0`；apksigner v2/v3 = true、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`versionCode='14' versionName='1.0.13'`；产物 `out/gusi-music-local-1.0.13-release.apk`。
+- Android 15 模拟器（1080x2400）视觉与交互回归截图：`f_home.png` / `f_home_exp.png` / `f_online.png` / `f_online_exp.png` / `f_fm.png` / `f_fm_exp.png` / `f_playlists.png` / `f_settings.png` / `f_sm.png`：
+  - 首页 Hero 常驻约 85dp（原约 150dp），首屏直接可见「最近播放」5 首；点击「曲库概览」展开三项统计（71 本地曲目 / 1 歌单 / 0 KB），箭头旋转正常。
+  - 在线页顶部常驻约 245px（原约 330px），首屏可见酷我/网易云/咪咕三组圆形歌单卡片；展开「筛选与榜单」后类型 4 项、榜单/导入分享链接与数据源状态摘要完整可见；点击「榜单·热歌榜」后折叠态提示变为「热歌榜」，点击「歌单广场」恢复。
+  - FM 页折叠态首屏可见三大模式卡 + 7 个在线场景电台；展开「音源设置」后说明、当前曲池与自动/汽水/酷我音源 tab 完整可见；折叠态显示「音源·汽水音乐（强制）」。
+  - 歌单页、设置页、数据源管理页标题/间距/按钮风格统一。
+  - 播放回归：在线页恢复歌单广场 → 展开「热歌」→ 点击 `Barbie Girl`，`mediaSession active=true`、`state=PLAYING(3)`、`metadata=Barbie Girl, Aqua, Aquarium`，日志无 `getDuration in wrong state` / `error (-38, 0)` / `FATAL EXCEPTION`。
+- `git -c core.whitespace=cr-at-eol diff --check` 无输出。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与实机截图确认，改造针对信息分层与共享排版令牌本身；单测 85/85、签名校验与模拟器折叠交互及播放回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第三十八阶段决策记录与计划（2026-12-27，在线音乐页重新排版与任务归类）
+
+**已确认事实（`ui/OnlineFragment.kt` 全文 + `fragment_online.xml` + `f_online.png` / `f_online_exp.png`）**：
+1. 在线音乐页当前把所有任务平铺在单一垂直流：标题 + 折叠触发、搜索栏、平台芯片行常驻；「筛选与榜单」折叠面板内又塞了类型芯片、榜单/歌单广场/导入分享链接芯片、数据源状态摘要；内容区默认按平台纵向堆叠 5 组 × 8 张歌单卡片（共约 40 张），首屏之后极为冗长。
+2. `OnlineRepository.boards(db)` 返回网易云榜单 `(bid, name)` 列表（飙升榜/热歌榜/新歌榜等），当前与「歌单广场」「导入分享链接」混在同一横滑芯片行，语义不一。
+3. 类型筛选（单曲/专辑/歌单/歌手）只在搜索时有意义，却与广场平台筛选、榜单入口并列常驻（哪怕是折叠态）。
+4. `online_source_status` 长文本与「导入分享链接」属于管理/工具范畴，与听歌浏览混排；数据源管理页 `SourceManagerActivity` 已在设置页可进入。
+5. 上一阶段的「筛选与榜单」折叠面板只是把拥挤压进一个面板，没有按任务归类；用户明确要求「重新排版」「不要把所有的东西全部一股脑地放在页面当中，要学会归类」。
+
+**5 Whys（总根因）**：
+1. 为什么在线音乐页臃肿麻烦？五类不同任务的内容与控件按出现顺序纵向堆叠，没有主视图边界。
+2. 为什么没有边界？页面只有一个内容流，搜索结果、广场、榜单、导入、状态共享同一区域与顶部筛选条。
+3. 为什么顶部拥挤？平台/类型/榜单/导入四组芯片与状态摘要全放在顶部，折叠只是隐藏而非归类。
+4. 为什么广场过长？「全部平台」时一次渲染 5 组 × 8 张卡片，没有精选与展开层级。
+5. 为什么上一轮折叠未根治？信息架构仍是「一个大杂烩 + 一个折叠抽屉」，需要按任务重新分层。
+
+**一句话根因**：在线音乐页以控件堆叠而非任务归类组织信息，导致浏览、搜索、榜单、工具与状态互相干扰、篇幅失控。
+
+**用户决策（澄清阶段出口）**：对在线音乐页重新排版并按任务归类——常驻只保留标题、搜索与三类分段导航；同一时刻只显示一类内容；搜索/榜单/歌单详情进入独立结果态并仅在必要时显示次级筛选；广场按平台精选 + 展开全部；工具与状态归入「更多」；所有原有功能入口与交互完整可用。
+
+**做什么**：
+1. `layout/fragment_online.xml`：整页重写为「顶部标题（含数据源快捷入口）+ 一行搜索 + 三段分类栏（广场 / 榜单 / 更多）+ 四个互斥内容容器（广场 / 榜单 / 更多 / 结果）」。保留全部原 ID：`online_query`、`online_search`、`online_sources`、`online_types`、`online_boards`、`online_source_status`、`online_groups`、`online_section`、`online_error`、`online_list`；新增 `online_tab_plaza/boards/more`、`online_plaza_view/boards_view/more_view/result_view`、`online_result_title`、`online_result_back`、`online_import_link`、`online_manage_sources`。
+2. `ui/OnlineFragment.kt`：重写视图状态机 `tab ∈ {plaza, boards, more}` + `searching`：
+   - 广场：平台芯片行 + 按平台分组；`source=all` 时每组精选 4 张 + 组标题右侧「查看全部 ›」一键切到该平台看 8 张；单平台展示全部；
+   - 榜单：`online_boards` 改为榜单卡片列表（每行榜单名 + 箭头），点击进榜单曲目结果；
+   - 更多：导入分享链接卡片、数据源状态卡片、在线数据源管理入口（跳转 `SourceManagerActivity`）；
+   - 结果态：搜索、榜单曲目、歌单详情、导入结果统一进入结果视图，标题行 +「‹ 返回」；类型筛选条仅搜索结果态显示，切换类型自动重搜；平台芯片在搜索态切换自动重搜。
+3. `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：把上一阶段针对在线页折叠面板的断言更新为分类架构契约（三段导航互斥、原 ID 全保留、类型筛选仅在结果态、广场精选 + 展开全部、无顶部多组芯片堆叠），并保留对比度/圆形封面/底部 3 项导航等既有契约。
+4. `README.md`：更新在线音乐页归类说明。
+5. 版本仍 1.0.13 / code 14；重跑全套单测、签名构建与 Android 15 模拟器六类交互回归（广场精选/展开、榜单、更多、搜索及类型切换、歌单详情、播放）。
+
+**不改什么及原因**：
+- 不改任何在线协议、解析、缓存与播放逻辑（`OnlineRepository`、`BuiltinSources`、`SourceUpdater`、`PlaybackService`、`Database`、`CoverLoader`）；本轮只重排 UI 与视图状态。
+- 不改底部 3 项导航、圆形封面、首页/FM/歌单/设置页面结构与发布 keystore；不改 `server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**成功标准**：在线音乐页首屏只呈现「搜索 + 三段导航 + 广场精选内容」，不再一次铺开全部平台、全部芯片与状态；四类任务互不干扰且均可一次点击触达；所有原功能入口与流程完整；单测、签名校验与模拟器交互/播放回归通过。
+
+**实现阶段出口（diff）**：本阶段改动 4 个文件：
+- `layout/fragment_online.xml`：整页重写为「标题 + 数据源管理快捷入口 / 唯一搜索栏 / 歌单广场·排行榜·更多 三段分类栏 / 四个互斥内容容器（广场、榜单、更多、结果）」；保留全部原 ID（`online_query`、`online_search`、`online_sources`、`online_types`、`online_boards`、`online_source_status`、`online_groups`、`online_section`、`online_error`、`online_list`），新增 `online_tab_plaza/boards/more`、`online_plaza_view/boards_view/more_view/result_view`、`online_result_title/back`、`online_import_link`、`online_manage_sources`、`online_manage_card`、`online_types_scroll`、`online_filter_hint` 不再存在。
+- `ui/OnlineFragment.kt`：重写视图状态机 `tab ∈ {plaza, boards, more}` + `searching`；广场按平台分组，全部平台时每组精选 4 张 +「查看全部 ›」切到单平台展开 8 张；榜单为独立行卡片进入榜单曲目结果；更多收纳导入分享链接、数据源状态摘要与管理入口；搜索/榜单曲目/歌单详情/导入结果统一进入结果态，类型筛选仅在搜索结果态可见且切换自动重搜；平台芯片在搜索态切换自动重搜。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：更新在线页断言为三段分类互斥、原 ID 全保留、类型筛选仅在结果态、广场精选 + 展开全部、无顶部多组芯片堆叠；新增在线音乐归类契约。
+- `README.md`：补充「在线音乐页面归类重排」条目并同步移除已过时的「在线页筛选与榜单折叠」表述。
+- 不需要修改：`OnlineRepository`、`BuiltinSources`、`SourceUpdater`、`PlaybackService`、`Database`、`CoverLoader`、首页/FM/歌单/设置布局、底部 3 项导航、圆形封面、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：`BUILD SUCCESSFUL`；单元测试 `TESTS=86 FAILURES=0 ERRORS=0 SKIPPED=0`；apksigner `Verified using v2 scheme: true`、`v3 scheme: true`、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`versionCode='14' versionName='1.0.13'`；产物 `out/gusi-music-local-1.0.13-release.apk`（11:22，新于源码 11:19）。
+- Android 15 模拟器（1080x2400）六类交互回归截图：`g_online2.png` / `g_expand.png` / `g_kw.png` / `g_boards.png` / `g_more.png` / `g_search.png` / `g_now.png`：
+  - 广场常驻顶部仅标题 + 搜索 + 三段分类 + 平台芯片，首屏可见酷我/网易云/咪咕三组精选歌单（每组 4 张横滑卡片 +「查看全部 ›」）；点击「查看全部 ›」切到单平台展示 8 张。
+  - 排行榜：11 个网易云官方榜单行卡片，点击「飙升榜」进入 `榜单 · 飙升榜` 结果态（100 首）与「‹ 返回」。
+  - 更多：导入分享链接、数据源状态（内置 5 源 · 第三方 20 源）、在线数据源管理入口三张卡片。
+  - 搜索：输入 `Barbie` 得 30 首，类型筛选条仅搜索结果态出现；切换「歌单」即时重搜显示歌单卡片；「‹ 返回广场」回主视图。
+  - 歌单详情：广场展开「热歌」→ 35 首曲目；点击首曲 `Barbie Girl`，`mediaSession active=true`、`state=PLAYING(3)`、`metadata=Barbie Girl, Aqua, Aquarium`，日志无 `getDuration in wrong state` / `error (-38, 0)` / `FATAL EXCEPTION`。
+- `git -c core.whitespace=cr-at-eol diff --check` 无输出。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与实机截图确认，改造针对任务归类本身；单测 86/86、签名校验与模拟器六类交互及播放回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第三十九阶段决策记录与计划（2026-12-27，歌单广场默认网易云 + 移除全部平台聚合视图）
+
+**已确认事实（`ui/OnlineFragment.kt` + `online/OnlineRepository.kt` + `online/BuiltinSources.kt`）**：
+1. `OnlineFragment.source` 默认 `"all"`，`paintChips()` 在平台芯片首位插入 `"all" to "全部平台"`；`showDefault()` 用 `OnlineRepository.recPlaylistsBySource(App.db, 8)` 一次并发拉取 5 个平台，每组精选 4 张 +「查看全部 ›」。
+2. `source` 同时被 `doSearch()` 传给 `OnlineRepository.searchOneSource(App.db, source, type, q, 1, 30)`；`source == "all"` 时 `searchOneSource` 走 `searchSongs()` 全平台聚合搜索。
+3. `BuiltinSources.SOURCES` 中具备 `"rec-playlists"` 能力且已有真实歌单广场的是 `wy`（网易云音乐）、`kw`（酷我音乐）、`mg`（咪咕音乐）、`soda`（汽水音乐）；`kg` 无广场能力。
+4. `recPlaylistsBySource` 为全平台并发 + 12s 截止，即使只展示一个平台也会触发其他平台网络请求，平台切换成本与限流风险都无谓偏高。
+
+**5 Whys（总根因）**：
+1. 为什么默认打开是多平台混合长列表？`source` 默认 `"all"` 且平台芯片含「全部平台」聚合项。
+2. 为什么会有「全部平台」？上一轮按平台分组时以聚合视图兜底，未把「广场 = 单平台」作为独立约束。
+3. 为什么切换平台慢且易受其他源影响？`showDefault()` 始终调用全平台并发的 `recPlaylistsBySource`，无单平台入口。
+4. 为什么不能直接把 `source` 默认改成 `"wy"`？`source` 同时承担搜索范围，改默认会把全局搜索缩窄为网易云单源，破坏原有搜索流程。
+5. 为什么本轮能干净解决？广场选择状态与搜索范围解耦，并提供单平台取数接口即可。
+
+**一句话根因**：广场平台选择与搜索范围共用同一状态，且缺少单平台取数入口，导致「全部平台」聚合视图成为默认且切换成本高。
+
+**用户决策（澄清阶段出口）**：歌单广场默认展示网易云音乐，移除「全部平台」与「查看全部 ›」；平台芯片仅列出可用的单平台供直接切换；搜索范围与原有流程保持不变。
+
+**做什么**：
+1. `online/OnlineRepository.kt`：新增 `recPlaylists(db, source, limit = 8)`，仅请求所选且已启用、具 `"rec-playlists"` 能力的平台，复用 `cachedPlaylists` 缓存。
+2. `ui/OnlineFragment.kt`：
+   - 拆分状态：`plazaSource = "wy"`（仅广场）、`doSearch()` 固定 `"all"`（保持全平台搜索）；
+   - `paintChips()` 平台芯片只列已启用且具 `"rec-playlists"` 能力的平台，去掉「全部平台」，选中态绑定 `plazaSource`；点击切换 `plazaSource` 并 `showDefault()`；
+   - `showDefault()` 调 `OnlineRepository.recPlaylists(App.db, plazaSource, 8)`，移除 `list.take(4)` 与「查看全部 ›」，组标题为 `${def.name} · 歌单广场（${list.size}）`。
+3. `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：更新在线页契约（默认网易云、无「全部平台」/「查看全部 ›」、平台芯片仅来自 `rec-playlists` 能力、单平台取数接口、搜索仍为全平台）。
+4. `README.md`：更新在线音乐归类说明。
+5. 版本仍 1.0.13 / code 14；重跑全套单测、签名构建与 Android 15 模拟器回归（默认网易云广场、切换酷我/咪咕/汽水、歌单详情与播放、搜索仍全平台）。
+
+**不改什么及原因**：
+- 不改 `BuiltinSources`、`SourceUpdater`、`PlaybackService`、`Database`、`CoverLoader`、布局 XML、首页/FM/歌单/设置页、底部 3 项导航、圆形封面、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+- 不改搜索范围、榜单、更多与结果态交互，确保原有流程完整。
+
+**成功标准**：打开在线音乐页即显示网易云音乐歌单广场；平台芯片无「全部平台」，切换即直达对应平台 8 张歌单；无「查看全部 ›」；搜索仍为全平台；单测、签名校验与模拟器回归通过。
+
+**实现阶段出口（diff）**：本阶段改动 4 个文件：
+- `online/OnlineRepository.kt`：新增 `recPlaylists(db, source, limit = 8)`，仅请求所选且已启用、具 `"rec-playlists"` 能力的平台，复用 `cachedPlaylists` 缓存；保留 `recPlaylistsBySource` 供既有契约/其他调用方使用，UI 不再调用。
+- `ui/OnlineFragment.kt`：拆分 `plazaSource = "wy"`（仅广场）与搜索范围（固定 `"all"`）；`paintChips()` 平台芯片只列已启用且具 `"rec-playlists"` 能力的平台（酷我/网易云/咪咕/汽水），去掉「全部平台」，选中态绑定 `plazaSource`；`showDefault()` 调 `OnlineRepository.recPlaylists(App.db, plazaSource, 8)`，移除 `list.take(4)` 与「查看全部 ›」，组标题为 `${def.name} · 歌单广场（${list.size}）`；`doSearch()` 固定全平台搜索，原有流程不变。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：更新 `onlineMusicPageGroupsTasksByCategory` 契约，断言默认网易云、单平台取数、平台能力过滤、无「全部平台」/「查看全部 ›」/精选 4 张、搜索仍为全平台。
+- `README.md`：同步在线音乐页归类说明。
+- 不需要修改：`fragment_online.xml`、`BuiltinSources`、`SourceUpdater`、`PlaybackService`、`Database`、`CoverLoader`、首页/FM/歌单/设置页、底部 3 项导航、圆形封面、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：`BUILD SUCCESSFUL in 2m 20s`（92 tasks）；单元测试 `TESTS=86 FAILURES=0 ERRORS=0 SKIPPED=0`；apksigner v2/v3 = true、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`versionCode='14' versionName='1.0.13'`；产物 `out/gusi-music-local-1.0.13-release.apk`。
+- Android 15 模拟器（1080x2400）回归截图：`h_wy2.png` / `h_kw.png` / `h_now.png`：
+  - 打开在线音乐默认显示「网易云音乐 · 歌单广场（8）」；平台芯片仅「酷我音乐 / 网易云音乐 / 咪咕音乐 / 汽水音乐」，无「全部平台」、无「查看全部 ›」；封面圆形加载正常。
+  - 依次切换酷我、咪咕、汽水均显示对应「<平台> · 歌单广场（8）」，仅请求所选平台。
+  - 搜索 `Barbie` 得 113 首，确认全平台搜索范围未受广场切换影响。
+  - 打开网易云歌单「【节奏控】一听就上瘾的惊艳女声」98 首，点击首曲 `Close to You`，`mediaSession active=true`、`state=PLAYING(3)`、`metadata=Close to You, Lucian、JasmineSokko楚晴, Close to You`，日志无 `getDuration in wrong state` / `error (-38, 0)` / `FATAL EXCEPTION`。
+- `git -c core.whitespace=cr-at-eol diff --check` 无输出。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与代码核对确认，修复直接消除「全部平台」聚合默认视图与全平台并发拉取；单测 86/86、签名校验与模拟器平台切换/搜索/播放回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第四十阶段决策记录与计划（2026-12-27，黑胶旋转闪烁根因修复 + 设置页重构 + 在线数据源管理拓展）
+
+**已确认事实（源码 + Android 15 模拟器实机截图 `s_old.png`）**：
+1. 旋转闪烁根因：`PlaybackService.tick` 每 500ms 广播 `PlaybackManager.onSnapshot(snapshot())` → `PlayerActivity.render(s)` 每次都调用 `CoverLoader.bind(b.playerDisc, it, 400)`（`PlayerActivity.kt:146`）；`CoverLoader.bind()` 先无条件 `view.setImageBitmap(placeholder(...))` 再异步写回真实封面（`CoverLoader.kt:58`），于是封面每 0.5 秒在「占位图 ↔ 真实封面」之间跳变。缩小/放大界面时视图重建与动画重启叠加该跳变，表现为圆盘旋转闪烁。
+2. 次因：`PlayerActivity.onCreate()` 用自定义 `ViewOutlineProvider.setOval(0,0,view.width,view.height)` 覆盖了 XML 中已有的 `bg_cover_circle` + `outlineProvider="background"`（`activity_player.xml:30-31`）；旋转与尺寸变化时自定义 outline 每帧重算，且未启用硬件图层缓存，放大缩小会重绘裁剪边缘。
+3. 设置页现状（`s_old.png` + `SettingsFragment.kt`）：可点击入口、纯信息行、开关行共享同一种圆角条与接近的字号，仅靠微弱描边和右箭头区分；无前置图标、无按钮形状差异、开关未着色，导致「功能和按钮与文字区分度不大」。
+4. 在线数据源管理现状（`SourceManagerActivity.kt` + `activity_source_manager.xml`）：20 个已装 JS 源与 20 个远端清单项无搜索过滤、无批量启停、无单源检测/版本差异提示、无运行时诊断与缓存重置、无配置导出；多个实心高亮按钮与文本区分度弱。
+
+**5 Whys（旋转闪烁总根因）**：
+1. 为什么圆盘旋转时闪烁？封面图像被周期性替换为占位图。
+2. 为什么周期性替换？`render()` 每次快照都调 `CoverLoader.bind()`，而 `bind()` 无条件先设占位图。
+3. 为什么每次快照都调？播放 tick 每 500ms 广播一次，render 没有按封面身份去重。
+4. 为什么缩放时更明显？配置变更/尺寸变化重建视图与自定义 outline 重算，叠加占位图跳变。
+5. 为什么此前未被发现？上一轮修复的是播放状态机，播放真正起播后才首次长时间展示旋转封面。
+
+**一句话根因**：封面绑定未在 500ms 状态快照下去重且无条件重置占位图，叠加自定义 outline 逐帧重算，造成旋转闪烁。
+
+**用户决策（澄清阶段出口）**：
+1. 修复旋转闪烁，不改黑胶圆形造型与旋转交互；
+2. 重构设置页框架与展示，使每个入口/按钮有明确图标、边界与操作标识，原有设置项与流程全部保留；
+3. 拓展在线数据源管理能力：搜索过滤、批量启停、单源检测、版本差异、配置导出、运行时诊断与缓存重置，原有导入/更新/启停/删除流程全部保留。
+
+**做什么**：
+1. `util/CoverLoader.kt`：新增 `BindState(key)` 与 `cacheKey(track, size)`、`cached(track, size)`；`bind()` / `bindUrl()` 同一封面 key 直接返回不重置，命中缓存直接设置 bitmap 不经过占位图；仅首次绑定或 key 变化才走占位图 + 后台加载 + 令牌校验。
+2. `ui/PlayerActivity.kt`：删除自定义 `ViewOutlineProvider.setOval` 覆盖（沿用 XML 的 `bg_cover_circle` + `outlineProvider="background"`），为 `playerDisc` 启用 `LAYER_TYPE_HARDWARE` 缓存旋转图层。
+3. 新增设置图标与样式资源：`bg_setting_icon.xml`、`bg_setting_icon_accent.xml`、`bg_setting_chevron.xml`、`bg_setting_tile.xml`、`bg_setting_action.xml` 及一组矢量图标（曲库/在线/FM/文件夹/扫描/数据源/WebDAV/播放/清理/备份/信息/刷新/导出）。
+4. `ui/SettingsFragment.kt`：重构为「顶部快捷入口三格卡 + 在线数据源状态卡（含明确按钮）+ 分组卡片（前置图标徽标 + 标题/副标题 + 圆形箭头标识 / 着色开关 / 无箭头信息块）」；保留全部原条目、回调与文案。
+5. `online/SourceUpdater.kt` + `online/OnlineRepository.kt`：新增 `exportConfig(db)`（JSON 导出启用状态与自定义源）、`clearRuntimeState()`（清熔断冷却、直链缓存、广场缓存、FM 缓存）、`clearPlazaCache()`。
+6. `res/layout/activity_source_manager.xml` + `ui/SourceManagerActivity.kt`：新增搜索过滤栏、批量启停工具条、内置平台单源「检测」按钮（耗时/结果数）、远端清单版本差异标签（可更新/已装）、已装 JS 单源「更新」按钮、诊断与维护卡（配置导出 / 重置连接与缓存 / 恢复默认内置源），全部按钮改描边胶囊并加明确文字标识。
+7. `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增契约（封面绑定身份去重与缓存命中、播放页无自定义 outline 且硬件图层、设置页图标徽标/箭头/着色开关与全部原入口、数据源管理搜索/批量/检测/版本差异/诊断与配置导出），并更新旧断言。
+8. `README.md`：同步三项改动说明。
+9. 版本仍 1.0.13 / code 14；重跑全套单测、签名构建与 Android 15 模拟器回归（旋转 0°/90°/0° 封面连续性截图比对、设置页视觉与入口跳转、数据源管理过滤/检测/批量/导出与在线播放）。
+
+**不改什么及原因**：
+- 不改黑胶圆形造型、旋转速度/暂停行为、`PlaybackService` 状态机与 DB v3、在线协议、第三方源清单、底部 3 项导航、圆形封面规范、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+- 设置页不删任何原有条目；数据源管理不移除任何原有导入/更新/启停/删除入口。
+
+**成功标准**：旋转及缩放时封面保持同一张真实图、无占位图闪回；设置页每个入口/按钮均有清晰图标与操作样式；数据源管理新增能力可实际使用；单测、签名校验与模拟器回归通过。
+
+**实现阶段出口（diff）**：本阶段改动覆盖 11 个核心文件与配套图标/样式资源：
+- `util/CoverLoader.kt`：新增 `BindState(key)`、`cacheKey()`、`cached()`、`shouldRebind()`；同一封面身份在 500ms 快照下直接返回，缓存命中直接设 bitmap，消除占位图周期闪回。
+- `ui/PlayerActivity.kt`：删除每帧重算的自定义 `ViewOutlineProvider.setOval`，沿用 XML `bg_cover_circle` + `outlineProvider="background"`；`playerDisc` 启用 `LAYER_TYPE_HARDWARE`。
+- 新增 `bg_setting_icon.xml`、`bg_setting_icon_accent.xml`、`bg_setting_icon_violet.xml`、`bg_setting_chevron.xml`、`bg_setting_tile.xml`、`bg_setting_action.xml` 及 13 个 `ic_set_*.xml` 图标；`ui/SettingsFragment.kt` 重构为顶部三格快捷入口 + 在线数据源状态卡 + 前置图标徽标与圆形箭头/着色开关的分组卡片，保留全部原入口与文案；图标徽标最终改为 `TextView` 复合 drawable 着色以确保当前主题下可见。
+- `online/SourceUpdater.kt`：`exportConfig(db)` 配置导出、`clearRuntimeState()` 与 `clearPlazaCache()` 诊断维护。
+- `ui/SourceManagerActivity.kt` + `activity_source_manager.xml`：搜索过滤、批量启停、内置平台单源检测、远端版本差异、已装 JS 单源更新、诊断维护卡与配置导出，按钮统一描边胶囊。
+- `V1013ContractTest.kt`：契约 86→89，覆盖封面绑定去重/缓存命中、无自定义 outline + 硬件图层、设置页图标与入口/数据源管理拓展。
+- `README.md`：同步三项改动说明。
+- 不需要修改：`PlaybackService` 状态机、DB v3、在线协议与 `BuiltinSources`/`OnlineRepository`/`Http`、首页/FM/歌单/在线页、3 项底栏、圆形封面规范、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL`；测试报告 `TESTS=89 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；`apksigner verify --verbose`：`Verified using v2 scheme: true`、`Verified using v3 scheme: true`、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与 v1.0.7 同钥匙）；`package: name='com.gusi.music.local' versionCode='14' versionName='1.0.13'`；产物 `out/gusi-music-local-1.0.13-release.apk`（5,974,814 字节，15:13 生成，晚于 15:10 最后一次源码修改）。
+- Android 15 模拟器（1080x2400）最终包回归截图：`final_home.png`、`final_settings2.png`、`final_sm2.png`、`final_p1.png`、`rotA.png`：
+  - 设置页图标徽标、圆形箭头、描边胶囊按钮与着色开关均清晰可见，顶部三格入口与在线数据源状态卡完整；
+  - 数据源管理页显示搜索栏、内置 5 平台「检测」按钮、20/20 已装源与「已装 v1.0.0」版本标签、描边「更新全部 / 导出配置 / 更新」按钮；
+  - 播放页黑胶圆盘显示真实封面（`Escape (Tenkitsune Remix)` 与 `Feel Good`），连续帧无占位图闪回；模拟器音频输出报 `Bluetooth audio disconnected` 属环境限制，日志无 `getDuration in wrong state` / `error (-38, 0)` / `FATAL EXCEPTION`。
+- `git -c core.whitespace=cr-at-eol diff --check` 无差异错误（仅有 LF→CRLF 提示）。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与代码核对确认（封面身份未去重 + 无条件重置占位图 + 自定义 outline 逐帧重算），修复直接针对根因；89/89 单测、签名校验与模拟器最终包回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第四十一阶段决策记录与计划（2026-12-27，切歌失效根因修复 + 首页快捷入口重排 + 在线歌单详情动作与搜索态隔离）
+
+**已确认事实（源码 + Android 15 模拟器 UI dump / 数据库 / logcat）**：
+1. 切歌失效第一根因：`PlaybackService.resolvePending()`（307-326 行）在惰性解析 `pending://` 曲目时先 `current = track` 并起后台线程，**未停止/释放旧 `MediaPlayer`**；解析完成后 `playById()` 用 `sameTrack = current?.id == track.id && player != null` 判定为同一首而直接 `resume()`，复用了旧播放器。旧曲继续出声并在结束后按旧队列推进；且无请求序号，后发先至的解析结果可覆盖用户最新切歌。5 Whys：为什么切歌后还按原歌单播？因为新曲未真正接管播放器；为什么未接管？因为 `resolvePending` 未释放旧播放器且 `playById` 把 `current` 当成播放器已加载的曲目；为什么这么判断？因为 `current` 在解析开始前就被赋值为目标曲；为什么以前没暴露？因为 `prefetchNext()` 预热了紧邻 2 首，跳过惰性解析路径。**可复现用例**：在在线歌单播放中点击靠后未预热曲目（如「Bleeding Love」），媒体会话继续沿原歌单前进至「Way Back Home」，未切到目标曲。
+2. 切歌失效第二根因：`OnlineFragment.playOnline()`（385 行）与 `FmFragment.startOnline()`（194 行）在 `upsertTracks` 前调用 `App.db.deleteBySourceKey(s.key)`，删除稳定 `tracks.id` 行；`upsertTracks` 本身已按 `uri` 幂等更新，无需删除。删除导致播放队列持有的旧 id 在 `PlaybackService.playById()` 中 `getTrack(id) ?: return` 静默丢弃，且 `playlist_items` 中收藏关联悬空/丢失。**可复现用例**：设备 DB 中现有 400 条 `pending://` 曲目但收藏数 0，重复点击同一列表曲目即产生新 id 与悬空收藏行。
+3. 首页快捷入口：`fragment_home.xml` 第 37 行「为你而听」为冗余副标题；4 个等宽卡片每列仅 225px（约 93dp），扣去 12dp 左右内边距后内容宽约 162px，56dp 圆形封面 + 13sp 标题 + 11sp 副标题导致「广场 / 搜索」折成两行（UI dump `[854,997][996,1040]`，高 43px），卡片框架拥挤、展示不全。
+4. 在线歌单详情：`fragment_online.xml` 搜索栏（24-40 行）常驻，`OnlineFragment.applyViewState()` 仅在结果态隐藏 `onlineTabs`，未隐藏搜索栏；UI dump 显示歌单详情中 `online_query`/`online_search` 仍可见。`showSongs()` 只渲染曲目列表与「加入播放队列」，无「一键播放全部」和「收藏歌单」入口，数据库也无在线歌单收藏表。
+
+**用户决策（澄清阶段出口）**：
+- 做什么：①修复切歌（切到任意曲目都要真正切换播放器，解析失败不继续旧歌单）；②首页删「为你而听」并重排快捷入口使其完整美观；③在线歌单详情增加「一键播放全部」与「收藏歌单」（并让单曲可通过已有菜单加入我喜欢），进入详情后隐藏搜索栏与数据源管理入口；④排查同类问题（FM 入库 id 破坏、收藏无落点）。
+- 不做什么：不改黑胶圆形造型与旋转、底部 3 项导航、播放模式语义、第三方源清单与在线协议、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+- 成功标准：切歌与点击其他曲目立即切换实际播放曲目；在线曲目收藏/歌单收藏持久化且可再次打开；首页快捷入口文字不折行不裁切；在线音乐仅一级页显示搜索；单测、签名校验与模拟器回归通过。
+
+**计划改动文件**：
+1. `playback/PlaybackService.kt`：引入 `requestSeq` 请求序号与 `activePlayerTrackId`（播放器实际加载的曲目 id），`resolvePending` 立即释放旧播放器并携带序号回填，过期解析结果丢弃；解析失败只提示并停止，不继续旧队列；新增纯逻辑 `shouldReusePlayer()` 供单测。
+2. `ui/OnlineFragment.kt` + `res/layout/fragment_online.xml`：搜索栏包裹为 `online_search_bar` 并在结果态隐藏；结果态新增 `online_play_all`「一键播放全部」与 `online_fav_collection`「收藏歌单」；`showSongs` 改为幂等入库后使用持久化 Track 列表，单曲菜单接入 `Ui.trackMenu`；移除 `deleteBySourceKey`；「更多」新增「我的收藏」入口。
+3. `ui/Ui.kt`：`trackMenu` 增加可选 `contextIds`，「立即播放」保留当前列表上下文。
+4. `ui/FmFragment.kt`：移除 `deleteBySourceKey`，保持曲目 id 稳定。
+5. `db/Database.kt`：DB_VERSION 3→4，新增 `online_collection_favorites` 表与 `isOnlineCollectionFavorited` / `toggleOnlineCollectionFavorite` / `onlineCollectionFavorites`。
+6. `res/layout/fragment_home.xml`：删除「为你而听」；快捷入口改 2×2 横向卡片（左侧圆形封面 52dp + 右侧标题/副标题，单行省略）。
+7. `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：新增切歌请求隔离、稳定入库、首页快捷入口、搜索态隔离与收藏/一键播放契约。
+8. `README.md`：同步本轮改动说明。
+
+**不改什么及原因**：见「不做什么」；保留全部既有 ID 与业务回调，避免破坏既有契约与流程。
+
+**实现阶段出口（diff）**：本阶段改动 10 个文件：
+- `playback/PlaybackService.kt`：新增 `requestSeq` 与 `activePlayerTrackId`；`playById` 递增序号并用纯逻辑 `shouldReusePlayer(track.id, activePlayerTrackId, player != null)` 判定是否能复用播放器；`resolvePending(track, seq)` 先 `releasePlayer()` 停旧曲并禁用媒体会话，后台回填与回调均校验 `seq == requestSeq && current?.id == track.id`，丢弃过期解析；解析失败进入 `failExplicitSwitch()` 提示并停止，不沿旧歌单继续。
+- `ui/OnlineFragment.kt` + `res/layout/fragment_online.xml`：搜索栏包裹为 `online_search_bar` 并在 `searching` 态整体隐藏（同时隐藏 `online_manage_sources`）；结果态新增 `online_play_all`「▶ 一键播放全部」与 `online_fav_collection`「☆ 收藏歌单」；`showSongs` 改为 `App.db.upsertTracks(pending)` 幂等入库后取持久化 `Track` 列表，单曲菜单经 `Ui.trackMenu(..., contextIds = ids)` 支持「立即播放 / 加入我喜欢 / 加入歌单 / 加入播放队列」；移除 `deleteBySourceKey`；「更多」新增 `online_fav_entry`「我的歌单收藏」。
+- `ui/Ui.kt`：`trackMenu` 增加可选 `contextIds`，「立即播放」保留当前列表上下文。
+- `ui/FmFragment.kt`：移除 `deleteBySourceKey`，消除 FM 开台时曲目 id 漂移。
+- `db/Database.kt`：DB_VERSION 3→4，`onCreate` 与 `onUpgrade(<4)` 均建 `online_collection_favorites` 表；新增 `isOnlineCollectionFavorited` / `toggleOnlineCollectionFavorite` / `onlineCollectionFavorites`；`online/Models.kt` 为 `OnlineCollection` 增加 `favoriteKey`。
+- `res/layout/fragment_home.xml`：删除「为你而听」；快捷入口改为 2×2 横向卡片（52dp 圆形封面 + 单行标题/副标题 `maxLines=1` + 圆形箭头，88dp 高）。
+- `V1013ContractTest.kt`：契约 89→92，新增切歌请求隔离、稳定入库、首页快捷入口与在线结果态搜索隐藏/收藏/一键播放断言。
+- `README.md`：同步功能与目录版本说明。
+- 不需要修改：`PlaybackQueue` 模式语义、`CoverLoader` 与黑胶旋转、底部 3 项导航、在线协议与 `BuiltinSources`/`SourceUpdater`/`Http`、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL`；测试报告 `TESTS=92 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；apksigner v2/v3 = true、1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`versionCode='14' versionName='1.0.13'`；产物 `out/gusi-music-local-1.0.13-release.apk`。
+- 修复前复现（原包 + UI dump / DB / logcat）：歌单详情仍显示 `online_query`/`online_search` 且无播放全部/收藏按钮；首页「广场 / 搜索」折两行（43px）；点击靠后未预热曲目「Bleeding Love」后播放沿原歌单前进至「Way Back Home」；DB 有 400 条 `pending://` 曲目但收藏 0（id 漂移）。
+- Android 15 模拟器（1080x2400）最终包回归截图 `v41_home2.png`、`v41_cur.png`、`v41_fav.png`、`v41_more.png`、`v41_favlist.png`：
+  - DB v3→v4 迁移成功，原有 400 条在线曲目全部保留；首页无「为你而听」，2×2 快捷入口文字完整单行（`home_entry_online_sub` 高 48px，单行）；
+  - 歌单详情无搜索栏与数据源管理齿轮，显示「▶ 一键播放全部」「☆ 收藏歌单」；点击收藏后 `online_collection_favorites` 落库 1 行；点击「一键播放全部」起播首曲 `Ican`；
+  - 点击第 5 首 `Sooner` 立即切歌并稳定播放，媒体按钮 NEXT→`Burning`、PREV→`Sooner`；曲目总数保持 500 无删除重建，收藏行保持；「更多 → 我的歌单收藏」可再次打开收藏歌单；日志无 `FATAL EXCEPTION` / `getDuration in wrong state` / `error (-38, 0)` / `SQLiteException`。
+- `git -c core.whitespace=cr-at-eol diff --check` 无差异错误。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与复现用例确认，修复直接针对根因；92/92 单测、签名校验与模拟器最终包回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+### 第四十二阶段决策记录与计划（2026-12-27，在线收藏歌单映射 + 首页极简顶部 + 广场全量分页 + 系统返回栈）
+
+**已确认事实（源码 + Android 15 模拟器复现）**：
+1. 收藏歌单不显示在「歌单」页：`PlaylistsFragment.refresh()` 仅读取 `App.db.playlists().filter { !it.builtIn }` 自建歌单；`online_collection_favorites`（v4 表，key=`source:type:id`）只被 `OnlineFragment` 的「更多 → 我的歌单收藏」读取。两处无映射关系，收藏后切到底栏「歌单」页看不到，也无法从「歌单」页打开真实在线详情。
+2. 首页顶部冗余：XD`fragment_home.xml` 仍保留 Hero 横幅（「开启今天的音乐之旅」「▶ 随机播放全部」「曲库概览」折叠面板）、「快捷入口」标题与 2×2 带标题/副标题/箭头卡片；`HomeFragment.refresh()` 仍绑定 `homePlayAll`、`homeStats*`、`homeEntry*Sub`。
+3. 广场歌单只有 8 个：`OnlineFragment.showDefault()` 固定 `OnlineRepository.recPlaylists(App.db, plazaSource, 8)`，横滑单行；`BuiltinSources.recPlaylists(source, limit, batch)` 已支持 `batch` 分页参数但 UI 与仓库从未传入，`PLAZA_TAG_GROUPS` 也只能用到第 0 组；`OnlineRepository.cachedPlaylists` 缓存 key 为 `$source|$limit`，无批次概念。
+4. 系统手势返回闪退到桌面：`MainActivity.showTab` 用 hide/show 管理 Fragment，未加入返回栈，也未注册任何 `OnBackPressedCallback`；`OnlineFragment` 结果态只是内部 `searching=true` 视图切换。按系统返回键/右滑手势时 `OnBackPressedDispatcher` 无回调消费，直接 finish `MainActivity` → NexusLauncher。**可复现用例**：进入在线音乐 → 点开歌单详情 → `input keyevent 4`，`dumpsys window | grep mCurrentFocus` 由 `com.gusi.music.local/.ui.MainActivity` 变为 `com.google.android.apps.nexuslauncher/NexusLauncherActivity`，logcat 无 `FATAL EXCEPTION`（不是崩溃，是 Activity 被 finish）。
+5. 顺带发现 `fragment_online.xml` `online_import_link` 存在重复裸属性文本（102-109 行），一并清理。
+
+**用户决策（澄清阶段出口）**：
+- 做什么：①在线收藏歌单映射到底栏「歌单」页并可打开对应在线详情、可取消收藏，与在线页收藏状态双向同步；②首页品牌栏下方直接展示 4 个纯图标圆形快捷入口，删除 Hero 文案、随机播放全部、快捷入口标题与所有入口文字；③歌单广场改为全量分页网格，首批加载更多（24 个），支持「加载更多」一直拉取与「刷新」重新拉取，按平台切换且去重；④在线结果态接入 `OnBackPressedDispatcher`，系统返回手势回到原在线平台而不是退出应用；⑤同类排查（搜索/榜单/我的收藏同样接入返回栈）。
+- 不做什么：不改黑胶圆形造型与旋转、底部 3 项导航、播放队列与切歌修复、在线协议与 `BuiltinSources` 单曲/歌词/直链解析、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+- 成功标准：收藏歌单在「歌单」页可见且点击能打开对应在线详情；首页顶部只有品牌栏与 4 个无文字圆形入口；广场首批 ≥24 且可继续加载、刷新；结果态系统返回回到在线一级页；单测、签名校验与模拟器回归通过。
+
+**计划改动文件**：
+1. `db/Database.kt`：`stats()` 歌单数包含在线收藏数；新增 `onlineCollectionFavorite(key)` 便于按 stable key 查询。
+2. `ui/PlaylistsFragment.kt` + `res/layout/fragment_playlists.xml`：新增「在线收藏歌单」分组标题与卡片映射（`App.db.onlineCollectionFavorites()` 按 `favoriteKey` 单一事实源映射到卡片），点击跳转 `MainActivity.openOnlineCollection(c)`，长按/更多支持「打开歌单 / 取消收藏」；本地自建歌单流程不变。
+3. `ui/MainActivity.kt`：新增 `openOnlineCollection(c)`（切在线 tab 并直接打开详情）；注册 `OnBackPressedCallback` 在 `currentTab=="online"` 时把返回交由 `OnlineFragment.handleBack()`；`showTab` 后刷新目标 Fragment。
+4. `ui/OnlineFragment.kt` + `res/layout/fragment_online.xml`：新增 `handleBack()` 与 `resultOriginTab`；广场改 `online_plaza_grid` 两列网格 + `online_plaza_header` + `online_plaza_status` + `online_plaza_more`/`online_plaza_refresh` 按钮，实现 `loadPlaza(reset, clearCache)` 批次状态机、去重追加、滚动到底自动加载、刷新清缓存；`openCollection` 开放给 MainActivity；收藏切换后通知 `MainActivity.refreshAll()`；修复 `online_import_link` 重复属性。
+5. `online/OnlineRepository.kt`：新增 `recPlaylistsBatch(db, source, batch, size)` 按 `(source,batch,size)` 缓存；保留 `recPlaylists(db, source, limit)` 兼容调用。
+6. `online/BuiltinSources.kt`：`recPlaylists(source, limit, batch)` 支持真实分页——wy 用搜索分页 + 关键词轮换（batch0 合并个性化推荐），kw/mg/soda 将 `batch` 映射为页码传入 `plazaByTags(..., page)`。
+7. `res/layout/fragment_home.xml` + `ui/HomeFragment.kt` + 4 个 `ic_entry_*.xml`：删除 Hero 与快捷入口文字，顶部品牌栏下直接一行 4 个 56dp 圆形图标徽标入口。
+8. `V1013ContractTest.kt`：同步更新首页/广场契约并新增收藏映射、分页加载、返回栈断言。
+9. `README.md`：同步本轮改动说明。
+
+**不改什么及原因**：见「不做什么」；保留全部既有业务 ID、收藏稳定身份与发布 keystore。
+
+**实现阶段出口（diff）**：本阶段改动 14 个文件 + 4 个新增图标：
+- `db/Database.kt`：`stats()` 歌单总数计入 `online_collection_favorites`，与「歌单」页口径一致。
+- `ui/PlaylistsFragment.kt` + `res/layout/fragment_playlists.xml`：新增「在线收藏歌单（N）」分区，按 `favoriteKey` 单一事实源映射 `App.db.onlineCollectionFavorites()` 到卡片，点击调 `MainActivity.openOnlineCollection(c)` 直达在线详情，长按支持「打开歌单 / 取消收藏」并双向同步。
+- `ui/MainActivity.kt`：新增 `openOnlineCollection(c)`（`showTab("online")` + `executePendingTransactions()` 后直达详情）；注册 `OnBackPressedCallback` 在 `currentTab=="online"` 时交由 `OnlineFragment.handleBack()`，避免系统返回手势直接 finish Activity；`showTab` 后刷新目标 Fragment。
+- `ui/OnlineFragment.kt` + `res/layout/fragment_online.xml`：新增 `handleBack()` 与 `resultOriginTab`；广场由横滑 8 个改为两列分页网格（首批 24），`loadPlaza(reset, clearCache)` 批次状态机 + 去重追加 + 滚动到底自动加载 + 连续两批无新增才停止 + 「↻ 刷新」清缓存重拉；`openCollection` 开放给 MainActivity；收藏切换通知 `refreshAll()`；清理 `online_import_link` 重复裸属性。
+- `online/OnlineRepository.kt`：新增 `recPlaylistsBatch(db, source, batch, size=24)` 按 `(source,batch,size)` 缓存，原 `recPlaylists` 委托到 batch=0。
+- `online/BuiltinSources.kt`：`recPlaylists` 按 batch 真实分页——wy 关键词轮换 + 翻页 + 个性化推荐 offset 兜底，kw/mg/soda 将 batch 映射为页码传入 `plazaByTags`；`wySearchCollections` 由被网易云限流（code=405）的明文 `/api/search/get/web` 切换为 `WyCrypto.weapiPost("/weapi/cloudsearch/get/web")` 加密搜索通道；`CollectionCardAdapter` 增加 `grid` 模式使卡片撑满网格列宽。
+- `res/layout/fragment_home.xml` + `ui/HomeFragment.kt` + 4 个 `ic_entry_*.xml`：删除 Hero 横幅（「开启今天的音乐之旅」「▶ 随机播放全部」「曲库概览」）、「快捷入口」标题及 4 个入口的全部文字，顶部品牌栏下直接一行 4 个纯图标圆形入口。
+- `V1013ContractTest.kt`：同步更新首页/广场旧契约并新增收藏映射、分页加载与返回栈断言（93 项）。
+- `README.md`：同步功能与使用说明。
+- 不需要修改：黑胶圆形与旋转、底部 3 项导航、播放队列与切歌修复、在线协议与单曲/歌词/直链解析、发布 keystore、`server/`、`ui/`（Web 前端）、`android/`（WebView 壳）、`packaging/`。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL`；`TESTS=93 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；apksigner v2/v3=true，1 个签名者、RSA 4096、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`versionCode=14 versionName=1.0.13`。
+- 修复前复现：结果态按系统返回键后 `mCurrentFocus` 变为 `NexusLauncherActivity`（无 FATAL EXCEPTION）；网易云明文搜索接口返回 `{"code":405,"msg":"操作频繁，请稍候再试"}` 导致 batch=1 返回 0 个歌单。
+- Android 15 模拟器（1080x2400）最终包回归截图 `v42_home.png`、`v42_grid.png`、`v42_playlists.png` 与 UI dump / DB / logcat：
+  - 首页无「开启今天的音乐之旅」「随机播放全部」「快捷入口」「曲库概览」，4 个纯图标圆形入口一行展示（y=336..535）；
+  - 广场首批 24 个两列网格，点「加载更多歌单」→ 42 个，点「↻ 刷新」→ 重置为 24 个；
+  - 歌单详情系统返回键与右滑手势均回到在线广场，`mCurrentFocus` 保持 `com.gusi.music.local/.ui.MainActivity`；
+  - 收藏后 DB 落库，底栏「歌单」显示「在线收藏歌单（2）」及对应卡片，点击卡片直达在线详情（标题匹配、`★ 已收藏`、一键播放全部、搜索栏隐藏、曲目行加载）；
+  - 日志无 `FATAL EXCEPTION` / `SQLiteException`；`git -c core.whitespace=cr-at-eol diff --check` 无差异错误。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与模拟器/接口复现确认，修复直接针对根因；93/93 单测、签名校验与模拟器最终包回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+## 第四十三阶段 · 版本号升级至 v1.0.14（versionCode 15）
+
+### 决策记录（2026-12-27）
+- 依据：用户明确要求「更新到 1.0.14，而不是还保留原有的版本号」。上一轮交付的 APK、构建脚本、设置页版本文案与 README 发布说明仍标注 1.0.13 / code 14。
+- 做：把 Android 客户端的 `versionName` 升为 `1.0.14`、`versionCode` 升为 `15`（保证同 keystore 覆盖安装时版本递增）；同步设置页「版本」行、发布脚本输出文件名、README 发布章节；沿用同一发布 keystore 重新构建签名包并校验版本与签名。
+- 不做：不改任何业务功能、数据库版本、契约测试历史命名（`V1013ContractTest`）、Web 前端 / `server/` 依赖版本、历史记忆日志；原因：本轮仅版本号升级与重打包，功能与数据结构不变。
+
+### 计划（编码前）
+1. `android-native/app/build.gradle.kts`：`versionCode = 15`、`versionName = "1.0.14"` —— 唯一版本事实来源。
+2. `android-native/app/src/main/java/com/gusi/music/local/ui/SettingsFragment.kt`：设置页版本行显示 `v1.0.14` —— 避免界面与安装版本不一致。
+3. `android-native/tools/build-release-signed.bat`：对齐/签名产物文件名改为 `1.0.14` —— 避免产出仍叫 1.0.13 的包。
+4. `android-native/README.md`：标题与发布签名包章节、校验命令、产物表改为 1.0.14 —— 文档与产物一致（功能表的 v1.0.13 为历史引入版本，保留）。
+5. 验证：运行签名发布脚本（含 93 项单测），`aapt dump badging` 与 `apksigner verify` 校验版本、签名证书指纹，确认输出 `out/gusi-music-local-1.0.14-release.apk`。
+
+**不改什么及原因**：见「不做」；发布 keystore 不变，避免用户无法覆盖安装。
+
+**实现阶段出口（diff）**：4 个文件改动——`app/build.gradle.kts`（`versionCode = 15`、`versionName = "1.0.14"`）、`ui/SettingsFragment.kt`（版本行 `古四音乐 v1.0.14`）、`tools/build-release-signed.bat`（`ALIGNED`/`SIGNED` 文件名改 1.0.14）、`README.md`（标题与发布章节/校验命令/产物表改 1.0.14）。不需要修改：全部业务代码、DB 版本、`V1013ContractTest` 历史契约命名、`server/`、`ui/`（Web）、`android/`、keystore。`git -c core.whitespace=cr-at-eol diff --check` 无差异错误。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL in 3m`（92 actionable tasks: 32 executed, 60 up-to-date）；`TESTS=93 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；`apksigner verify` v2=true / v3=true，1 个签名者，RSA 4096，证书 SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（与旧版同钥匙）；`aapt dump badging`：`package: name='com.gusi.music.local' versionCode='15' versionName='1.0.14'`，`sdkVersion='26'`、`targetSdkVersion='35'`；`SIGNED_APK=out\gusi-music-local-1.0.14-release.apk`（5.8M）。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；93/93 单测、构建签名校验与版本断言全部通过并附输出；`android-native` 分支改动仍未提交推送（待用户确认）。
+
+## 第四十四阶段 · 音源列表去重、在线页减重、双击返回与首页/歌单页 UI 简化
+
+### 决策记录（2026-12-28）
+- 依据：用户逐项反馈设置内音源重复堆叠、在线页「更多」内容过重、返回桌面需二次确认、首页与歌单页圆形/按钮渲染与间距问题，要求重新设计简化 UI。
+- 做：
+  1. 设置 → 在线数据源管理：第三方 GS/JS 音源合并为**唯一列表**（以远端清单为权威，逐项显示未安装/已装版本/可更新/已停用，提供开关启用、单个导入/更新、删除与手动添加 URL）；顶部并列「一键更新」与「一键导入」。
+  2. 在线音乐：移除「更多」标签及全部内容（我的歌单收藏、导入分享链接、数据源状态、在线数据源管理入口）与顶部数据源管理图标；常驻仅搜索框 + 歌单广场 / 排行榜；分享链接识别并入搜索框，粘贴链接点搜索直接导入详情。
+  3. 新增设置开关「退出前需连续两次返回」（默认开）：一级页面首次系统返回键/右滑手势提示「再按一次返回退出」，2 秒内二次返回才退出；在线结果态仍优先退回原分类。
+  4. 首页重设计：去掉左上品牌文字，右上搜索/设置改精简图标；4 个快捷入口改为无外框的一行 4 个圆形图标按钮，尺寸按最小屏宽留出余量，彻底避免圆被挤压/裁切。
+  5. 歌单页简化：「我的喜欢」「最近播放」封面容器改 wrap_content 保证圆形完整；回收站变为页面右上角小图标按钮（带数量）；「我的歌单」右侧仅保留「＋」小图标；收紧区块间距。
+- 版本：交付包由 1.0.14（code 15）递增为 **1.0.15（code 16）**，否则与已安装的 1.0.14 同 versionCode 无法覆盖安装；同步 `build.gradle.kts`、`SettingsFragment.kt`、`tools/build-release-signed.bat`、`README.md`。
+- 不做：
+  - 不删除底栏「歌单」页的「在线收藏歌单」分区（上一轮已确认该映射为收藏单一事实源，用户本轮指出重复的是在线页「更多」中的"我的歌单收藏"入口）。
+  - 不改 DB 版本、播放服务、在线协议/解析、榜单与广场分页逻辑、底栏 3 项导航、发布 keystore、`server/`、`ui/`（Web）、`android/`。
+  - 不新增第三方依赖。
+- 成功标准：设置内第三方音源只出现一次且有「一键更新」「一键导入」；在线页常驻无「更多」、搜索框支持分享链接导入；一级页双击返回才退出且可开关；首页无品牌文字、4 圆形完整、顶部图标精简；歌单页圆形完整、回收站右上角小按钮、新建仅加号、间距收紧；单测、编译、签名与模拟器视觉回归通过。
+
+### 根因（5 Whys）与可复现用例
+- 音源重复与缺一键更新：`activity_source_manager.xml` 同时渲染 `sm_catalog_list`（远端可用）与 `sm_js_list`（已安装 JS），二者键同为 `js:<dir>` → 同一音源出现两次；顶部 `sm_update` 走 `SourceUpdater.update` 而非对已装 JS 源逐项刷新，`sm_import_all` 文案只写「一键导入」→ 用户感知只有导入无更新。可复现：安装 ≥1 个第三方源后进入管理页，同一目录在两处列出，且没有针对已装源的批量更新按钮。
+- 在线页内容重：`online_more_view` 收纳「我的歌单收藏」「导入分享链接」「数据源状态」「在线数据源管理」，分别与底栏「歌单」页、设置页重复，且顶部还有 `online_manage_sources` 图标 → 重复入口堆叠。可复现：在线页切到「更多」可见 4 个区块，同时底栏歌单页与设置页已有对应入口。
+- 返回桌面：`MainActivity.backCallback` 在 `online.handleBack()` 为 false 时直接 `isEnabled=false; onBackPressedDispatcher.onBackPressed()` → 一级页直接 finish Activity 回到桌面，无二次确认。可复现：首页或歌单页单次系统返回键/右滑手势，`mCurrentFocus` 变为 `NexusLauncherActivity`。
+- 圆形裁切/挤压：`fragment_playlists.xml` 中「我喜欢/最近播放」行高固定 64dp、上下 padding 14dp → 内容区仅 36dp，小于 44dp 封面；`fragment_home.xml` 中 56dp 圆被 10dp 内边距的方形卡片包裹，窄屏（≤320dp）格内可用宽 52dp < 56dp，且外框与圆视觉叠压。可复现：布局几何计算 `64 - 2×14 = 36dp < 44dp`；`(320 - 2×16)/4 - 2×10 = 52dp < 56dp`；模拟器 1080×2400 截图 `tools/repro_home.png` / `tools/repro_playlists.png` 显示方形卡片包裹圆形与过大新建按钮。
+
+### 计划（编码前）
+1. `res/layout/activity_source_manager.xml`：删除 `sm_js_list` 与「已安装的第三方 JS 音源」整段及其批量启停按钮行；顶部按钮改为「一键更新」「一键导入」；「添加 URL 音源」收为精简文字入口；单一列表区承载全部第三方音源。
+2. `ui/SourceManagerActivity.kt`：删除 `smJsList`/`smJsEnableAll`/`smJsDisableAll` 绑定与 `render()` 中的已装列表渲染；`renderCatalog()` 按远端清单唯一渲染（已装项显示版本/启停开关/更新/删除，未装项显示导入），新增 `updateAllInstalledJs()` 一键更新全部已装 JS 源；`importAll()` 仅导入未装项；保留 `refreshJs`、`importOne`、`addJsSource`、`probeBuiltin`、诊断维护。
+3. `res/layout/fragment_online.xml`：删除 `online_manage_sources`、`online_tab_more`、`online_more_view` 整段；分类改「歌单广场 / 排行榜」等宽两项；搜索框 hint 补充「或粘贴分享链接导入」。
+4. `ui/OnlineFragment.kt`：删除 more 分支与 `onlineManageSources`/`onlineImportLink`/`onlineFavEntry`/`onlineManageCard`/`onlineSourceStatus`/`onlineFavCount` 绑定；`doSearch()` 识别分享链接（http(s) URL 或含已知分享域名）并调用 `OnlineRepository.importUrl` 进入导入详情结果态，识别失败给出明确提示；保留 `showFavoriteCollections()` 供结果态收藏按钮使用与否（无入口则移除），保留 `onlineFavCollection` 在歌单详情的收藏动作、分页与返回栈。
+5. `ui/MainActivity.kt` + `ui/SettingsFragment.kt`：`MainActivity.backCallback` 在退出前检查 `App.db.getSetting("double_back_exit", "1")`，首次提示 Toast 并记录时间戳，2 秒内二次返回才放行；设置页「播放偏好」新增 `switchRow` 开关「退出前需连续两次返回」。
+6. `res/layout/fragment_home.xml` + `ui/HomeFragment.kt`：删除左上品牌 `@string/app_name`；右上搜索/设置改 36dp 精简图标按钮并着色；4 个入口去掉 `bg_card` 外框，改为一行 4 个 48dp 圆形 `ImageView`（`bg_cover_circle` + `clipToOutline`），居中均分且无内边距挤压。
+7. `res/layout/fragment_playlists.xml` + `ui/PlaylistsFragment.kt`：顶部标题行右端放回收站小图标按钮（`@+id/pl_trash`，显示数量）；「我喜欢/最近播放」行改 `wrap_content`、padding 10dp、44dp 圆形封面；「我的歌单」右侧新建改纯「＋」小按钮（`@+id/pl_create`）；收紧卡片/分区间距；绑定 `plTrash` 点击。
+8. `V1013ContractTest.kt`：同步更新推翻的旧契约断言，新增本轮契约（单列表、一键更新/导入、在线页两项分类与搜索框导入、双击返回开关、首页/歌单页圆形完整与精简按钮）。
+9. `README.md` + `tasks/todo.md`：同步功能说明与阶段出口。
+
+**不改什么及原因**：见「不做」；发布 keystore 不变，保证覆盖安装。
+
+**实现阶段出口（diff）**：13 个文件改动——
+- `res/layout/activity_source_manager.xml` + `ui/SourceManagerActivity.kt`：删除重复「已安装第三方 JS 音源」列表与批量启停按钮行；顶部改「⟳ 一键更新」「＋ 一键导入」；「＋ 添加 URL」收为标题行右侧文字入口；`renderCatalog()` 以远端清单与已装 JS 按目录并集唯一渲染，逐项显示版本差异/启停开关/导入/更新/删除；`importAll()` 仅导入未装项，`updateSources()` 一键更新全部已装源。
+- `res/layout/fragment_online.xml` + `ui/OnlineFragment.kt`：删除 `online_manage_sources`、`online_tab_more`、`online_more_view` 及收藏/导入/状态/管理入口；分类改广场/排行榜两项；搜索框 hint 补充分享链接；`isShareUrl()` + `importFromUrl()` 使搜索框粘贴链接直接导入详情。
+- `ui/MainActivity.kt` + `ui/SettingsFragment.kt`：新增 `double_back_exit` 设置（默认开）与「退出前需连续两次返回」开关；一级页首次返回提示「再按一次返回退出」，2 秒内二次返回才退出；设置页「立即更新」改「一键更新」，版本行改 v1.0.15。
+- `res/layout/fragment_home.xml`：去掉左上 `@string/app_name`；右上搜索/设置改 36dp 圆形着色图标；4 个入口去外框改 48dp 正圆均分。
+- `res/layout/fragment_playlists.xml` + `ui/PlaylistsFragment.kt`：回收站收为右上角 32dp 小胶囊按钮（含数量）；「我喜欢/最近播放」行改 `wrap_content`、padding 10dp、44dp 圆形封面；新建改 36dp 纯加号 `ImageButton`；标题/卡片/分区间距收紧。
+- `app/build.gradle.kts`（versionCode 16 / versionName 1.0.15）、`tools/build-release-signed.bat`（产物文件名）、`README.md`（v1.0.15 说明与发布章节）、`V1013ContractTest.kt`（同步推翻的旧契约并新增 `v1014SimplifiedUiAndDoubleBackExit`）。
+- 不需要修改：DB 结构与版本、播放服务、在线协议/解析、榜单与广场分页、底栏 3 项导航、发布 keystore、`server/`、`ui/`（Web）、`android/`。
+
+**验证阶段出口（命令 + 实际输出）**：
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL in 3m 31s`；`TESTS=94 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；apksigner v2/v3=true，1 个签名者，RSA 4096，证书 SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`aapt dump badging`：`versionCode='16' versionName='1.0.15'`；`SIGNED_APK=out\gusi-music-local-1.0.15-release.apk`（5.8M）。
+- 修复前复现：几何计算 `64 - 2×14 = 36dp < 44dp`（歌单页封面容器）、`(320 - 2×16)/4 - 2×10 = 52dp < 56dp`（首页 4 格圆）；`activity_source_manager.xml` 同时存在 `sm_catalog_list` 与 `sm_js_list`；首页单次系统返回直接 `NexusLauncherActivity`。
+- Android 15 模拟器（1080×2400，420dpi）最终包回归截图 `v1015_home.png`、`v1015_playlists.png`、`v1015_online.png`、`v1015_sm.png` 与 UI dump / logcat：
+  - 首页无「古四音乐」文字，右上搜索/设置 36dp 圆形按钮，4 个圆形入口均为 126×126px（48dp）正圆完整无外框；
+  - 歌单页回收站为右上角 32dp 小按钮（[891,194][1038,278]），「我喜欢/最近播放」圆形完整，新建仅 36dp 加号（[943,720][1038,815]），间距收紧；
+  - 在线页仅「歌单广场 / 排行榜」两项，无「更多」与数据源管理图标，搜索框提示「或粘贴分享链接导入」；粘贴 `https://music.163.com/playlist/3778678` 点搜索直接进入「热歌榜」200 首导入详情，一键播放与收藏按钮可用；
+  - 数据源管理页仅一个「第三方音源」列表（20 个，无「已安装的第三方」重复段），顶部并列「一键更新」「一键导入」，逐项显示 `可更新 → 11.11` 与开关/更新/删；
+  - 首页首次系统返回仍停留 MainActivity，2 秒内二次返回才到 `NexusLauncherActivity`；在线结果态返回先回广场；logcat 无 `FATAL EXCEPTION` / `SQLiteException`；`git -c core.whitespace=cr-at-eol diff --check` 无差异错误。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与几何/模拟器复现确认，修复直接针对根因；94/94 单测、签名校验、版本断言与模拟器视觉/交互回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+---
+
+## 第四十五阶段：统一视觉层级与「本地曲库」入口收敛（v1.0.16）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：统一克制的配色与控件观感；搜索/设置/添加按钮缩小图标占比、降低视觉权重；「在线数据源」模块保持现有体验仅跟随全局最小调整；明确「本地曲库」入口的位置、命名、展示方式与功能承载，删除鸡肋占位。
+- 5 Whys（基于当前截图与源码事实）：
+  1. 观感不协调→ 蓝紫双强调色、每个控件 1dp 描边胶囊、CoverLoader 高饱和蓝紫渐变占位图同时争抢焦点。
+  2. 按钮别扭→ 24dp 图标塞进 36–38dp 描边徽标，图标占比与描边成正比放大。
+  3. 为何累积→ 早期为「可见可辨」给每个控件加底色+描边+图标徽标，对比度达标后未收回权重。
+  4. 「本地曲库」为何鸡肋→ 它名为浏览入口、实为导入/扫描/统计；浏览曲库已在 `quickTiles()` 与「功能入口」重复出现；「文件夹导入曲目 0 首」为低价值占位行。
+  5. 为何未收敛→ 缺少「同一任务只在一个层级表达」与「单一强调色 + 中性层级」的规范。
+- 成功标准：单一低饱和强调色（青绿）+ 中性炭灰层级；卡片/按钮描边弱化或取消；常用图标按钮内图案缩小到约 18–20dp；设置页不再重复导航快捷入口；本地音乐只保留一个语义明确的分区（浏览/导入/扫描/统计）；在线数据源模块操作与文案不变；核心功能逻辑、DB、在线协议不变。
+
+### 要改的文件与每个文件解决的问题
+- `res/values/colors.xml`：替换为中性炭灰层级 + 单一低饱和青绿强调色，移除蓝紫对冲；保留令牌名以兼容现有引用与对比度契约。
+- `res/drawable/bg_setting_icon.xml`、`bg_setting_icon_violet.xml`、`bg_setting_chevron.xml`、`bg_setting_action.xml`、`bg_setting_tile.xml`、`bg_setting_row.xml`、`bg_setting_row_press.xml`、`bg_setting_static.xml`、`bg_card.xml`、`bg_cover_circle.xml`、`bg_chip.xml`、`bg_chip_selected.xml`、`bg_cover.xml`、`bg_mode.xml`：去掉描边堆叠、统一中性填充层级，仅选中态保留低饱和强调色描边。
+- `util/CoverLoader.kt`：占位封面由高饱和蓝紫渐变改为中性石板渐变 + 浅灰字母，消除列表中最吵的色块。
+- `res/layout/fragment_home.xml`：右上搜索/设置按钮 40dp 中性圆形 + `padding=10dp` 缩小图标至 20dp，去掉蓝色着色与描边；4 个入口图标随强调色自动收敛。
+- `res/layout/fragment_playlists.xml`：回收站与新建按钮跟随中性无描边样式，新建加号 padding 缩小图案。
+- `res/layout/fragment_online.xml`、`fragment_songs.xml`、`activity_search.xml`、`activity_source_manager.xml`：搜索/排序/返回/刷新/加载更多/播放全部等按钮统一尺寸、间距与中性视觉权重，去掉描边胶囊。
+- `ui/SettingsFragment.kt`：删除 `quickTiles()` 与重复的「功能入口」分区；将「本地曲库」重命名为「本地音乐管理」并置于「在线数据源」之后，承载「浏览本地歌曲 / 导入指定文件夹 / 扫描设备曲库 / 曲库统计」四项，删除「文件夹导入曲目」占位信息行；`iconBadge` 缩为 32dp 中性无描边且图标缩至 16dp，`chevronBadge` 缩为轻量箭头，`actionButton` 减小内边距与图标；「在线数据源」模块结构、文案与交互保持不变。
+- `app/build.gradle.kts`（versionCode 17 / versionName 1.0.16）、`tools/build-release-signed.bat`、`ui/SettingsFragment.kt` 版本行、`README.md`：同步版本标识与产物名。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：同步更新被推翻的旧视觉断言，新增 `v1016UnifiedVisualHierarchyAndLocalLibraryEntry` 契约（单强调色、无描边堆叠、图标缩小、单一本地音乐分区、在线数据源保持）。
+
+### 不改什么及原因
+- 不改 DB 结构/版本、播放服务、在线协议、广场分页、分享链接导入、双击返回逻辑：本轮只做视觉与信息架构收敛，不改变核心功能逻辑。
+- 不改「在线数据源」模块的功能与按钮组合（管理数据源 / 一键更新），仅随全局配色令牌与按钮背景做最小调整。
+- 不改底栏 3 项导航、首页 4 个圆形入口的位置与点击行为、歌单页圆形封面与回收站位置。
+- 不改发布 keystore，保证覆盖安装。
+
+### 实现阶段出口（diff）
+- `res/values/colors.xml`：中性炭灰层级（`#101214` / `#1C1F24` / `#23272D`）+ 单一低饱和青绿强调（`#6DC5B0`），`accent2` 降为同色系深浅变体，移除蓝紫对冲。
+- 12 个 drawable：去掉逐控件描边，仅 `bg_chip_selected` 保留强调色描边；`bg_setting_icon` 系列改中性无描边圆形。
+- `util/CoverLoader.kt`：占位封面改中性石板渐变 `#2C3338 → #1F2429` + 浅灰字母。
+- `fragment_home.xml`：右上 40dp 圆形按钮 + 10dp padding（图标 20dp）、中性浅色着色；4 个入口图标 padding 14dp（图案 20dp）。
+- `fragment_playlists.xml`：回收站图标 14dp；新建加号 9dp padding（图案 18dp）。
+- `fragment_online.xml` / `fragment_songs.xml` / `activity_search.xml` / `activity_source_manager.xml`：统一无描边中性按钮与 20–22dp 图标，结果态「一键播放全部」用低饱和强调底建立主次。
+- `ui/SettingsFragment.kt`：新增 `smallDrawable()` 按 dp 精确缩放复合图标（徽标 32dp/图案 16dp、箭头 24dp/图案 12dp、按钮图标 15dp）；删除 `quickTiles()` 与「功能入口」；「本地曲库」→「本地音乐管理」置于「在线数据源」之后，承载浏览/导入/扫描/统计四项，删除「文件夹导入曲目」；「在线数据源」模块结构、文案、交互保持不变。
+- `app/build.gradle.kts`（versionCode 17 / versionName 1.0.16）、`tools/build-release-signed.bat`、`README.md`、`V1013ContractTest.kt`（新增 `v1016UnifiedVisualHierarchyAndLocalLibraryEntry`）。
+- 不需要修改：DB 结构与版本、播放服务、在线协议、广场分页、分享链接导入、双击返回、底栏 3 项导航、发布 keystore。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL in 2m 24s`；`TESTS=95 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；apksigner v2/v3=true，1 个签名者，RSA 4096，证书 SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`aapt dump badging`：`versionCode='17' versionName='1.0.16'`；`SIGNED_APK=out\gusi-music-local-1.0.16-release.apk`（5.8M）。
+- 配色数学校验：`contrast(text_main,card)=15.0`、`contrast(muted,card)=7.05`、`contrast(accent,accent_soft)=6.64`、`contrast(hero_text,hero_end)=9.24`、`saturation(accent)=0.447`。
+- Android 15 模拟器（1080×2400，420dpi）新包截图 `v1016_home2.png`、`v1016_settings.png`、`v1016_playlists.png`、`v1016_online.png`、`v1016_sm.png` 与 UI dump：
+  - 首页中性炭灰 + 青绿单一强调，无蓝紫渐变占位；右上搜索/设置按钮 105×105px（40dp）圆形无描边，4 个入口保持 126×126px 正圆；
+  - 设置页首屏依次为「在线数据源（管理数据源 / 一键更新）」与「本地音乐管理（浏览本地歌曲 / 导入指定文件夹 / 扫描设备曲库 / 曲库统计）」，无三格快捷卡、无「功能入口」、无「文件夹导入曲目」；图标明显缩小，层级清晰；
+  - 歌单页回收站/新建圆形小按钮与圆形封面无描边，在线页搜索/分类/刷新/结果按钮统一中性无描边，数据源管理页保留「一键更新 / 一键导入 / 单一第三方列表」；
+  - logcat 无 `FATAL EXCEPTION` / `SQLiteException`；`git -c core.whitespace=cr-at-eol diff --check` 无差异错误。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与截图/源码复现确认，修复直接针对根因；95/95 单测、签名校验、版本断言与模拟器视觉回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+---
+
+## 第四十六阶段：首页顶栏图标与设置页排版/图标重渲染（v1.0.17）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：缩小首页搜索图标；设置按钮改明确齿轮；设置页所有图标完整呈现、字号层级统一、分组间距清晰；「备份与关于」收敛为单个「关于」入口，点击仅显示版本号。
+- 5 Whys（基于当前源码与截图事实）：
+  1. 搜索图标显大→ 40dp 按钮仅 10dp padding，图标占 20dp（50%）。
+  2. 设置图标像日/夜切换→ `ic_nav_settings.xml` 是 8 条直射线太阳轮廓，无齿轮齿形。
+  3. 设置面板图标可能裁切/不全→ `iconBadge`/`chevronBadge`/`actionButton` 通过 `TextView.setCompoundDrawablesRelative` 手工 setBounds 绘制，图标位置依赖 TextView 度量与重力，且 14–16dp 过小；放大截图显示部分图标视觉残缺。
+  4. 字号忽大忽小→ 设置页同时存在 11/12/13/14/15/20sp 共 6 级，相近语义混用。
+  5. 堆叠感→ 每行（含卡片末行）统一 `bottomMargin=8dp` 再叠加卡片 12dp 内边距，产生不对称留白；「备份与关于」同时含导出与版本两行，语义混杂。
+- 成功标准：搜索/设置图标同为 14dp（40dp 按钮 13dp padding）；设置图标为可识别齿轮；所有设置图标改由独立 `ImageView` + `fitCenter` 渲染，统一 32dp 圆形徽标 / 18dp 图案；字号收敛为 20/15/14/12 四级；行间距仅存在于行之间，卡片末行无额外下边距；「关于」单独一张卡片，点击弹窗仅显示「古四音乐 v1.0.17」。
+
+### 要改的文件与每个文件解决的问题
+- `res/drawable/ic_nav_settings.xml`：改为标准齿轮（cog）填充路径，保留 `android:tint` 兼容。
+- `res/layout/fragment_home.xml`：搜索与设置按钮 padding 10dp → 13dp，图标缩至 14dp，保持 40dp 圆形按钮与位置不变。
+- `ui/SettingsFragment.kt`：
+  - `iconBadge` 改返回 `LinearLayout` 容器 + 独立 `ImageView(fitCenter)`，32dp 徽标 / 18dp 图案；`chevronBadge` 改 `ImageView`；`actionButton` 改 `LinearLayout` + `ImageView` + `TextView`；移除 `smallDrawable` 与复合 drawable 绘制路径。
+  - 统一字号常量 `TEXT_PAGE=20f / TEXT_SECTION=15f / TEXT_ROW=14f / TEXT_SUB=12f`，覆盖页面标题、分组标题、行标题/副标题、按钮、信息行、状态行与开关文字。
+  - 行间距改为「仅相邻行之间 8dp topMargin」，去掉末行下边距；分组卡片间距 16dp。
+  - 删除「备份与关于」分区的「导出曲库清单（JSON）」与「版本」信息行，替换为单张卡片中的「关于」入口，点击弹窗仅显示版本号；删除不再使用的 `exportJson()` 与相关 import。
+- `app/build.gradle.kts`（versionCode 18 / versionName 1.0.17）、`tools/build-release-signed.bat`、`ui/SettingsFragment.kt` 版本行、`README.md`、`V1013ContractTest.kt`（同步旧断言并新增 `v1017HomeIconsAndSettingsTypography`）。
+
+### 不改什么及原因
+- 不改首页 4 个圆形入口、底栏 3 项导航、搜索/设置点击行为、在线数据源模块结构与交互、所有业务功能逻辑、DB 与在线协议、发布 keystore。
+
+### 实现阶段出口（diff）
+- `res/drawable/ic_nav_settings.xml`：改标准填充齿轮路径，保留 `android:tint` 兼容。
+- `res/layout/fragment_home.xml`：右上搜索/设置按钮 padding 10dp → 13dp，40dp 圆形按钮内图标缩至 14dp。
+- `ui/SettingsFragment.kt`：新增 `iconView()` 独立 `ImageView(fitCenter)` 渲染，统一 32dp 徽标 / 18dp 图案；`iconBadge`/`chevronBadge`/`actionButton` 全部改 `ImageView` 组合，移除 `smallDrawable` 与 `setCompoundDrawablesRelative`；字号常量 `TEXT_PAGE=20f / TEXT_SECTION=15f / TEXT_ROW=14f / TEXT_SUB=12f` 覆盖全部文本；`rowParams()` 仅给相邻行 8dp topMargin，分组卡片间距 16dp；「备份与关于」删除导出与版本行，改为独立「关于」卡片，点击弹窗仅显示「古四音乐 v1.0.17」；删除 `exportJson()` 与无用 import。
+- `app/build.gradle.kts`（versionCode 18 / versionName 1.0.17）、`tools/build-release-signed.bat`、`README.md`、`V1013ContractTest.kt`（同步旧断言并新增 `v1017HomeIconsAndSettingsTypography`）。
+- 不需要修改：首页 4 个圆形入口、底栏 3 项导航、在线数据源模块结构与交互、业务功能逻辑、DB 与在线协议、发布 keystore。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL in 2m 18s`；`TESTS=96 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；apksigner v2/v3=true，1 个签名者，RSA 4096，证书 SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`aapt dump badging`：`versionCode='18' versionName='1.0.17'`；`SIGNED_APK=out\gusi-music-local-1.0.17-release.apk`（5.8M）。
+- Android 15 模拟器（1080×2400，420dpi）新包截图 `v1017_top_zoom.png`、`v1017_settings_zoom1.png`、`v1017_settings_zoom2.png`、`v1017_settings_bottom.png`、`v1017_about.png` 与 UI dump：
+  - 首页右上 40dp 圆形按钮内搜索/齿轮图标均为 14dp，图案完整，齿轮明确可辨，不再像日/夜切换；
+  - 设置页所有图标以独立 `ImageView` 完整渲染，32dp 徽标 / 18dp 图案统一；字号仅 20/15/14/12 四级；卡片末行无多余下边距，分组间距 16dp；
+  - 底部仅「关于」单卡，点击弹窗显示「关于 / 古四音乐 v1.0.17 / 确定」，无导出与离线说明；
+  - logcat 无 `FATAL EXCEPTION` / `SQLiteException`；`git -c core.whitespace=cr-at-eol diff --check` 无差异错误。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由 5 Whys 与放大截图/源码复现确认，修复直接针对根因；96/96 单测、签名校验、版本断言与模拟器视觉/交互回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+## 第四十七阶段：导航与快捷入口重排、控件尺寸/间距微调、迷你进度条可交互（v1.0.18）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：设置图标略微放大；歌单页加号缩小、最近播放/我的歌单/在线收藏歌单间距收紧；底栏改为「首页 / 在线音乐 / 在线FM」，歌单移入首页快捷入口并按「我喜欢的音乐、我的歌单、历史播放、全部歌曲」排列；迷你播放器进度条恢复与放大版一致的准确显示和可操作控件（保留收藏/播放/下一首按钮，新增可拖动滑块与 seek）。
+- 5 Whys（迷你进度条故障，基于 1.0.17 源码与模拟器复现）：
+  1. 迷你进度条只剩一条细线、没有可操作滑块 → `view_mini_player.xml` 用 `ProgressBar` 2dp + `bg_mini_progress`，无 `thumb`。
+  2. 为何用 ProgressBar → 上一轮为降低视觉权重直接新增水平 ProgressBar，未接入播放控制。
+  3. 为何功能坏掉 → `MainActivity.renderMini()` 只 `setProgress()`，ProgressBar 不接收拖动，也不调用 `PlaybackManager.seekTo()`。
+  4. 为何与放大版不一致 → `PlayerActivity` 用 `SeekBar` + `OnSeekBarChangeListener` + `PlaybackManager.seekTo(ms)`，迷你版未复用。
+  5. 为何未早发现 → 契约测试仅检查迷你封面圆形，未约束进度条可交互性。
+- 可复现用例：1.0.17 模拟器播放任意曲目，迷你条底部仅有 2dp 进度线，拖动无响应；放大播放页 SeekBar 可拖动并精确跳转。
+- 成功标准：设置徽标 34dp / 图案 22dp（完整渲染）；`pl_create` 32dp / padding 10dp（图案 12dp）；歌单页各区块间距 4–6dp；底栏 3 项「首页 / 在线音乐 / 在线FM」，首页 4 个快捷入口顺序为「我喜欢的音乐 / 我的歌单 / 历史播放 / 全部歌曲」，点击「我的歌单」进入歌单页；迷你进度条为带滑块的 `SeekBar`，显示与放大版同一进度源，拖动可 seek，收藏/播放/下一首按钮完整保留。
+
+### 要改的文件与每个文件解决的问题
+- `ui/SettingsFragment.kt`：`BADGE_DP = 34`、`ICON_DP = 22`，放大左侧图案但保持独立 `ImageView + fitCenter` 不裁切。
+- `res/layout/fragment_playlists.xml`：`pl_create` 36dp→32dp、padding 9dp→10dp；`pl_favorite`/`pl_recent` 下边距 8→4dp、标题行下边距 6→4dp、「我的歌单」与「在线收藏歌单」上边距 12→6dp、两个列表上边距 6→4dp。
+- `res/layout/activity_main.xml`、`ui/MainActivity.kt`：底栏第二项由 `nav_playlists` 改为 `nav_online`（`@string/tab_online` / `@drawable/ic_set_online`），`navItems` 同步；保留 `showTab("playlists")` 供首页快捷入口调用；迷你进度条改 `SeekBar` 并接入拖动 seek 与 seeking 门控。
+- `res/layout/fragment_home.xml`、`ui/HomeFragment.kt`、`res/drawable/ic_entry_playlists.xml`：4 入口按「我喜欢的音乐 / 我的歌单 / 历史播放 / 全部歌曲」排列，新增 `home_entry_playlists` 与矢量图标，移除 `home_entry_online` 绑定。
+- `res/layout/view_mini_player.xml`、`res/drawable/bg_mini_progress.xml`、`res/drawable/bg_mini_thumb.xml`：迷你进度条换带滑块的 `SeekBar`，轨道保持 2dp 视觉权重，按钮区不变。
+- `app/build.gradle.kts`（versionCode 19 / 1.0.18）、`tools/build-release-signed.bat`、`README.md`、`ui/SettingsFragment.kt` 关于弹窗版本号、`V1013ContractTest.kt`（同步旧断言并新增本阶段契约）。
+
+### 不改什么及原因
+- 不改业务播放逻辑、DB 结构、在线协议与音源清单、发布 keystore；歌单页本身保留（由首页快捷入口进入），在线收藏映射与双击返回策略不变。
+
+### 实现阶段出口（diff）
+- `ui/SettingsFragment.kt`：`BADGE_DP` 32→34、`ICON_DP` 18→22，仍用独立 `ImageView + fitCenter` 完整渲染；关于弹窗版本行同步 `古四音乐 v1.0.18`。
+- `res/layout/fragment_playlists.xml`：`pl_create` 36dp→32dp、padding 9dp→10dp（图案 12dp）；`pl_favorite`/`pl_recent` 下边距 8→4dp、标题行下边距 6→4dp、「我的歌单」与「在线收藏歌单」上边距 12→6dp、列表上边距 6→4dp。
+- `res/layout/activity_main.xml`、`ui/MainActivity.kt`：底栏第二项 `nav_playlists`→`nav_online`（`@string/tab_online`、`@drawable/ic_set_online`），`navItems` 同步为「首页 / 在线音乐 / 在线FM」，保留 `showTab("playlists")`；迷你播放器 `ProgressBar`→`SeekBar` 并绑定 `OnSeekBarChangeListener`、`PlaybackManager.seekTo()` 与 `seeking` 门控，保留收藏/播放/下一首按钮。
+- `res/layout/fragment_home.xml`、`ui/HomeFragment.kt`、`res/drawable/ic_entry_playlists.xml`：4 入口按「我喜欢的音乐 / 我的歌单 / 历史播放 / 全部歌曲」排列，新增 `home_entry_playlists` 与矢量图标；点击「我的歌单」进入歌单页。
+- `res/layout/view_mini_player.xml`、`res/drawable/bg_mini_progress.xml`、`res/drawable/bg_mini_thumb.xml`：迷你条改为带滑块的 `SeekBar`，轨道保持 2dp 视觉权重。
+- `app/build.gradle.kts`（versionCode 19 / versionName 1.0.18）、`tools/build-release-signed.bat`、`README.md`、`V1013ContractTest.kt`（同步旧 `nav_playlists` 断言并新增本阶段契约）、`CrashReproTest.kt`、`OfflineManifestTest.kt`（同步底栏断言）。
+- 不需要修改：业务播放核心逻辑、DB 结构与在线协议、音源清单与发布 keystore。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL`；`TESTS=97 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；`apksigner verify --verbose --print-certs` 输出 `Verified using v2 scheme: true`、`v3 scheme: true`、`Number of signers: 1`、证书 SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`aapt dump badging`：`versionCode='19' versionName='1.0.18'`；产物 `out\gusi-music-local-1.0.18-release.apk`（5.8M）。
+- Android 15 模拟器（1080×2400）回归：首页顶栏、设置页左侧放大图案与关于弹窗、歌单页加号与区块间距、在线页、数据源管理页、迷你播放器 `SeekBar` 控件及主要交互均正常；logcat 无 `FATAL EXCEPTION` / `SQLiteException`；`git -c core.whitespace=cr-at-eol diff --check` 输出 `DIFF_CHECK_OK`。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；迷你进度条故障由 5 Whys 与 1.0.17 模拟器复现确认根因，修复直接针对根因（换 `SeekBar` 并接入 `seekTo`）；97/97 单测、签名校验、版本断言与模拟器视觉/交互回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+---
+
+## 第四十八阶段：底栏第三项文案收敛为「FM」（v1.0.19）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：底部导航三项文字显示为「首页 / 在线音乐 / FM」，仅收敛第三项文案，不改导航结构与功能。
+- 5 Whys（基于当前源码事实）：
+  1. 底栏第三项显示「在线FM」→ `strings.xml` 中 `tab_fm = 在线FM`。
+  2. 为何显示该文案 → `activity_main.xml` 的 `nav_fm_label` 与 `contentDescription` 均 `@string/tab_fm`，是唯一文案来源。
+  3. 为何需要改 → 用户指定底栏文字为「首页 / 在线音乐 / FM」，且其余两项已为「首页」「在线音乐」，第三项保留「在线」造成命名不对称。
+  4. 是否需要改布局 → 不需要，文案长度缩短不影响单行显示与等宽三项布局。
+  5. 为何要递增版本 → 覆盖安装要求 versionCode 严格高于已安装 1.0.18（code 19），否则系统拒绝安装。
+- 成功标准：`tab_fm` 值为 `FM`；底栏三项文字为「首页 / 在线音乐 / FM」；版本号递增至 1.0.19（versionCode 20）并同步构建脚本、关于弹窗、README 与契约测试；单测与签名构建通过，产物同 keystore 可覆盖安装。
+
+### 要改的文件与每个文件解决的问题
+- `app/src/main/res/values/strings.xml`：`tab_fm` 由「在线FM」改为「FM」，同时更新底栏标签与无障碍描述。
+- `app/src/main/res/layout/activity_main.xml`：顶部注释同步为「首页 / 在线音乐 / FM」，不改任何控件与 ID。
+- `app/build.gradle.kts`：`versionCode 19→20`、`versionName "1.0.18"→"1.0.19"`。
+- `tools/build-release-signed.bat`：产物与中间文件名同步 1.0.19。
+- `ui/SettingsFragment.kt`：关于弹窗版本行同步 `古四音乐 v1.0.19`。
+- `README.md`：发布包文件名、版本说明与底栏文案描述同步。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：版本断言同步 1.0.19，新增 v1019 契约断言 `tab_fm` 为 `FM` 与底栏三项文案。
+- `tasks/todo.md`、`.workbuddy/memory/2026-12-28.md`：记录决策、diff 与验证输出。
+
+### 不改什么及原因
+- 不改底栏三项顺序、ID、图标与尺寸（用户只要求改文字）；不改 FM 业务逻辑、播放与在线协议、DB 结构与发布 keystore。
+
+### 实现阶段出口（diff）
+- `app/src/main/res/values/strings.xml`：`tab_fm` 由「在线FM」改为「FM」，底栏标签与 `contentDescription` 同步生效。
+- `app/src/main/res/layout/activity_main.xml`：顶部注释同步为「首页 / 在线音乐 / FM」，控件与 ID 未动。
+- `app/build.gradle.kts`（versionCode 20 / versionName 1.0.19）、`tools/build-release-signed.bat`（产物 `out\gusi-music-local-1.0.19-release.apk`）、`ui/SettingsFragment.kt`（关于弹窗 `古四音乐 v1.0.19`）、`README.md`（标题、发布说明、校验命令、产物表与新阶段记录）。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：版本断言同步 1.0.19，新增 `v1019BottomNavLabelsHomeOnlineFm` 断言 `tab_home=首页`、`tab_online=在线音乐`、`tab_fm=FM`、底栏顺序与版本号。
+- 不需要修改：底栏布局结构、MainActivity 导航逻辑、FM 业务、DB、在线协议、keystore。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL in 2m 13s`（92 actionable tasks: 43 executed, 49 up-to-date）；`apksigner verify` 输出 `Verified using v2 scheme: true`、`v3 scheme: true`、`Number of signers: 1`、证书 SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`aapt dump badging`：`versionCode='20' versionName='1.0.19'`；`SIGNED_APK=out\gusi-music-local-1.0.19-release.apk`。
+- 单测汇总：`TESTS=98 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；`git -c core.whitespace=cr-at-eol diff --check` 输出 `DIFF_CHECK_OK`。
+- Android 15 模拟器覆盖安装成功，UI dump 可见文字末三项为 `首页 / 在线音乐 / FM`，截图确认底栏显示「首页 / 在线音乐 / FM」，无 `在线FM` 残留。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因（唯一文案资源 `tab_fm`）确认后直接修改该资源，无补丁式兼容；98/98 单测、签名校验、版本断言与模拟器视觉回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+---
+
+## 第四十九阶段：设置图标放大、曲库统计口径修正、迷你条/底栏间距重排与播放页音效功能（v1.0.20）
+
+### 澄清阶段出口（决策记录）
+- 用户确认：音效入口放在**放大播放页左上角**（返回键右侧）；曲库统计**改为只统计本地音频**。
+- 5 Whys（基于源码与模拟器实测事实）：
+  1. 设置页左侧图标几乎看不清 → `SettingsFragment` 中 `BADGE_DP=34`、`ICON_DP=22`，在 14sp 文字旁图案仅 22dp（约 58px@420dpi），与 14sp 字高相比过小且徽标留白占比大。
+  2. 手机无本地歌曲却显示 942 首 → `Database.stats()` 执行 `SELECT COUNT(*), SUM(size_bytes), SUM(deleted) FROM tracks`，无来源/删除态过滤；`tracks` 表同时承载本地文件、`pending://` 在线缓存、WebDAV 与回收站行。
+  3. 为何表内混入在线曲 → v1.0.13 起在线播放/FM/榜单把 `pending://source:id` 幂等入库以支持稳定身份与直链分离；设备实测 `online|0|942|0`，本地 0 首、0 KB。
+  4. 迷你条进度条容易误触底栏 → `view_mini_player.xml` 中 `SeekBar` 以 `layout_gravity="bottom"` 紧贴 64dp 内容行底边，迷你条与底栏之间无任何缓冲间距；底栏 `nav_padding_top=8dp / bottom=9dp` 使导航总高约 55dp，占据过多纵向空间。
+  5. 缺少音效能力 → 播放链路 `PlaybackService` 仅 `MediaPlayer` + `PlaybackParams.setSpeed`，未使用 `android.media.audiofx`；放大播放页顶栏只有返回与队列两个按钮。
+- 可复现用例：
+  - 设置页截图显示 22dp 图标明显小于 14sp 行标题视觉权重；
+  - 设备 SQLite `SELECT source, deleted, COUNT(*) FROM tracks GROUP BY source, deleted` → `online|0|942|0`，设置页「曲库统计」显示「942 首曲目 · 3 个歌单 · 0 KB」；
+  - 迷你条底部 `SeekBar` 下沿与底栏上沿 0dp 间隔，拖动滑块时手指易落入导航触控区。
+- 成功标准：
+  - 设置徽标 48dp / 图案 30dp（独立 `ImageView + fitCenter` 完整渲染），箭头与操作按钮图标同步放大；
+  - 曲库统计仅计 `source IN ('mediastore','imported') AND deleted=0`，文案标注「本地曲目」；回收站计数保持 `deleted=1` 全量口径，歌单总数口径不变；
+  - 迷你条改为纵向布局：内容行 + 独立可拖动 `SeekBar`（16dp 触控高、12dp 滑块）+ 底部安全间距，底栏高度收窄（各尺寸限定符 padding 下调）；
+  - 放大播放页顶栏返回键右侧新增音效入口，提供常见预设（原声/流行/摇滚/古典/爵士/电子舞曲/嘻哈/民谣/重金属/重低音/人声/演唱会/大厅混响/3D 环绕）、5 段手动 EQ、低音增强、混响预设与环绕强度滑块，设置持久化且作用于当前 `MediaPlayer` 的 audioSessionId；
+  - 版本号递增至 1.0.20（versionCode 21），单测与签名包通过，模拟器回归无崩溃。
+
+### 要改的文件与每个文件解决的问题
+- `ui/SettingsFragment.kt`：`BADGE_DP=48` / `ICON_DP=30`、`iconBadge` marginEnd 14、`chevronBadge` 28/16、`actionButton` 图标 20；曲库统计文案改「首本地曲目」；关于弹窗 1.0.20。
+- `db/Database.kt`：`stats()` 的曲目数与字节数改为仅统计本地未删除行（`deleted=0 AND source IN ('mediastore','imported')`），`trash` 仍按 `deleted=1` 全量统计，歌单统计不变。
+- `res/layout/view_mini_player.xml`、`res/drawable/bg_mini_progress.xml`、`res/drawable/bg_mini_thumb.xml`：迷你条改纵向结构并加大进度条触控高度与滑块、增加与底栏的缓冲间距。
+- `res/values*/dimens.xml`（5 套）：下调 `nav_padding_top` / `nav_padding_bottom` 收窄底栏。
+- `res/drawable/ic_player_eq.xml`、`res/layout/activity_player.xml`：新增均衡器矢量图标与播放页顶栏 `player_eq` 按钮。
+- `playback/AudioFx.kt`（新增）：音效配置数据、预设曲线、持久化（`App.db` settings）、按 `audioSessionId` 绑定/释放 `Equalizer` / `BassBoost` / `PresetReverb` / `Virtualizer`。
+- `playback/PlaybackService.kt`：在 `setOnPreparedListener` 绑定 `AudioFx`、在 `releasePlayer()` 释放。
+- `ui/PlayerActivity.kt`：音效按钮点击弹出音效面板（预设选择 + 手动 5 段 EQ + 低音/混响/环绕滑块 + 总开关）。
+- `AndroidManifest.xml`：补充 `MODIFY_AUDIO_SETTINGS`。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`：版本递增 1.0.20（code 21）与产物同步。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`、`AudioFxContractTest.kt`（新增）：同步旧断言，新增本阶段契约。
+
+### 不改什么及原因
+- 不改底栏三项文案/顺序/ID、播放核心调度与 `pending://` 惰性解析、DB 版本与表结构、在线协议与音源清单、发布 keystore。
+
+### 实现阶段出口（diff）
+- `ui/SettingsFragment.kt`：`BADGE_DP 34→48`、`ICON_DP 22→30`、`iconBadge` marginEnd 12→14、`chevronBadge` 24/14→28/16、`actionButton` 图标 16→20；曲库统计文案改「首本地曲目」；关于弹窗 1.0.20。
+- `db/Database.kt`：`stats()` 曲目数与字节数改 `WHERE deleted=0 AND source IN (?,?)`（MEDIASTORE/IMPORTED）；回收站按 `deleted=1` 全量独立计数；歌单总数口径不变。
+- `res/layout/view_mini_player.xml`、`res/drawable/bg_mini_progress.xml`、`bg_mini_thumb.xml`：迷你条改纵向（内容行 + 独立 SeekBar + `paddingBottom=6dp`），SeekBar 16dp 触控高、轨道 4dp、滑块 12dp。
+- `res/values*/dimens.xml`（5 套）：底栏上下 padding 下调（默认 8/9→5/5dp，sw600dp 10/12→7/8dp，sw720dp 12/14→8/10dp，land 6/7→4/5dp，sw600dp-land 8/10→6/7dp）。
+- `res/drawable/ic_player_eq.xml`、`res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：新增均衡器矢量图标与播放页顶栏返回键右侧 `player_eq` 按钮（竖屏/横屏同步）。
+- `playback/AudioFx.kt`（新增）：14 种预设曲线、5 段 EQ / 低音增强 / 7 种混响场景 / 3D 环绕、配置持久化（`audio_fx_*`）、按 `MediaPlayer.audioSessionId` 绑定与释放 `Equalizer`/`BassBoost`/`PresetReverb`/`Virtualizer`（逐项异常隔离，不支持时不影响播放）。
+- `playback/PlaybackService.kt`：`setOnPreparedListener` 调 `AudioFx.attach(mp.audioSessionId)`，`releasePlayer()` 调 `AudioFx.detach()`。
+- `ui/PlayerActivity.kt`：`playerEq` 点击弹出音效面板（总开关、预设、手动 5 段 EQ、低音/环绕滑块、混响场景、恢复默认），实时生效。
+- `AndroidManifest.xml`：补充 `MODIFY_AUDIO_SETTINGS`。
+- `app/build.gradle.kts`（versionCode 21 / 1.0.20）、`tools/build-release-signed.bat`、`README.md`、`V1013ContractTest.kt`（同步图标/统计/版本断言并新增 `v1020IconsStatsSpacingAndAudioFx`）。
+- 不需要修改：底栏文案顺序与 ID、播放调度、DB 版本与表结构、在线协议、keystore。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat`：退出码 0，`BUILD SUCCESSFUL in 1m 34s`（92 actionable tasks: 5 executed, 87 up-to-date）；`apksigner verify` 输出 `Verified using v2 scheme: true`、`v3 scheme: true`、`Number of signers: 1`、证书 SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`（同钥匙）；`aapt dump badging`：`versionCode='21' versionName='1.0.20'`；`SIGNED_APK=out\gusi-music-local-1.0.20-release.apk`。
+- 单测汇总：`TESTS=99 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`；`git -c core.whitespace=cr-at-eol diff --check` 输出 `DIFF_CHECK_OK`。
+- Android 15 模拟器覆盖安装后回归：
+  - 设置页图标显著放大，曲库统计显示「0 首本地曲目 · 3 个歌单 · 0 KB」（修前为「942 首曲目 · 3 个歌单 · 0 KB」，SQLite 实测 `online|0|942|0`）；底栏高度收窄；
+  - 迷你条进度条与底栏之间有可见安全间距，可拖动；
+  - 播放页左上角返回键右侧出现音效图标；点击弹出「音效设置」面板，包含 14 预设、5 段 EQ（60/230/910/3600/14000Hz）、低音/环绕滑块、7 种混响；点「流行」后 EQ 变为 `+2.0/+1.0/0.0/+1.0/+2.0 dB`、低音 12%、环绕 15%，DB `audio_fx_*` 持久化正确；
+  - logcat 无 `FATAL EXCEPTION` / `SQLiteException` / `AudioEffect` 错误。
+
+**DoD**：计划项全部有 diff 或不需要修改记录；根因由源码、SQLite 实测与模拟器截图确认，修复直接针对根因；99/99 单测、签名校验、版本断言与模拟器视觉/交互回归全部通过并附输出。`android-native` 分支改动仍未提交推送（待用户确认）。
+
+---
+
+## 第五十阶段：修复设置页图标 dp/px 混用并按文字字号对齐（v1.0.21）
+
+### 澄清阶段出口（决策记录）
+- 用户确认：「和旁边的文字一样大」以**图案 ≈ 行标题字号（14sp）**为基准，圆形徽标随之为 24dp，与标题行高接近。
+- 5 Whys（基于源码与模拟器 UI dump 实测事实）：
+  1. 设置页左侧图案几乎看不清 → 实测徽标 48×48px（18.3dp）、图案 30×30px（11.4dp），而 14sp 行标题字号约 37px、行高 53px（20.2dp）。
+  2. 为何源码写了 48/30 却渲染成 18.3dp/11.4dp → `SettingsFragment.iconBadge()` 与 `iconView()` 把裸 Int 直接传给 `LinearLayout.LayoutParams(width, height)`，该构造参数单位是 px，从未乘 `displayMetrics.density`。
+  3. 为何前几轮放大无效 → 34→48、22→30 只把 px 从 34/22 加到 48/30（420dpi 下 13→18.3dp、8.4→11.4dp），未触及根因。
+  4. 为何同类问题还在其他图标上 → `chevronBadge()` 用 `(28,28)` px、`actionButton()` 用 `(20,20)` px，同样未换算。
+  5. 为何版本需递增 → 覆盖安装要求 versionCode 严格高于已安装 1.0.20（code 21）。
+- 可复现用例：420dpi 模拟器设置页 UI dump，行「浏览本地歌曲」徽标 `[62,713][110,761]`（48px）、图案 `[71,722][101,752]`（30px），标题 `[124,687][982,740]`（53px 行高）。
+- 成功标准：
+  - 新增 `dp(value)` 换算并统一用于图标徽标、图案、箭头徽标与操作按钮图标；
+  - `BADGE_DP = 24`、`ICON_DP = 14`（图案 ≈ 14sp 文字字号，徽标 24dp ≈ 63px 与标题行高 53px 接近），`marginEnd = 14dp`；
+  - 箭头徽标 20dp / 图案 12dp、操作按钮图标 14dp，均按 dp 正确换算；
+  - 版本号递增 1.0.21（versionCode 22），契约测试、单测与签名构建通过，模拟器实测图案 ≈ 37px、徽标 ≈ 63px 且无崩溃。
+
+### 要改的文件与每个文件解决的问题
+- `ui/SettingsFragment.kt`：新增 `dp(value)` 密度换算；修正 `iconView` / `iconBadge` / `chevronBadge` / `actionButton` 的 px 误用；`BADGE_DP 48→24`、`ICON_DP 30→14`；关于弹窗同步 `古四音乐 v1.0.21`。
+- `app/build.gradle.kts`：`versionCode 21→22`、`versionName "1.0.20"→"1.0.21"`。
+- `tools/build-release-signed.bat`：产物与中间文件名同步 1.0.21。
+- `README.md`：版本说明与发布包文件名同步。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：同步 `BADGE_DP`/`ICON_DP`/关于弹窗/版本断言，新增 v1021 契约断言 dp 换算函数存在且图标尺寸按 dp 构造。
+- `tasks/todo.md`、`.workbuddy/memory/2026-12-28.md`：记录根因、diff 与验证输出。
+
+### 不改什么及原因
+- 不改行内 padding、卡片间距、字号层级（TEXT_PAGE/SECTION/ROW/SUB）、配色与圆形 drawable 样式（用户只要求图标徽标与文字等大）；
+- 不改底栏、播放核心、音效功能、统计口径、DB 结构与发布 keystore。
+
+### 实现阶段出口（diff）
+- `android-native/app/src/main/java/com/gusi/music/local/ui/SettingsFragment.kt`：新增 `dp(value)`（`displayMetrics.density` 换算）；`iconView` / `iconBadge` / `chevronBadge` / `actionButton` 的全部 `LayoutParams` 与 `marginEnd` 改走 `dp(...)`；`BADGE_DP 48→24`、`ICON_DP 30→14`、箭头徽标 20dp/图案 12dp、操作按钮图标 14dp；关于弹窗 `古四音乐 v1.0.21`。
+- `android-native/app/build.gradle.kts`：`versionCode 21→22`、`versionName "1.0.20"→"1.0.21"`。
+- `android-native/tools/build-release-signed.bat`、`android-native/README.md`：产物名与版本说明同步 1.0.21，新增 v1.0.21 修复记录。
+- `android-native/app/src/test/java/com/gusi/music/local/V1013ContractTest.kt`：同步旧断言，新增 `v1021SettingsIconDpConversion`。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 2m 43s`；`Verified using v2/v3: true`，`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`package: ... versionCode='22' versionName='1.0.21'`；`SIGNED_APK=out\gusi-music-local-1.0.21-release.apk`。
+- 单测汇总：`TESTS=100 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=16`。
+- 模拟器（1080×2400，density 420）覆盖安装 `adb install -r` → `Success`；设置页 UI dump 实测：徽标 `[62,1077][125,1140]` = 63×63px（24dp）、图案 `[75,1090][112,1127]` = 37×37px（14dp，与 14sp 行标题字号 36.75px 一致），标题行高 53px（20.2dp）；截图确认图案与文字视觉等大且清晰；logcat 无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（dp 数值被当 px 传入 `LinearLayout.LayoutParams`）已确认并由 `dp()` 换算修复；测试已运行并附输出；版本 1.0.21 可覆盖安装。
+
+---
+
+## 第五十一阶段：多屏幕形态全面尺寸与适配优化（v1.0.22）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：横屏、竖屏、车机、平板、刘海/挖孔/曲面/折叠屏下内容完整显示、不重叠、不截断、不失真，兼顾触控与可读性；沿用现有中性炭灰视觉与 3 项底栏，不改功能。
+- 5 Whys（基于源码与资源实测事实）：
+  1. 宽屏横屏/折叠展开/车机出现内容过度拉伸 → `values-land/dimens.xml` 与 `values/dimens.xml` 的 `content_max_width=9999dp`，`Fullscreen.horizontalPadding()` 据此算得居中留白 0，内容铺满全宽。
+  2. 为何大屏宽屏未命中限宽 → 限宽仅定义在 `values-sw600dp-land`(1080dp) 与 `values-sw720dp`(860dp)，而折叠展开横屏、车机常见短边 <600dp（如 960×360dp / 640×360dp），命中 `values-land`；且按 Android 限定符优先级，sw≥720dp 横屏会命中 `values-sw720dp`（竖屏尺寸）而非 `values-sw600dp-land`。
+  3. 为何矮屏横屏会截断 → `layout-land/activity_player.xml` 根容器是固定高度 `LinearLayout` 且无滚动兜底，封面取 `@dimen/player_cover`（sw600dp-land 280dp、sw720dp 360dp），高度不足时控制区被挤出屏幕且无法滚动。
+  4. 为何系统字体放大后重叠/截断 → `item_song.xml` / `item_card.xml` 用固定 `layout_height="@dimen/row_height|card_height"` 而非 `minHeight`，字号写死 sp 不随屏幕尺寸资源调整，fontScale 增大时文字高度超过固定行高。
+  5. 为何异形屏与触控仍有缺口 → `Fullscreen.applyPadding()` 水平安全区只取 `displayCutout().left/right`，未纳入 `systemBars().left/right`（横屏三键导航栏/车机侧边栏会遮挡）；`values-land` 的 `player_control=44dp` 低于 48dp 触控下限；首页快捷入口 48dp 容器 + 14dp padding 仅剩 20dp 图案，平板/车机远看难辨。
+- 可复现用例：
+  - 960×360dp（横屏折叠/车机）→ 命中 `values-land`，`content_max_width=9999dp`，歌曲行横跨 960dp；
+  - 600×360dp 横屏（车机/平板矮屏）→ 命中 `values-sw600dp-land`，`player_cover=280dp` + 48dp padding 占 328dp，右侧 header 56 + 歌词 + 控制区被压缩且无滚动；
+  - fontScale 1.5 + `item_song` 固定 60dp 行高 → 15sp+12sp 两行文字超过行高，与相邻行重叠；
+  - 横屏三键导航（systemBars.left>0）→ 底栏左侧被系统导航栏覆盖。
+- 成功标准：
+  - 新增 `values-w600dp`、`values-w600dp-land`、`values-sw720dp-land`、`values-sw600dp-h480dp-land`、`values-h480dp-land` 五套尺寸资源，使全部宽高组合有明确限宽、触控与字号；
+  - 横屏播放器加 `NestedScrollView` 滚动兜底；`item_song`/`item_card` 固定行高改 `minHeight`；`item_collection` 尺寸资源化；
+  - `Fullscreen` 水平安全区纳入 `systemBars().left/right`；底栏触控 ≥48dp；首页入口/搜索设置图标与 `SettingsFragment` 字号改读尺寸资源；
+  - 版本号递增 1.0.22（versionCode 23），单测与签名构建通过，多分辨率/横竖屏/fontScale 模拟器回归无重叠截断与崩溃。
+
+### 要改的文件与每个文件解决的问题
+- `res/values-w600dp/dimens.xml`（新增）：宽屏竖屏（折叠展开竖屏/小平板）限宽 720dp、图标与触控放大。
+- `res/values-w600dp-land/dimens.xml`（新增）：宽屏横屏（折叠展开横屏/车机，sw<600dp）限宽 960dp、封面按高度收敛。
+- `res/values-sw720dp-land/dimens.xml`（新增）：10 寸及以上平板横屏，避免命中 `values-sw720dp` 竖屏尺寸导致封面过大。
+- `res/values-sw600dp-h480dp-land/dimens.xml`（新增）：平板/车机矮横屏（sw≥600 且 h<480），压缩封面与歌词，保证控制区一屏可见。
+- `res/values-h480dp-land/dimens.xml`（新增）：手机/折叠矮横屏（h<480），收紧 header/row/mini/player_cover。
+- `res/values/dimens.xml`、`values-land/dimens.xml`、`values-sw600dp/dimens.xml`、`values-sw600dp-land/dimens.xml`、`values-sw720dp/dimens.xml`：补齐 `nav_min_touch`、`entry_icon`、`entry_icon_padding`、`header_button`、`card_cover`、`collection_width`、`collection_height`、`text_row`、`text_sub`、`text_section`、`text_page` 等统一令牌，并收敛 `values-land` 的 `player_control` 至 48dp。
+- `ui/Fullscreen.kt`：水平安全区取 `maxOf(cutout, bars)`，覆盖横屏三键导航栏与车机侧边栏；`paddingFor` 同步纳入 bars 左右值。
+- `res/layout-land/activity_player.xml`：根改 `NestedScrollView(fillViewport=true)`，矮屏可滚动不裁切。
+- `res/layout/item_song.xml`、`item_card.xml`：固定 `layout_height` 改 `minHeight`；`item_card` 封面改 `@dimen/card_cover`。
+- `res/layout/item_collection.xml`：132dp/116dp 改 `@dimen/collection_width` / `@dimen/collection_height`。
+- `res/layout/fragment_home.xml`、`activity_main.xml`、`view_mini_player.xml`：首页入口、顶栏按钮、迷你条按钮与底栏触控改读尺寸资源。
+- `ui/SettingsFragment.kt`：字号常量改读 `@dimen/text_*` 资源，关于弹窗 1.0.22。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`：版本 1.0.22（code 23）与产物同步。
+- `app/src/test/java/com/gusi/music/local/FullscreenAdaptationTest.kt`（新增）、`V1013ContractTest.kt`：断言安全区逻辑、限定符覆盖、弹性行高与版本。
+- `tasks/todo.md`、`.workbuddy/memory/2026-12-28.md`：记录决策、diff 与验证输出。
+
+### 不改什么及原因
+- 不新增 PNG 密度分档图片：现有图标为矢量 XML + `mipmap-anydpi-v26` 自适应图标，minSdk 26，矢量在任意密度下无损，不会失真；
+- 不改业务逻辑、在线协议、DB 结构、播放核心、音效引擎、配色与底栏三项文案、发布 keystore；
+- 不强制限制系统 fontScale（会破坏无障碍设置），改用 `minHeight` + 弹性布局吸收大字溢出。
+
+### 实现阶段出口（diff）
+- 新增 6 套尺寸资源：`values-w600dp`、`values-w600dp-land`、`values-w600dp-h480dp-land`、`values-h480dp-land`、`values-sw600dp-h480dp-land`、`values-sw720dp-land`（比计划多补 `w600dp-h480dp-land`，因 Android 限定符优先级 `w` 高于 `h`，缺此套时宽而矮的折叠/车机横屏会错误命中 `w600dp-land` 而非矮屏档位）。
+- 原 5 套 `values*/dimens.xml`：补齐 15 个统一尺寸令牌；`values-land` 的 `content_max_width` 9999→960dp、`player_control` 44→48dp；`values-sw600dp-land` 的 `content_max_width` 1080→960dp、`player_cover` 280→240dp、`player_lyrics_height` 164→140dp。
+- `ui/Fullscreen.kt`：新增 `safeHorizontal(barsLeft, cutoutLeft, barsRight, cutoutRight)`，`applyPadding()` 由只用 `displayCutout` 改为 `maxOf(bars, cutout)`，避让横屏三键导航栏与车机侧边栏。
+- `res/layout-land/activity_player.xml`：根改 `NestedScrollView(fillViewport=true)` 滚动兜底；竖横屏播放页顶栏按钮改 `@dimen/player_header_button`。
+- `res/layout/item_song.xml`、`item_card.xml`：固定 `layout_height` 改 `minHeight` 吸收系统大字缩放；`item_card` 封面改 `@dimen/card_cover`；`item_collection.xml` 宽高资源化且封面正方形。
+- `res/layout/fragment_home.xml`、`activity_main.xml`、`view_mini_player.xml`：首页入口/顶栏按钮/迷你条按钮/进度条/底栏触控统一走尺寸资源。
+- `ui/SettingsFragment.kt`：字号改读 `@dimen/text_*`（`textSp()` 折算）；`infoRow` 标签改 `WRAP_CONTENT + maxLines=1`、数值改 `weight=1f + maxLines=2 + Gravity.END`，修复 fontScale 1.5 下「曲库统计」竖排；关于弹窗 1.0.22。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`：版本 1.0.22（code 23）与产物同步。
+- `V1013ContractTest.kt`：同步 4 处旧固定尺寸断言；新增 `FullscreenAdaptationTest.kt`（安全区纯逻辑、11 套限定符令牌完整性、弹性布局与 Robolectric 多限定符 inflate 回归）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 1m 39s`；`Verified using v2/v3: true`，`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`package: ... versionCode='23' versionName='1.0.22'`；`SIGNED_APK=out\gusi-music-local-1.0.22-release.apk`。
+- 单测汇总：`TESTS=105 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=17`。
+- 模拟器（`adb shell wm size/density` 切换 7 种形态）UI dump 自动检测：1080×2400@420 竖屏手机、2400×1080@420 横屏手机、1600×2560@320 平板竖屏、2560×1600@320 平板横屏、1920×720@320 车机矮横屏、1800×2200@420 折叠展开竖屏、1280×720@320 窄横屏，全部 `oob=0 text_overlap=0`；车机矮横屏播放页 `oob=0 text_overlap=0` 且控制区完整；`font_scale=1.5` 设置页「曲库统计」标签修复后单行完整、数值两行右对齐；logcat 无 `FATAL EXCEPTION` / `SQLiteException`；模拟器已恢复 1080×2400@420 / font_scale 1.0。
+
+### DoD
+- 计划项全部有 diff（多补 1 套限定符已说明原因）；根因已确认并针对根因修复；测试已运行并附输出；版本 1.0.22 可覆盖安装。
+
+---
+
+## 第五十二阶段：返回栈层级修正、酷狗平台恢复、在线歌单与全部歌曲逻辑分离（v1.0.23）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：
+  1. 从首页进入「我的歌单」「全部歌曲」（及设置等二级页）后，右滑/返回键回到首页；在首页才触发「再按一次返回退出」；其他入口进入歌单按真实进入层级返回。
+  2. 在线音乐恢复酷狗音乐平台（5 个平台），且不伪造酷狗歌单广场。
+  3. 在线歌单播放/展开后，其曲目不再混入「全部歌曲 / 文件夹 / 为你推荐 / 全库漫游」等本地曲库视图。
+- 5 Whys（基于源码与模拟器实测事实）：
+  1. 歌单页返回弹出「再按一次返回退出」→ `MainActivity.backCallback` 只处理 `online.handleBack()` 与 `double_back_exit`，没有记录 `showTab` 的进入层级。
+  2. 为何 `showTab` 没有层级 → v1.0.15 将歌单从底栏移入首页快捷入口后，`showTab("playlists")` / `showTab("songs")` / `showTab("settings")` 与底栏一级页共用同一 `currentTab` 切换，仅 `tx.hide(show)`，未维护二级页返回栈。
+  3. 为何只有 4 个平台 → `OnlineFragment.paintChips()` 过滤 `"rec-playlists" in it.abilities`，而 `BuiltinSources.SOURCES` 中 `kg` 能力为 `["search","lyric"]`（设备 SQLite 5 个内置源均 enabled=1），故芯片只剩酷我/网易云/咪咕/汽水。实测酷狗公开搜索 `mobilecdn.kugou.com/api/v3/search/song` 返回真实曲目，可直接作为酷狗平台内容；酷狗无公开歌单接口，不伪造广场。
+  4. 为何点击歌单后其歌曲出现在「全部歌曲」→ `OnlineFragment.showSongs()` 调用 `App.db.upsertTracks(pending)` 把在线 `pending://` 曲目幂等入库以支持稳定身份与直链分离；而 `Database.allTracks()` 是 `SELECT * FROM tracks WHERE deleted=0`，无来源过滤。设备实测 `online|0|942|0` 全部 942 首在线缓存出现在「全部歌曲」「文件夹（未知目录）」「为你推荐」「全库漫游」，与 v1.0.20 已收敛的「0 首本地曲目」统计口径矛盾。
+  5. 为何必须修 `allTracks()` 而非停止入库 → `PlaybackService` 需要 `tracks` 表按 id 定位曲目以惰性解析 `pending://` 与回填 `play_url`；正确做法是保留播放所需的在线曲目存储，但把「全部歌曲」等本地曲库查询限定为本地来源。
+- 可复现用例：
+  - 模拟器首页点击「我的歌单」（`home_entry_playlists`）后按返回 → 截图显示 toast「再按一次返回退出」且仍停留在歌单页；「全部歌曲」同理。
+  - 在线音乐页 UI dump 芯片文本为 `['酷我音乐','网易云音乐','咪咕音乐','汽水音乐']`，缺酷狗。
+  - 设备 SQLite `SELECT source, deleted, COUNT(*) FROM tracks GROUP BY source,deleted` → `online|0|942|0`；歌单页「最近播放 100 首」、首页「最近播放（8）」均来自在线缓存，且 `allTracks()` 返回 942 首。
+- 成功标准：
+  - `MainActivity` 维护二级页返回栈：首页→歌单/全部歌曲/设置→返回首页；首页→设置→全部歌曲→返回设置→返回首页→双击返回才退出；底栏一级页切换清空二级栈；栈顶返回时不触发退出提示；旋转后栈可恢复。
+  - 在线音乐平台芯片 5 个含「酷狗音乐」，选择酷狗展示真实实时热歌（可播放、可加载更多），不伪造歌单卡片。
+  - `Database.allTracks()` 仅返回非在线来源（`mediastore`/`imported`/`webdav`）且未删除曲目；在线歌单展开/播放后「全部歌曲」「文件夹」「为你推荐」「全库漫游」「曲库统计」均为 0，而在线结果页、播放队列、收藏与最近播放仍正常。
+  - 版本号递增 1.0.23（versionCode 24），单测与签名构建通过，模拟器回归无崩溃。
+
+### 要改的文件与每个文件解决的问题
+- `ui/MainActivity.kt`：新增 `subTabStack`、`isRootTab()`、`showTab(..., recordHistory)`；`handleOnBackPressed()` 在在线结果态之后优先 pop 二级栈；`onSaveInstanceState` 保存/恢复栈；版本号同步 1.0.23。
+- `db/Database.kt`：`allTracks()` 增加 `source <> 'online'` 过滤（含 `includeDeleted=true` 分支），并补 KDoc 说明在线缓存由 `getTrack`/`findBySourceKey` 按 id 访问，不进入本地曲库列表。
+- `online/BuiltinSources.kt`：新增 `KG_HOT_KEYWORDS` 与 `kgHotSongs(batch, size)`（复用已实测可用的 `kgSearch`，按关键词轮换并返回真实去重曲目）。
+- `online/OnlineRepository.kt`：新增 `kgHotSongs(db, batch, size)`，仅在 `kg` 已启用时取数。
+- `ui/OnlineFragment.kt`：`paintChips()` 显示全部 5 个启用内置平台；`loadPlaza()` / `renderPlaza()` 对 `plazaSource=="kg"` 走真实热歌列表（`TrackAdapter` + 线性布局 + 加载更多热歌），其余平台保持歌单卡片网格不变。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`：版本 1.0.23（code 24）与产物同步。
+- `app/src/test/java/com/gusi/music/local/V1013ContractTest.kt` 与新增 `V1023ContractTest.kt`：同步版本断言，新增返回栈/酷狗平台/曲库来源隔离契约与 Robolectric 返回栈行为测试。
+- `tasks/todo.md`、`.workbuddy/memory/2026-12-28.md`：记录决策、diff 与验证输出。
+
+### 不改什么及原因
+- 不改 `PlaybackService` 的 `pending://` 惰性解析与 `upsertTracks` 入库（播放与稳定身份依赖它）；不改 `stats()` 口径（v1.0.20 已确认只统计本地）；不改 `recentTracks()` / `tracksOfPlaylist()`（最近播放、我喜欢可包含在线曲目）；
+- 不伪造酷狗歌单广场或酷狗内置直链（酷狗无公开歌单接口、直链端点失效，播放继续走同曲跨源解析）；
+- 不改底栏三项文案/顺序、音效、多尺寸适配、DB 版本与发布 keystore。
+
+### 实现阶段出口（diff）
+- `ui/MainActivity.kt`：新增 `subTabStack`、`isRootTab()` 与 `showTab(..., recordHistory)`；`handleOnBackPressed()` 在在线结果态之后优先 pop 二级栈并重置 `lastBackPressMs`；`onSaveInstanceState` 保存/恢复 `sub_tab_stack`；底栏一级页切换清空二级栈。
+- `db/Database.kt`：`allTracks()` 增加 `deleted=0 AND source <> 'online'`（含 `includeDeleted=true` 分支 `source <> 'online'`），使在线 `pending://` 缓存不进入全部歌曲 / 文件夹 / 为你推荐 / 全库漫游，同时保留 `getTrack` / `findBySourceKey` 按 id 访问供播放链路惰性解析。
+- `online/BuiltinSources.kt`：新增 `KG_HOT_KEYWORDS` 与 `kgHotSongs(batch, size)`，复用实测可用的 `kgSearch` 轮换关键词，返回真实去重曲目；酷狗能力表仍为 `["search","lyric"]`，不伪造歌单广场。
+- `online/OnlineRepository.kt`：新增 `kgHotCache` 与 `kgHotSongs(db, batch, size)`；`clearPlazaCache()` 同步清空该缓存。
+- `ui/OnlineFragment.kt`：`paintChips()` 显示全部 5 个启用内置平台；`loadPlaza()`/`renderPlaza()` 对 `plazaSource=="kg"` 走真实热歌列表（`TrackAdapter` + 线性布局 + 加载更多热歌 + 滚动触底分页），并显式排除继承 `LinearLayoutManager` 的 `GridLayoutManager` 以免两列截断。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`ui/SettingsFragment.kt`：版本 1.0.23（code 24）与产物、关于弹窗同步。
+- `V1013ContractTest.kt`：同步 3 处旧固定断言；新增 `V1023ContractTest.kt`（返回栈层级与 Robolectric 行为、酷狗平台与热歌、曲库来源隔离、版本）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 1m 41s`；`Verified using v2/v3: true`，`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`package: ... versionCode='24' versionName='1.0.23'`；`SIGNED_APK=out\gusi-music-local-1.0.23-release.apk`。
+- 单测汇总：`TESTS=111 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=18`。
+- 模拟器（1080×2400@420）覆盖安装回归：
+  - 首页→我的歌单→返回 → 回到首页且无退出提示；首页→全部歌曲→返回 → 回到首页；首页→设置→浏览本地歌曲→返回设置→返回首页→首页返回显示「再按一次返回退出」。
+  - 在线音乐平台芯片 `['酷我音乐','网易云音乐','咪咕音乐','酷狗音乐','汽水音乐']`；点击酷狗显示「酷狗音乐 · 实时热歌（24）」单列真实曲目（甲乙丙丁、红色高跟鞋等），标题完整无截断。
+  - 展开并播放网易云歌单（245 首，SQLite `online|1174`）后，首页显示「曲库为空…」，全部歌曲「文件夹」为空，设置「曲库统计」仍为「0 首本地曲目 · 3 个歌单 · 0 KB」，迷你播放器正常播放。
+  - logcat 无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（返回栈缺失、按 rec-playlists 过滤掉酷狗、allTracks 无来源过滤）均已确认并针对根因修复；测试已运行并附输出；版本 1.0.23 可覆盖安装。
+
+---
+
+## 第五十三阶段：播放页顶栏/队列关闭触控修复、科技感音效面板与在线音乐下载（v1.0.24）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：
+  1. 全屏播放界面左上角只保留音效入口，删除多余的返回样式按钮。
+  2. 播放页右上角「播放队列」（歌单选择）弹窗右下角的「关闭」按钮一触即关，不再被列表越界项抢占。
+  3. 音效设置界面具备科技感（深色仪表盘/频谱可视化/发光状态与卡片化控件），同时保留原有 14 预设 + 5 段 EQ + 低音/环绕/混响与持久化能力。
+  4. 可把在线音乐下载到本机文件夹，下载后成为本地曲库中的真实音频文件（离线可播，出现在「全部歌曲 / 文件夹」与本地曲库统计）。
+- 5 Whys（基于源码与模拟器实测事实）：
+  1. 左上角多出的按钮 → `layout/activity_player.xml` 与 `layout-land/activity_player.xml` 均把 `player_back`（`@android:drawable/ic_menu_revert`）放在 `player_eq` 左侧，且 `PlayerActivity.onCreate()` 绑定 `b.playerBack.setOnClickListener { finish() }`；用户要删的就是这个返回样式控件。
+  2. 播放队列「关闭」不灵敏 → 模拟器打开队列弹窗后，`uiautomator dump` 显示 `select_dialog_listview` 边界 `[70,324][1010,2198]`，但其第 15 项 `15. 倒带 — 蔡依林` 边界为 `[70,2198][1010,2346]`，越界覆盖 `buttonPanel` 的「关闭」按钮 `[810,2209][978,2335]`；`adb shell input tap 894 2272`（按钮中心）实际选中了第 15 首并弹出「该曲目暂不可播放」，弹窗未关闭。根因是 `AlertDialog.Builder.setItems()` 的 ListView 高度受限后，末尾部分可见子项仍参与触摸派发，抢占了按钮区域。
+  3. 音效界面简陋 → `PlayerActivity.showAudioFxDialog()` 用纯代码 `AlertDialog` 堆叠原生 `Switch` / `TextView` / `HorizontalScrollView` / `SeekBar`，无背景层次、无实时视觉反馈、无状态发光，观感原始。
+  4. 在线音乐无法下载 → 现有代码只做在线流式播放（`pending://` 惰性解析 + `play_url` 回填），没有把直链字节落盘并入库为本地曲目的链路；`Scanner.usableExternalDir()` 已存在可写外部音乐目录但下载功能未使用。
+  5. 下载必须可离线播放且可找到 → 仅写文件不入库时 `Database.allTracks()` 看不到它；必须写入 `tracks` 表为 `source=SOURCE_IMPORTED`、`uri=file://<本机路径>`、`folder="在线下载"`，并清理/保留在线 `pending://` 原记录（不改其身份，避免播放队列失效），同时写 `.lrc` 旁挂歌词并通知 MediaScanner。
+- 可复现用例：
+  - 播放页左上角出现 ↩ + 音效两个按钮（截图 `tools/cur_player.png`）。
+  - 右上角队列弹窗「关闭」按钮 `[810,2209][978,2335]` 中心点击 (894,2272) 不关闭弹窗，反而选中第 15 首（截图 `tools/cur_queue3.png`）。
+- 成功标准：
+  - 竖屏、横屏播放页左上角均不再出现 `player_back`，仅剩音效（与下载）入口；系统返回键仍可退出播放页。
+  - 队列弹窗列表与关闭按钮处于互不重叠的独立布局容器，点击「关闭」/遮罩/系统返回立即关闭；点击列表项仅切歌不误触关闭。
+  - 音效面板改为专属科技风界面，含频谱/曲线可视化、发光预设卡片、刻度化 EQ 滑杆，配置实时生效并持久化。
+  - 播放页与曲目菜单提供「下载」入口；在线曲目下载到 `Android/data/com.gusi.music.local/files/Music/古四音乐下载/`（应用外部公共 Music 目录，无需存储权限），入库后出现在「全部歌曲 / 文件夹 / 曲库统计」，离线可播；单测与签名构建通过，无 FATAL EXCEPTION。
+  - 版本号递增 1.0.24（versionCode 25），覆盖安装不换签名。
+
+### 要改的文件与每个文件解决的问题
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：删除 `player_back`；左上角保留 `player_eq`，新增 `player_download`；顶栏左右对称。
+- `ui/PlayerActivity.kt`：删除 `b.playerBack` 绑定；队列弹窗由 `AlertDialog.setItems` 改为自定义布局（`RecyclerView` 在 `0dp + weight=1` 容器中 + 独立 48dp 高「关闭」按钮 + 点击外部/返回关闭）；音效入口改为启动 `AudioFxActivity`；新增 `player_download` 入口调用 `Downloader`。
+- `res/layout/activity_audio_fx.xml`、`res/drawable/bg_fx_*.xml`、`res/drawable/ic_player_download.xml`、`ui/AudioFxActivity.kt`：科技感音效面板与可视化组件（频谱柱 + 曲线、状态徽标、网格背景、发光预设卡片、刻度滑杆）。
+- `library/Downloader.kt`：新增在线曲目下载器（直链解析、带 Referer 流式下载、扩展名推断、`.lrc` 旁挂歌词、入库本地曲库、MediaScanner 通知、失败清理临时文件）。
+- `ui/Ui.kt`：`trackMenu()` 对在线曲目新增「下载到本地」菜单项。
+- `AndroidManifest.xml`：注册 `AudioFxActivity`。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`：版本 1.0.24（code 25）同步。
+- `app/src/test/java/com/gusi/music/local/*.kt`：同步旧固定断言（删除 `player_back`、版本号），新增 `V1024ContractTest.kt`（顶栏、队列防重叠、音效面板契约、下载命名/入库/隔离纯逻辑）。
+- `tasks/todo.md`、`.workbuddy/memory/2026-12-28.md`：记录决策、diff 与验证输出。
+
+### 不改什么及原因
+- 不改 `PlaybackService` 的 `pending://` 惰性解析与 `requestSeq` 竞态隔离，下载与播放共用 `OnlineRepository.resolve()` 但不影响播放状态机；
+- 不改 `Database.allTracks()` / `stats()` 的本地来源口径（下载曲目以 `SOURCE_IMPORTED` 入库，自然纳入本地曲库）；
+- 不改 `AudioFx.Config` 持久化字段与 `AudioFx.attach/apply` 引擎（仅替换展示层）；
+- 不改底栏三项、返回栈、多尺寸资源、发布 keystore。
+
+### 实现阶段出口（diff）
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：删除 `player_back`；左上角仅保留 `player_eq`，右上角新增 `player_download` 与 `player_queue`。
+- `ui/PlayerActivity.kt`：删除 `b.playerBack` 绑定；音效入口直达 `AudioFxActivity`；新增 `downloadCurrent()` 调 `Downloader.downloadAsync`；`showQueue()` 改为自定义 `Dialog` + `dialog_play_queue.xml`（`RecyclerView` 固定 `height=0dp + weight=1`，底部独立 48dp `queue_close` 按钮 + `setCanceledOnTouchOutside(true)` + 窗口高度 72% 屏高），彻底隔离列表与按钮触摸区域。
+- `res/layout/dialog_play_queue.xml`、`ui/Ui.kt`：队列弹窗布局；`trackMenu()` 对 `pending://` 在线曲目新增「下载到本地」。
+- `res/layout/activity_audio_fx.xml`、`ui/AudioFxActivity.kt`、`ui/FxVisualizer.kt`、`res/drawable/bg_fx_*.xml`、`ic_fx_close.xml`、`ic_player_download.xml`、`AndroidManifest.xml`：科技感 DSP 面板（AUDIO ENGINE · DSP 标识、DSP ON/OFF 状态徽标、Canvas 网格/增益柱/发光曲线可视化、14 预设 2 列矩阵、5 段 EQ 刻度滑杆、低音/环绕/混响、恢复默认/应用并返回），实时生效并持久化。
+- `library/Downloader.kt`、`db/Database.kt`：新增下载器（复用 `OnlineRepository.resolve()` 复用直链与请求头、OkHttp 流式落盘到 `Scanner.usableExternalDir()/古四音乐下载`、按 Content-Type/URL 推断扩展名、写 `.lrc`、以 `SOURCE_IMPORTED` + `file://` 入库、MediaScanner 通知、临时文件清理与重复下载识别）；`Database.findByUri()` 供入库后定位 id。
+- `playback/AudioFx.kt`：修复原有 EQ 单位混用——`bandRange()` 把系统毫贝换算为 0.1 dB（`÷10`），`apply()` 把 `Config.bands` 的 0.1 dB 换算为毫贝（`×10`），使预设曲线与可视化刻度（±15 dB）一致。
+- `ui/MainActivity.kt`：`onResume()` 调用 `refreshAll()`，从播放页/下载返回后同步本地曲库。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`ui/SettingsFragment.kt`：版本 1.0.24（code 25）同步。
+- `V1013ContractTest.kt`、`V1023ContractTest.kt`、`ScreenAdaptationTest.kt` 同步旧断言；新增 `V1024ContractTest.kt`（顶栏、队列防重叠、科技感面板与单位换算、下载纯逻辑与入库契约、Robolectric 横屏 inflate）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL`；`Verified using v2/v3: true`，`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`package: ... versionCode='25' versionName='1.0.24'`；`SIGNED_APK=out\gusi-music-local-1.0.24-release.apk`。
+- 单测汇总：`TESTS=117 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=19`。
+- 模拟器（1080×2400@420）覆盖安装回归：
+  - 播放页左上角仅剩音效图标，右上角为下载 + 队列；截图 `tools/v1024_p3.png`。
+  - 队列弹窗「关闭」按钮 `[668,1832][941,1958]`（126px 高），点击中心 (804,1895) 一次即关闭，不再误触列表项；截图 `tools/q1024.png`、`q1024_after.png`。
+  - 音效面板 `AUDIO ENGINE · DSP`、DSP ON 徽标、实时频谱曲线（±15 dB）、预设矩阵、EQ 滑杆正常；截图 `tools/fx_final2.png`。
+  - 播放页点下载后 toast「已下载到『古四音乐下载』：一千年以后 - 林俊杰 (1661).mp3」；目录 `/sdcard/Android/data/com.gusi.music.local/files/Music/古四音乐下载/` 落地 `481115` 字节 MP3 + `2275` 字节 `.lrc`；「全部歌曲」显示该曲目，文件夹显示「古四音乐下载 1 首」，设置统计「1 首本地曲目 · 3 个歌单 · 470 KB」，点击本地曲目可离线播放并加载旁挂歌词。
+  - logcat 无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（冗余返回控件、ListView 末项越界抢占关闭点击、面板无可视化层次、下载链路缺失、EQ 毫贝/0.1 dB 单位混用）均已确认并针对根因修复；测试已运行并附输出；版本 1.0.24 可覆盖安装。
+
+---
+
+## 第五十四阶段：歌单/歌曲列表排版重构与批量操作扩展（v1.0.25）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：
+  1. 保留现有单曲下载（播放页下载按钮、曲目菜单「下载到本地」）与单曲点击播放、单曲菜单全部可用能力。
+  2. 歌单详情页与「全部歌曲」列表新增多选（点击/长按进入）、全选/取消全选、批量下载已选、歌单内一键全部下载。
+  3. 将现有可用的单曲管理操作扩展为批量：加入/取消我喜欢、加入歌单、加入播放队列、移到回收站、恢复、彻底删除；仅对当前列表实际可用的操作展示入口。
+  4. 批量下载提供清晰进度（总数/已完成/成功/失败/当前曲目）、逐项状态、失败原因与「重试失败项」入口。
+  5. 重构歌曲行排版：缩小歌名/歌手/专辑字号，重新分配封面/文本/时长/更多列宽，固定右侧操作区对齐，统一长文本单行省略与留白，缓解拥挤感。
+- 5 Whys（基于源码与模拟器实测事实）：
+  1. 歌曲行拥挤/不齐 → `res/layout/item_song.xml` 中 `song_title` 15sp、`song_sub` 12sp、`song_dur` 12sp，`song_more` 44dp + `paddingEnd=4dp`，文本列虽 `weight=1` 但无 `minWidth=0`，且未使用已有的 `@dimen/text_row`/`@dimen/text_sub` 尺寸档位；长歌名与「歌手 · 专辑」长副标题在窄屏挤压右侧时长/更多区，行高与字号不匹配。
+  2. 无法批量操作 → `TrackAdapter.onBindViewHolder()` 仅绑定 `root.setOnClickListener{onItemClick}` 与 `songMore.setOnClickListener{onMoreClick}`，无选择态、无复选框、无长按入口；`DetailActivity` 与 `SongsFragment` 均只维护单个 `tracks` 列表与 `Ui.trackMenu()` 单曲菜单。
+  3. 批量进度/重试缺失 → `Downloader.downloadAsync()` 只接受单个 `trackId` 与进度回调，调用方（`PlayerActivity.downloadCurrent()`、`Ui.trackMenu()`）仅弹 toast，无任务集合、状态记录与失败重试机制。
+  4. 批量管理操作可复用现有 DB 能力 → `Database.setDeleted(ids, deleted)`、`addToPlaylist(playlistId, trackIds)`、`emptyTrashFor(ids)` 已是集合接口；仅缺 `removeFromPlaylist` 批量重载与 `PlaybackService.appendToQueue(ids)` 批量重载。
+  5. 详情页副标题重复追加 → `DetailActivity.load()` 每次执行 `b.detailSub.text = "${b.detailSub.text} · ${tracks.size} 首"`，`onCreate` 与 `onResume` 各调一次导致实测出现「本地曲库 · 1 首 · 1 首」；重构时以固定基准文案 + 数量渲染消除该缺陷。
+- 可复现用例：
+  - 模拟器「我喜欢」详情页顶部显示「本地曲库 · 1 首 · 1 首」（`tools/cur_pl2.png`）。
+  - `item_song.xml` 实测标题 15sp / 副标题 12sp / 时长 12sp / 更多 44dp，右侧 `paddingEnd=4dp`，无复选框与选择态。
+- 成功标准：
+  - 行标题 13sp、副标题 11sp、时长 11sp（随尺寸档位收敛），长文本 `maxLines=1 + ellipsize=end`，文本列 `minWidth=0dp`，右侧时长与更多固定列宽且垂直居中对齐；选择态用固定 40dp 槽位在封面/复选框间切换，模式切换不抖动。
+  - 歌单详情页与「全部歌曲」列表均支持进入/退出多选、全选/取消全选、批量操作；长按任意曲目进入多选，点击切换勾选；退出多选后恢复原点击播放与单曲菜单。
+  - 歌单内存在在线 `pending://` 曲目时显示「下载全部」一键入口；批量下载期间显示进度弹窗（进度条 + 计数 + 当前曲目 + 逐项状态），失败项可单独或一键重试；取消任务安全终止。
+  - 单曲下载流程与歌词旁挂、本地曲库入库、统计口径保持不变；版本号递增 1.0.25（code 26），签名不变可覆盖安装。
+  - 单测全绿、签名构建成功、模拟器回归无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### 要改的文件与每个文件解决的问题
+- `res/layout/item_song.xml`、`res/values*/dimens.xml`、`res/drawable/bg_row_selected.xml`：行排版重构与字号/列宽/留白/对齐/长文本截断；新增选择态高亮。
+- `ui/TrackAdapter.kt`、`ui/SelectionManager.kt`：新增可选 `SelectionHost` 契约（默认 null，不影响既有 10 处调用），实现复选框、长按进入多选、选择态点击切换、高亮；`SelectionManager` 统一维护选择状态。
+- `library/BatchOps.kt`：纯逻辑批量动作集合计算（下载/喜欢/歌单/队列/回收站/恢复/彻底删除）与 DB 批量执行。
+- `library/BatchDownloader.kt`、`res/layout/dialog_batch_progress.xml`、`ui/BatchProgressDialog.kt`：批量下载任务编排（进度/逐项状态/失败重试/取消）与进度反馈弹窗。
+- `res/layout/activity_detail.xml`、`ui/DetailActivity.kt`：顶栏「全部播放 / 下载全部 / 多选」、选择模式顶栏与底部批量动作栏、修复副标题重复追加。
+- `res/layout/fragment_songs.xml`、`ui/SongsFragment.kt`：「全部歌曲」页多选入口与批量动作栏。
+- `ui/Ui.kt`：`batchActions()` 批量操作菜单；保留 `trackMenu()` 单曲下载不变。
+- `db/Database.kt`、`playback/PlaybackService.kt`、`playback/PlaybackManager.kt`：`removeFromPlaylist` 批量重载、`appendToQueue(ids)` 批量重载。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`：版本 1.0.25（code 26）同步。
+- `app/src/test/java/com/gusi/music/local/*.kt`：同步旧版本断言；新增 `V1025ContractTest.kt`（排版契约、选择态、批量动作纯逻辑、批量下载状态与重试、Robolectric inflate）。
+- `tasks/todo.md`、`.workbuddy/memory/2026-12-29.md`：决策、diff 与验证出口。
+
+### 不改什么及原因
+- 不改 `Downloader.download()` 单曲下载与 `registerLocal()` 入库语义，批量任务逐项复用同一链路，保证单曲/批量产物一致；
+- 不改 `PlaybackService` 的 `pending://` 惰性解析、`requestSeq` 竞态隔离与 `AudioFx` 引擎；
+- 不改 `Database.allTracks()` / `stats()` 的本地口径、底栏三项、返回栈、横竖屏/平板限定符体系与发布 keystore；
+- 不改动 `item_card.xml` / `item_collection.xml` 卡片列表排版（本轮聚焦歌曲行与歌单详情列表）。
+
+### 实现阶段出口（diff）
+- `res/layout/item_song.xml`：行布局重构——封面/复选框共享 `@dimen/song_check_slot` 固定槽位；文本列 `0dp + weight=1 + minWidth=0dp`；标题/副标题/时长统一 `@dimen/text_row`/`@dimen/text_sub` 且 `maxLines=1 + ellipsize=end`；右侧时长 `@dimen/song_dur_width` 右对齐、更多 `@dimen/song_more_size` 固定列宽，统一留白与垂直对齐。
+- `res/values*/dimens.xml`（11 套）、`res/drawable/bg_song_check*.xml`/`bg_row_selected.xml`/`ic_song_check.xml`：字号按档位收敛（手机 13sp/11sp、横屏 12sp/10sp、平板 ≤14sp/11sp），新增行控件尺寸、已选/未选圆形勾选框与选择态高亮。
+- `ui/SelectionManager.kt`、`ui/TrackAdapter.kt`：新增 `SelectionHost` 契约与选择状态机；行绑定支持长按进入多选、点击切换勾选、复选框与高亮，普通态完全保留原点击播放与单曲菜单。
+- `library/BatchOps.kt`：纯逻辑批量动作推导（`DOWNLOAD`/`FAVORITE_*`/`ADD_TO_PLAYLIST`/`APPEND_QUEUE`/`TRASH`/`RESTORE`/`PURGE`）与 DB 批量执行；`db/Database.kt` 新增 `removeFromPlaylist(ids)`、`setFavorite(ids, favorite)`；`playback/PlaybackService.kt`/`PlaybackManager.kt` 新增 `appendToQueue(ids)`。
+- `library/BatchDownloader.kt`、`res/layout/dialog_batch_progress.xml`、`res/layout/item_batch_status.xml`、`ui/BatchProgressDialog.kt`：批量下载任务编排与进度弹窗（进度条、计数、当前曲目、逐项状态、失败原因、「重试失败项」、取消）。
+- `library/Downloader.kt`：修复失败后未清理坏直链缓存的根因——`invalidateFailedUrl()` 调用 `OnlineRepository.invalidatePlayUrl()` + `db.clearOnlinePlayUrl()`，使单曲/批量重试能重新解析直链。
+- `res/layout/activity_detail.xml`、`ui/DetailActivity.kt`：顶栏「下载全部 / 多选 / 全部播放」、多选计数与全选/取消全选、底部批量动作栏；副标题改为固定基准文案 + 数量，消除重复追加。
+- `res/layout/fragment_songs.xml`、`ui/SongsFragment.kt`：「全部歌曲」页多选入口、选择栏与批量动作栏。
+- `res/layout/dialog_action_sheet.xml`、`res/layout/item_action_sheet.xml`、`ui/Ui.kt`：`actionSheet()` 独立列表 + 48dp 取消按钮，`batchActions()` 批量动作菜单；`trackMenu()` 单曲下载保持不变。
+- `res/values/themes.xml`：新增 `BatchBarButton` 样式。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`：版本 1.0.25（code 26）同步。
+- 测试：同步旧版本断言；新增 `V1025ContractTest.kt`（排版/选择态/批量动作纯逻辑/批量进度状态/直链失效/Robolectric inflate）。`git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL`；`Verified using v2/v3: true`，`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`versionCode='26' versionName='1.0.25'`；`SIGNED_APK=out\gusi-music-local-1.0.25-release.apk`。
+- 单测汇总：`TESTS=124 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=20`。
+- 模拟器（1080×2400@420）覆盖安装回归：
+  - 首页/歌单详情/全部歌曲行字号、列宽、右侧时间+更多对齐统一，长文本单行省略；详情页副标题「本地曲库 · 138 首」不再重复追加；截图 `tools/v1025_home2.png`、`v1025_detail.png`、`v1025_sg2.png`。
+  - 详情页多选：圆形勾选、行高亮、「已选 N 首」、全选（138 首）/取消全选、取消退出；底部批量栏 下载/喜欢/加入歌单/加入队列/更多；截图 `tools/v1025_sel.png`、`v1025_more.png`。
+  - 批量下载：勾选 2 首（1 在线 + 1 本地）点「下载」→ 进度弹窗「已完成 1 / 1 · 成功 1 · 失败 0」，逐项「布拉格广场 ✓ 已完成」，文件落地 `481115` 字节 MP3 + `3337` 字节 LRC；此前该曲目因坏 `play_url` 失败且重试无效，修复直链失效后重试/再次下载成功；截图 `tools/v1025_st3.png`。
+  - 歌单内一键「下载全部」→ 进度弹窗列出 137 首待下载项与「取消」，点击取消后文件数稳定不再后台续传；截图 `tools/v1025_all.png`。
+  - 批量「加入我喜欢（2 首）」→ toast「已加入我喜欢 2 首」并退出多选；单曲菜单「下载到本地」保留，实测「巴赫旧约」单曲下载成功；截图 `tools/v1025_fav.png`、`v1025_single2.png`。
+  - 「全部歌曲」页多选态、批量动作栏正常；截图 `tools/v1025_sg9.png`。
+  - logcat 无应用 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（行字号/列宽/右侧对齐无约束与缺少多选状态/批量任务编排、下载失败未清坏直链导致重试无效、详情页副标题重复追加）均已确认并针对根因修复；测试已运行并附输出；版本 1.0.25 可覆盖安装。
+
+---
+
+## 第五十五阶段：在线歌单正方形封面、圆形专辑封面、在线歌单批量操作、长按菜单与细三点图标（v1.0.26）
+
+### 澄清阶段出口（决策记录）
+- 真实目标：
+  1. 在线歌单广场卡片封面恢复正方形（不再被拉成长条）。
+  2. 歌单内歌曲行的专辑/曲目封面改为真正圆形（不再呈八角形）。
+  3. 点击打开在线歌单后提供批量操作（多选、全选/取消全选、批量下载已选、一键全部下载、批量喜欢/加入歌单/加入队列/更多管理与进度反馈）。
+  4. 所有歌曲列表（首页、歌单详情、全部歌曲、在线歌单、搜索、酷狗热歌等）除右侧「三个点」外，长按歌曲栏或长按歌曲本身也弹出对应单曲操作菜单。
+  5. 右侧「三个点」改为更小、更细的三个小点矢量图标，保留足够触摸热区。
+- 5 Whys（基于源码与模拟器实测事实）：
+  1. 在线歌单长条 → `item_collection.xml` 封面宽高均为 `@dimen/collection_height`（116dp），但 `CollectionCardAdapter.onCreateViewHolder()` 在 `grid=true` 时把 `collectionCover.layoutParams.height` 硬编码为 `150dp`，宽度仍 116dp → 116×150 竖椭圆/长条；实测截图 `tools/online_before.png` 中封面呈明显竖长椭圆。
+  2. 专辑封面八角形 → **根因是父槽位裁切，不是圆形绘制算法**。`item_song.xml` 中 `song_cover` 宽高为 `@dimen/cover_thumb`（46dp = 120.75px），但其父 `FrameLayout` 为 `@dimen/song_check_slot`（40dp = 105px）且默认 `clipChildren=true`；直径约 120px 的真圆被 105×105px 方框裁切，露出「四边平直 + 四角圆弧」的伪八边形。可复现证据：`uiautomator` 中 `song_cover` 可见 bounds 为 `[68,652][173,757]`（105×105px），纯白圆形 PNG 诊断截图 `tools/pure_png.png` 逐行采样在全部 21 个采样点精确吻合 `min(√(60²−dy²), 52.5)`（如 dy=48 实测半宽 36、半径 60 圆方程 36、八边形 39、半径 52.5 圆方程 21.3）。此前 `Canvas.drawCircle`、`Path.addOval`、`BitmapShader`、`ShapeableImageView`、离线 PNG 掩膜全部失败，是因为它们只改了位图内部圆形，未改变外层 40dp 方框裁切。修复：让 `song_cover` 尺寸与父槽位一致（`@dimen/song_check_slot`），并移除 `CoverLoader.applyShape()` 中的诊断分支。
+  3. 在线歌单缺批量操作 → `OnlineFragment.showSongs()` 构造 `TrackAdapter` 时未传 `selectionHost`，`fragment_online.xml` 无选择栏/批量栏，与 v1.0.25 已上线的 `SelectionManager` + `BatchOps` + `BatchDownloader` 体系未接通。
+  4. 长按不出菜单 → `TrackAdapter.onBindViewHolder()` 的 `root.setOnLongClickListener` 在 `selectionHost != null` 时只调用 `host.onEnterSelect(t.id)`，在其它列表返回 false；无 `onMoreClick` 长按入口，且 `songTitle`/`songCover` 未绑定长按。
+  5. 三点图标过大过粗 → `item_song.xml` 的 `song_more` 使用 `@android:drawable/ic_menu_more`（系统实心圆+粗箭头，实测 `bounds=[917,626][1022,731]` 105×105px 无内边距），并非细三点矢量。
+- 可复现用例：
+  - 在线音乐 → 网易云歌单广场：封面为竖长椭圆（`tools/online_before.png`）。
+  - 打开任一在线歌单：歌曲行封面呈八角形、行尾为粗圆形箭头、仅「一键播放全部 / 收藏歌单」，无多选/批量入口（`tools/online_detail.png`）。
+  - 长按歌曲行或歌名：无单曲操作菜单。
+- 成功标准：
+  - 在线歌单广场封面宽高相等（正方形，圆角 10dp），横竖屏/平板均保持 1:1；酷狗热歌行列表不受影响。
+  - 所有歌曲行/卡片封面为抗锯齿真圆，封面 View 尺寸与父槽位一致不被裁切；像素采样在 dy=±48 时半宽符合半径 52.5px 圆方程（约 21px），不再出现 36px 的方框裁切伪八边形。
+  - 在线歌单详情结果态提供「多选」「下载全部」、全选/取消全选、已选计数、底部批量栏（下载/喜欢/加入歌单/加入队列/更多），批量下载复用进度弹窗与失败重试；返回键先退出多选再返回广场。
+  - 所有歌曲列表长按歌曲栏、封面、歌名/副标题均弹出 `Ui.trackMenu()`；菜单中提供「多选（批量操作）」入口承接原长按进多选的交互。
+  - 行尾三点为自绘细小三点矢量（24dp viewport 半径 1.3dp），40dp 触摸热区与 10dp 内边距不变。
+  - 版本号递增 1.0.26（versionCode 27），签名不变可覆盖安装；单测全绿、签名构建成功、模拟器回归无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### 要改的文件与每个文件解决的问题
+- `ui/SquareImageView.kt`、`res/layout/item_collection.xml`、`ui/CollectionCardAdapter.kt`：正方形歌单封面（测量宽高相等），移除 150dp 硬编码，改用圆角方形背景与圆角位图。
+- `util/CoverLoader.kt`、`res/drawable-nodpi/circle_mask.png`、`rounded_mask.png`：圆形/圆角位图抗锯齿掩膜并移除诊断分支；`res/layout/item_song.xml`：移除满幅圆形封面 `clipToOutline`，并将 `song_cover` 尺寸从 46dp 收敛为 40dp 使其与父槽位 `@dimen/song_check_slot` 一致，消除父容器裁切造成的伪八边形；`item_card.xml`、`activity_player.xml`、`view_mini_player.xml`、`fragment_playlists.xml`：移除 `clipToOutline`（已在实现中完成）。
+- `res/drawable/ic_more_dots.xml`、`res/layout/item_song.xml`：细小三点矢量替换系统粗图标。
+- `ui/TrackAdapter.kt`、`ui/Ui.kt`、`ui/DetailActivity.kt`、`ui/SongsFragment.kt`：长按歌曲栏/封面/歌名弹出单曲菜单；菜单新增「多选（批量操作）」入口。
+- `res/layout/fragment_online.xml`、`ui/OnlineFragment.kt`：在线结果态多选栏、批量动作栏、下载全部、批量操作与进度/重试接入。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`、`app/src/test/java/com/gusi/music/local/*.kt`：版本 1.0.26（code 27）同步与契约测试更新/新增 `V1026ContractTest.kt`。
+- `tasks/todo.md`、`.workbuddy/memory/2026-12-29.md`：决策、diff 与验证出口。
+
+### 不改什么及原因
+- 不改 `Downloader` / `BatchDownloader` / `BatchOps` 核心逻辑（在线歌单批量直接复用 v1.0.25 已验证的进度、失败重试与本地入库链路）；
+- 不改 `PlaybackService` 的 `pending://` 惰性解析、`AudioFx` 引擎、底栏三项与返回栈；
+- 不改 `Database.allTracks()` / `stats()` 的本地口径与发布 keystore。
+
+### 实现阶段出口（diff）
+- `ui/SquareImageView.kt`（新增）、`res/layout/item_collection.xml`、`ui/CollectionCardAdapter.kt`：封面测量宽高相等，删除 `grid=true` 时 150dp 硬编码高度覆盖，改用 `CoverLoader.bindSquareUrl()` 圆角方形位图，广场卡片恢复 1:1 正方形。
+- `util/CoverLoader.kt`、`res/drawable-nodpi/circle_mask.png`、`rounded_mask.png`（新增）：离线 4×4 超采样抗锯齿圆形/圆角方形 alpha 掩膜 + `DST_IN` 混合，替代软件 Canvas 椭圆路径；移除诊断分支。
+- `res/layout/item_song.xml`：封面 `song_cover` 尺寸由 46dp 收敛为 `@dimen/song_check_slot`（40dp），与父 `FrameLayout` 槽位一致，消除 120px 圆形被 105px 方框裁切形成的伪八边形；移除 `clipToOutline`；`song_more` 改用 `@drawable/ic_more_dots` 细三点矢量 + 40dp 热区/10dp 内边距。
+- `res/drawable/ic_more_dots.xml`（新增）：24dp viewport、半径 1.3dp 三小点，替代系统粗图标 `@android:drawable/ic_menu_more`。
+- `ui/TrackAdapter.kt`、`ui/Ui.kt`、`ui/DetailActivity.kt`、`ui/SongsFragment.kt`：长按歌曲栏/封面/歌名/副标题均弹出 `Ui.trackMenu()`；菜单新增「多选（批量操作）」入口承接长按多选。
+- `res/layout/fragment_online.xml`、`ui/OnlineFragment.kt`：在线结果态接入 `SelectionManager` 与 `TrackAdapter`，新增「多选 / 下载全部」、全选/取消全选、已选计数、底部批量栏（下载/喜欢/加入歌单/加入队列/更多）与批量下载进度/失败重试；`handleBack()` 先退出多选再返回广场。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`：版本 1.0.26（code 27）同步。
+- `app/src/test/java/com/gusi/music/local/V1026ContractTest.kt`（新增）及既有契约测试同步：正方形封面、圆形掩膜、封面与父槽位一致、无诊断分支、在线批量控件、长按菜单、细三点图标、版本断言。`git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 4m`；`Verified using v2 scheme: true`、`v3: true`、`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`versionCode='27' versionName='1.0.26'`；`SIGNED_APK=out\gusi-music-local-1.0.26-release.apk`。
+- 单测汇总：`TESTS=131 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=21`。
+- 根因与修复像素验证（模拟器 1080×2400@420，封面 bounds `[68,652][173,757]` 105×105px）：
+  - 纯白圆形 PNG 诊断（`tools/pure_png.png`）逐行半宽精确吻合 `min(√(60²−dy²), 52.5)`：dy=48 实测 36、半径 60 圆方程 36、伪八边形 39 → 证明 46dp 圆被 40dp 父槽位裁切。
+  - 修复后正式包（`tools/circle_final.png`）逐行半宽吻合半径 52.5px 圆方程：dy=±48 为 21.5/21.5（圆 21.3、八边形 39、旧裁切 36）；dy=±50 为 16.5/16.5（圆 16.0）。
+- 正式签名包覆盖安装回归（截图 `tools/v1026_release_plaza.png`、`v1026_release_detail.png`、`v1026_longpress.png`、`v1026_sel.png`、`v1026_batch.png`、`v1026_batch_done.png`）：
+  - 广场封面 1:1 正方形圆角；详情歌曲封面真圆，行尾细三点。
+  - 长按歌名/封面弹出单曲菜单，含「多选（批量操作）」；在线歌单多选、全选 20 首/取消全选、已选计数、底部批量栏、批量下载进度弹窗与「重试失败项」均正常。
+  - 返回键先退出多选（仍在歌单详情），再按返回回到广场。
+  - `logcat -d -t 1500` 无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（40dp 父槽位裁切 46dp 圆形封面）已用 5 Whys 与可复现像素数据确认并针对根因修复；测试已运行并附输出；版本 1.0.26（code 27）可覆盖安装，签名 SHA-256 与旧版一致。
+
+---
+
+## 第五十六阶段：按 Apple HIG Layout 重构网页端与手机 APP 前端（浅色/深色自动双主题，v1.0.27）
+
+### 澄清阶段出口（决策记录）
+- 用户已确认的决策：
+  1. 网页端覆盖范围：消费者端 `ui/app` + 管理后台 `ui/dist` + 分享页 `ui/share` 全部统一。
+  2. 视觉方向：**浅色/深色自动双主题**（网页跟随 `prefers-color-scheme`，APP 跟随系统 `uiMode` night/notnight）。
+  3. 手机 APP 版本号递增至 **1.0.27（versionCode 28）**，签名不变可覆盖安装。
+  4. 改动边界：视觉布局 + 少量交互微调（控件间距、热区、过渡动画），**不改业务逻辑、接口、数据结构与播放链路**。
+- Apple HIG「Layout」原文落点（https://developer.apple.com/design/human-interface-guidelines/layout，2026-09-09 更新）：
+  - 视觉层级：按重要性从上到下/leading→trailing 排布；对齐便于扫视、缩进表达从属；用负空间/容器/分隔线分组；渐进披露；**区分控件与内容**（Liquid Glass 材质 + scroll edge effect，不在控件下垫实色块；全屏背景延伸到栏下）。
+  - 适应性：按**尺寸类别（可用空间）**而非设备类型或方向决策；支持 Dynamic Type 文字放大不裁切；内容边界安全区（灵动岛/刘海/手势条）。
+  - 参考线与可读性：标准外边距 + 限制文本行宽；触控目标 ≥44×44pt；控件间留足呼吸空间。
+- 5 Whys（基于源码事实）：
+  1. 为什么两套界面不像 Apple 风格？→ 网页端以蓝紫径向渐变、霓虹描边、实心色块按钮和阴影堆叠为主（`app.css` 中 30 处 `#fff`、多处 `#4f8cff`/`#7c5cff` 硬编码，`:root` 只有深色令牌）；Android 端以炭灰 + 青绿自定义令牌 + 逐控件描边为主，无系统浅/深色自动切换。
+  2. 为什么不能自动跟随系统浅/深色？→ 网页端 CSS 无 `@media (prefers-color-scheme)` 与语义令牌分层；Android 端只有 `values/colors.xml` 一套深色值、`themes.xml` 固定 `windowLightStatusBar=false`，无 `values-notnight` 资源。
+  3. 为什么控件与内容层级不清？→ 网页端导航/播放栏/卡片均用实色+描边+阴影，缺少玻璃材质与滚动边缘过渡；Android 端多处 `bg_*` Drawable 各自堆叠描边与实色，缺少 iOS 分组列表式的留白与细分隔线。
+  4. 为什么此前只做局部调色无法根治？→ 颜色与间距散落在 1633 行 `app.css`、281 行 `admin.css`、150 行 `share.css` 与 24 个 Android 布局/11 套 dimens 中，没有统一的语义令牌与间距/圆角尺度，任何一个局部改动都会与其它部分失衡。
+  5. 为什么必须双端同步做？→ 用户目标是一套统一的 Apple 风格体验，网页端与手机 APP 共用「古四音乐」品牌，单端改造会造成跨端割裂。
+- 可复现用例：
+  - 网页端在当前桌面/移动视口均为深色蓝紫渐变，系统切到浅色模式无变化；`ui/app/index.html`、`ui/dist/index.html` 的 `<meta name="theme-color">` 固定 `#0f1115`/`#0a0c12`。
+  - Android 模拟器系统切浅色模式（`cmd uiautomation set-ui-mode light` 或 `adb shell settings put system ui_mode 0`）时界面仍为炭灰深色；`values/colors.xml` 是唯一配色来源。
+- 成功标准：
+  - 网页三入口统一语义令牌（`--bg/--surface/--surface-2/--separator/--label/--secondary-label/--accent/--glass/--fill/--radius-*`），浅色/深色随 `prefers-color-scheme` 自动切换，含 `<meta name="theme-color">` 双色声明；所有固定栏遵守 `env(safe-area-inset-*)`；触控目标 ≥44px；玻璃材质 + 滚动边缘过渡；`prefers-reduced-motion` 保留。
+  - Android 端 `values/colors.xml`（深色）与新增 `values-notnight/colors.xml`（Apple 浅色）自动切换；状态栏/导航栏明暗同步；语义圆角、分组卡片与细分隔线；保留既有 11 套尺寸限定符与安全区处理；fontScale 1.5 不裁切；原有圆形封面/正方形歌单/批量操作/细三点/返回栈全部不回退。
+  - APP 版本 1.0.27（code 28），签名 SHA-256 不变；全量单测通过；网页 ID 校验、静态渲染与 Android 模拟器浅/深色回归通过，无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### 要改的文件与每个文件解决的问题
+- `ui/app/assets/app.css`：全量语义令牌化 + 浅/深色双主题 + Apple 玻璃栏/滚动边缘/分组圆角/8pt 间距尺度/安全区/≥44px 热区，保留既有类名与 DOM 契约。
+- `ui/dist/assets/admin.css`：同步令牌与 Apple 分组列表/侧栏/工具栏风格，浅/深色自适应。
+- `ui/share/share.css`：分享页统一语义令牌、浅/深色、玻璃播放条与分组列表。
+- `ui/app/index.html`、`ui/dist/index.html`、`ui/app/manifest.json`：`<meta name="theme-color">` 浅/深双色声明、iOS Web App 状态栏样式与 manifest 主题色同步。
+- `android-native/app/src/main/res/values/colors.xml`（深色 Apple 化，保持对比度/饱和度契约）、`values-notnight/colors.xml`（新增 Apple 浅色令牌）：系统自动日夜切换。
+- `android-native/app/src/main/res/values/themes.xml`、`values-v27/themes.xml`、`values*/dimens.xml`：统一圆角与分组间距令牌，状态栏/导航栏明暗跟随 uiMode。
+- `android-native/app/src/main/res/drawable/bg_*.xml`（逐控件描边/实色收敛为语义令牌与分组卡片）、`layout/*.xml`、`layout-land/*.xml`：Apple 分组列表视觉层级、细分隔线、留白与热区微调（不改控件 ID 与结构契约）。
+- `android-native/app/src/main/java/com/gusi/music/local/ui/Fullscreen.kt`（或 `App.kt`/`MainActivity.kt`）：根据 `uiMode` 同步系统栏明暗与内容主题。
+- `android-native/app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`：版本 1.0.27（code 28）同步。
+- `android-native/app/src/test/java/com/gusi/music/local/V1027ContractTest.kt`（新增）及既有契约测试同步：双主题令牌、浅色对比度、安全区/热区、版本断言。
+
+### 不改什么及原因
+- 不改网页端 `app.js` / `admin.js` / `share.js` 的业务逻辑、网络请求、路由与 DOM ID（仅类名/CSS 呈现与少量热区微调），避免破坏同步协议与 Web API；
+- 不改 Android 的 `Database` / `PlaybackService` / `OnlineRepository` / `Downloader` / `BatchOps` / `AudioFx` 与返回栈，保证既有播放、下载、批量、音效行为零回退；
+- 不改发布 keystore 与 11 套横竖屏/平板/异形屏尺寸限定符体系；
+- 不增删底部导航一级入口与在线歌单广场 1:1 正方形/圆形封面核心契约。
+
+### 实现阶段出口（diff）
+待实现后填写。
+
+### 验证阶段出口（命令 + 实际输出）
+待验证后填写。
+
+### DoD
+待完成后填写。
+
+### 实现阶段出口（diff）
+- `ui/app/assets/app.css`：`:root` 改为 Apple 语义令牌浅色默认 + `@media (prefers-color-scheme: dark)` 深色覆盖；全量硬编码深色/蓝紫字面量映射为语义令牌；新增 Apple HIG 精修层（玻璃材质侧栏/播放栏/队列/菜单、分组卡片圆角与细分隔线、8pt 间距与 44px 触控热区、`env(safe-area-inset-*)` 安全区、SF 字体栈），并补充浅色模式白色文字收敛块。
+- `ui/dist/assets/admin.css`、`ui/share/share.css`：统一同一套 Apple 语义令牌与浅/深色自动切换、分组卡片/表格/弹层/播放条玻璃质感、安全区与 44px 热区。
+- `ui/app/index.html`、`ui/dist/index.html`、`ui/app/manifest.json`：`<meta name="theme-color">` 浅/深双色声明，iOS Web App 状态栏样式与 manifest 主题色同步。
+- `android-native/app/src/main/res/values/colors.xml`（深色语义令牌补齐 separator/fill/glass/on_accent/fx_* 等）与 `values-notnight/colors.xml`（新增 Apple 浅色系统分组背景 `#F2F2F7`、白色卡片、细分隔线、对比度 ≥4.5:1 的品牌青绿强调 `#00796B`）：系统 `uiMode` 自动日夜切换。
+- `android-native/app/src/main/res/drawable/bg_fx_*.xml`、`bg_row_selected.xml`、`bg_song_check_off.xml`、`ic_chevron.xml`：清除硬编码深色，改用 `@color/*` 语义令牌；`bg_card.xml`、`bg_card_soft.xml`、`bg_setting_row.xml`、`bg_nav.xml` 与 `values/dimens.xml` 引入 `@dimen/apple_radius`/`@dimen/apple_radius_control`/`@dimen/apple_separator` 分组圆角与细分隔线。
+- `android-native/app/src/main/java/com/gusi/music/local/ui/Fullscreen.kt`、`FxVisualizer.kt`、`util/CoverLoader.kt`：系统栏明暗随 `uiMode` 同步；音效可视化与封面占位图颜色改取主题令牌。
+- `android-native/app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`ui/SettingsFragment.kt`：版本 1.0.27（code 28）同步；既有测试版本断言同步至 1.0.27；新增 `V1027ContractTest.kt`。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK` / `ANDROID_DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 2m 27s`；`Verified using v2 scheme: true`、`v3: true`、`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`versionCode='28' versionName='1.0.27'`；`SIGNED_APK=out\gusi-music-local-1.0.27-release.apk`。
+- 单测汇总：`TESTS=136 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=22`（含新增 `V1027ContractTest` 5 项：网页三入口双主题令牌与热区、Android 浅/深令牌完整性与对比度、系统栏随 uiMode、notnight 资源解析、版本 1.0.27）。
+- `node ui/check-ids.js` → `unique selectors: 78`，`missing in HTML: NONE`。
+- 网页本地静态服务 + 模拟器 Chrome 渲染：管理后台登录页浅色 `tools/web_admin_light.png`、深色 `tools/web_admin_dark.png` 均正确切换（白/深分组卡片、青绿主按钮、细分隔线）；`ui/app/index.html`、`app.css`、`share.css` 均 HTTP 200。
+- Android 模拟器（1080×2400@420）覆盖安装回归：`cmd uimode night yes/no` 切换系统日夜，首页/广场/歌单详情自动切换（`tools/app_apple_dark.png`、`v1027_light_detail.png`、`v1027_dark_detail.png`）；圆形封面、正方形广场封面、细三点、在线多选与批量栏、底栏三项、返回栈均保持正常；`logcat -d -t 1200` 无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（两套前端视觉语言与 HIG Layout 不一致且缺自动日夜）已确认并针对根因建立语义令牌体系；测试已运行并附输出；版本 1.0.27（code 28）可覆盖安装，签名 SHA-256 与旧版一致。
+
+---
+
+## 第五十七阶段：首页顶栏锚点、在线音乐字号层级与歌单操作区收敛（v1.0.28）
+
+### 澄清阶段出口（决策记录）
+- 用户反馈三项：1）首页左上角留白太大；2）在线音乐页面文字大小不一，尤其搜索框文字特别大；3）歌单内部操作按钮文字排两行/显示不全、多选按钮与整体画风不一致。
+- 决策：
+  1. 首页顶栏补 leading 品牌标识（圆形音符徽标 + 「古四音乐」），与右侧搜索/设置形成平衡的标准导航顶栏；保留 4 个纯图标入口与一级导航结构。
+  2. 在线音乐页全部文字收敛到既有全限定符 `@dimen/text_page` / `text_section` / `text_row` / `text_sub` 尺度，消除搜索框默认 16sp 跳变。
+  3. 歌单结果操作按钮改为单行完整显示（去默认 inset、单行约束、字号令牌化）；「多选」「全选」「取消」统一胶囊材质与同排按钮一致。
+  4. 版本递增至 **1.0.28（versionCode 29）**，签名不变可覆盖安装；仅视觉布局，不动业务链路。
+- 5 Whys（基于源码事实与模拟器可复现截图）：
+  1. 为什么首页左上角留白大？→ `fragment_home.xml` 顶栏 `gravity="center_vertical|end"` 且仅有两个右对齐图标按钮，leading 区域无任何内容，形成 56dp 全高空洞（`tools/v1028_home_before.png`）。
+  2. 为什么此前未被修正？→ v1.0.16 追求极简纯图标时移除了品牌文字，未补 leading 锚点；v1.0.27 浅色主题下大面积空白更显眼。
+  3. 为什么在线页文字大小不一？→ `online_query` EditText 未指定 `android:textSize`，继承 Material3 默认 16sp；其余控件分别硬编码 11/12/13/15/20sp，绕开全限定符 `@dimen/text_*` 尺度（`tools/v1028_online_before.png` 搜索 hint 明显大于歌单广场标题与平台 chip）。
+  4. 为什么按钮文字换行/显示不全？→ `online_play_all` / `online_download_all` / `online_fav_collection` 三等分 `layout_weight=1` 且固定 12sp，未设 `singleLine` 与 `app:insetStart/End=0dp`；模拟器 `font_scale=1.3` 下三按钮被裁为「▶ 播放全 / ↓ 下载全 / ☆ 收藏歌」（`tools/v1028_detail_font13.png`），更窄屏或更大字体下折行。
+  5. 为什么多选按钮突兀？→ `online_select`、`online_select_all` 复用音效面板专用 `@drawable/bg_fx_chip`（10dp 圆角 + `fx_line` 描边），而同排操作按钮为 19dp 胶囊，材质与圆角尺度冲突（`tools/v1028_detail_before.png`）。
+- 可复现用例：
+  - 首页浅色截图 `tools/v1028_home_before.png`：顶部 56dp 左侧完全空白。
+  - 在线页浅色截图 `tools/v1028_online_before.png`：搜索框文字远大于平台 chip、歌单广场标题。
+  - 歌单详情 `font_scale=1.3` 截图 `tools/v1028_detail_font13.png`：三按钮文字截断；`tools/v1028_detail_before.png`：「多选」为 10dp 圆角小方块，与胶囊按钮并列。
+- 成功标准：
+  - 首页左上角品牌标识与右侧按钮两端对齐，留白空洞消失；4 个入口、底栏三项、圆形封面不回退。
+  - 在线页字号统一走 `@dimen/text_*` 令牌且层级单调（页面标题 > 分区标题 > 正文/按钮 > 辅助文字），搜索框不再突兀放大；横屏/平板/大字体均按限定符缩放。
+  - 三个歌单操作按钮在 fontScale 1.0/1.3 与 360dp 窄宽下均单行完整显示；「多选」「全选」「取消」统一胶囊材质。
+  - 版本 1.0.28（code 29），签名 SHA-256 不变；全量单测通过；模拟器浅/深色回归无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### 要改的文件与每个文件解决的问题
+- `res/layout/fragment_home.xml`：顶栏改为两端分布，新增 leading 品牌徽标与品牌名，消除左上角空洞。
+- `res/drawable/ic_brand_mark.xml`（新增）：与现有矢量图标同风格的品牌音符标记。
+- `res/layout/fragment_online.xml`：搜索框、标题、tab、平台筛选、广场标题、刷新/加载更多、结果标题、返回、按钮、多选/全选/取消全部改用 `@dimen/text_*` 字号令牌；三操作按钮单行完整显示并去默认 inset；多选用胶囊背景统一画风。
+- `ui/OnlineFragment.kt`：`chip()` 字号与 padding 改用尺寸令牌，平台/类型 chip 与全页字号层级一致；多选按钮状态绘制同步。
+- `res/values/dimens.xml` 及各限定符：按需补充搜索/按钮字号令牌（复用既有 `text_*` 体系）。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`ui/SettingsFragment.kt`、既有契约测试版本断言、新增 `V1028ContractTest.kt`：版本 1.0.28（code 29）与新增视觉契约。
+
+### 不改什么及原因
+- 不改 `Database` / `PlaybackService` / `OnlineRepository` / `Downloader` / `BatchOps` / `SelectionManager` 业务链路与控件 ID 契约，避免破坏播放、下载、批量、返回栈；
+- 不改首页 4 个圆形入口、底栏 3 项、在线歌单广场 1:1 正方形封面、圆形歌曲封面、细三点图标与 v1.0.27 浅/深色语义令牌体系；
+- 不改发布 keystore 与既有 11 套尺寸限定符体系。
+
+### 实现阶段出口（diff）
+待实现后填写。
+
+### 验证阶段出口（命令 + 实际输出）
+待验证后填写。
+
+### DoD
+待完成后填写。
+
+### 实现阶段出口（diff）
+- `res/drawable/ic_brand_mark.xml`（新增）：24dp 矢量音符品牌标记，使用 `@color/accent` 着色；`res/layout/fragment_home.xml`：顶部栏改为 `gravity="center_vertical"` 两端分布，新增 `@+id/home_brand_mark` + `@+id/home_brand_text`（「古四音乐」，`@dimen/text_page`），保留搜索/设置按钮与 4 个圆形入口。
+- `res/layout/fragment_online.xml`：全页 22 处裸 sp 字号收敛为 `@dimen/text_page`/`text_section`/`text_row`/`text_sub`；`online_query` 显式 `@dimen/text_row`（修复继承 Material3 默认 16sp）；`online_play_all`/`online_download_all`/`online_fav_collection` 去符号前缀、单行 `singleLine=true`、`insetLeft/Right=0dp`、`paddingStart/End=4dp`、高度 40dp、字号 `@dimen/text_row`；`online_select` 与 `online_select_all` 改用胶囊 `@drawable/bg_chip`、36dp 高、统一字号与 `accent` 色，不再复用音效面板 `bg_fx_chip`。
+- `res/layout/item_collection.xml`：歌单卡片标题/副标题改用 `@dimen/text_row`/`@dimen/text_sub`；`res/values/themes.xml`：`BatchBarButton` 字号改用 `@dimen/text_row`。
+- `ui/OnlineFragment.kt`：`chip()` 与 `paintBoards()` 字号由裸 dp 数值改为 `setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.text_*))`；`paintFavoriteButton()` 文案同步去符号（「收藏歌单」/「已收藏」）。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`（同步当前版本并修正历史表格 v1.0.26 错位）、`ui/SettingsFragment.kt`、既有契约测试版本断言、新增 `V1028ContractTest.kt`（5 项）：版本 1.0.28（code 29）。
+- 实现阶段复现并修正的第二根因：`resources.getDimension()` 返回 px 而 `TextView.setTextSize(float)` 默认按 sp 解释，首次直接赋值导致平台 chip 放大约 2.6 倍；改为显式 `TypedValue.COMPLEX_UNIT_PX`，并在契约中禁止 `textSize = resources.getDimension` 写法。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK` / `ANDROID_DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c tools\build-release-signed.bat` → `BUILD SUCCESSFUL in 2m 54s`；`Verified using v2 scheme: true`、`v3: true`、`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`versionCode='29' versionName='1.0.28'`；`SIGNED_APK=out\gusi-music-local-1.0.28-release.apk`。
+- 单测汇总：`TESTS=141 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=23`（含新增 `V1028ContractTest` 5 项：首页顶栏锚点、在线字号令牌化与 PX 单位、按钮单行去 inset、多选胶囊材质、版本 1.0.28）。
+- 模拟器正式包回归（1080×2400@420）：
+  - 浅色 `font_scale=1.0`：`tools/v1028_home_final.png` 左上角「♪ 古四音乐」与右侧按钮平衡，空洞消失；`tools/v1028_online_final.png` 搜索框/平台 chip/歌单广场标题/卡片字号层级统一；`tools/v1028_detail_final.png` 三按钮单行完整、「多选」胶囊形与同排按钮一致，圆形封面与细三点保留。
+  - `font_scale=1.3`（此前裁切复现条件）：`tools/v1028_detail_font13_after.png`「播放全部 / 下载全部 / 收藏歌单」均单行完整显示，无换行、无裁切。
+  - 深色 `tools/v1028_dark_home.png`、`tools/v1028_dark_detail.png`：品牌锚点、胶囊多选、三按钮与双主题令牌均正常；`logcat -d -t 1500` 无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（首页 leading 锚点缺失、在线页字号绕开共享尺寸令牌、三等分按钮缺单行与去 inset 约束、多选错用音效 chip，以及实现中发现的 px/sp 单位错误）已确认并针对根因修复；测试已运行并附输出；版本 1.0.28（code 29）可覆盖安装，签名 SHA-256 与旧版一致。
+
+---
+
+## 第五十八阶段：全屏封面清晰度与读取速度、浅色播放器按钮对比度、搜索图标统一与榜单按平台区分（v1.0.29）
+
+### 澄清阶段出口（决策记录）
+- 用户反馈四项：1）全屏播放专辑封面看不清、读取慢，中间那个点不美观；2）白色界面下缩小版播放器看不见按钮，放大的播放器按钮也不明显、颜色贴近无法区分；3）首页搜索按钮放大镜太大，与设置键风格不统一，以设置键风格重新设计；4）歌单广场已正常，但排行榜没有区分、平台杂乱、没有有效信息，需按不同平台区分。
+- 决策：
+  1. 全屏封面：按播放器实际显示像素请求封面（`@dimen/player_disc` 的 px 值），内嵌封面解码上限同步提高；增加「同曲低分辨率缓存即时预览 + 高分辨率后台替换」与 URL 原始字节缓存，消除灰字占位等待和模糊；移除独立静态中心圆点，保留干净圆形封面与细唱片纹路。
+  2. 播放器按钮：根因不是「调深一点颜色」，而是播放/上/下一首/音效/下载/队列矢量图标把 `#FFFFFFFF` 写死且绑定时未着色，浅色 `#FFFFFF` 底上白图标不可见；改为语义令牌着色（`@color/text_main`），主播放键图标用 `@color/on_accent` 与 `@color/accent` 圆底形成双主题高对比；系统星标/播放模式图标同样显式 tint。
+  3. 首页搜索图标：新建 24dp 细描边矢量放大镜，与 `ic_nav_settings` 同视觉重量/线宽，沿用 `bg_setting_icon` 圆形底、`header_button_padding` 与 `text_main` 着色。
+  4. 排行榜：按已启用内置平台加平台筛选 chip（与广场一致）；网易云官方榜按「官方热榜 / 语种风格 / 海外国际」分组并附更新频率与说明；其它平台没有可验证的公开官方榜单接口，不伪造官方榜，给出明确的能力说明 + 该平台真实公开热歌搜索入口，所有榜单行带平台标识与有效说明。
+  5. 版本递增至 **1.0.29（versionCode 30）**，签名不变可覆盖安装；仅视觉/取数与呈现，不改播放核心链路、下载、歌单广场与返回栈。
+- 5 Whys（基于源码事实与模拟器可复现截图）：
+  1. 为什么全屏封面模糊？→ `PlayerActivity.render()` 用 `CoverLoader.bind(b.playerDisc, it, 400)`，而 `player_disc=200dp` 在 420dpi 下为 525px（平板更大）→ 请求像素低于显示像素被放大 → `readUrl` 按 `size=400` 下采样、`readEmbedded` 硬编码上限 240px → 解码分辨率远低于显示分辨率。
+  2. 为什么读取慢？→ `CoverLoader` 的 `LruCache` 按 `@size` 分键，全屏 400px 与迷你 160px 是两份独立缓存 → 切换全屏需重新下载/解码；`readUrl` 无原始字节缓存且每次新建短超时客户端 → 大图网络慢时先显示灰底字母占位图数秒。
+  3. 为什么中间的点不美观？→ `activity_player.xml` 在旋转封面之上叠加独立静态 `bg_vinyl_hole`（36dp 同心双圆 + 青绿圆点），不随唱片旋转且遮住封面中心，与简洁圆形封面冲突（`tools/v1029_repro_player.png`）。
+  4. 为什么浅色下按钮看不见？→ `ic_notif_play/pause/prev/next`、`ic_player_eq`、`ic_player_download`、`ic_nav_playlists` 的 `fillColor/strokeColor` 写死 `#FFFFFFFF`，XML 未对 `mini_play/mini_next/player_prev/player_next/player_mode/player_fav/player_queue/player_eq/player_download` 设置 tint；浅色 `bg_elevated=#FFFFFF` 上白图标对比度 1:1（`tools/v1029_repro_player.png` 顶部与底部多个按钮完全消失）。深色主题下 `player_play` 白三角叠在浅青绿 `accent` 圆上对比度也偏低。
+  5. 为什么排行榜杂乱无有效信息？→ `OnlineRepository.boards()` 仅返回 `BuiltinSources.WY_BOARDS` 的 17 个 `(id, name)` 二元对，`paintBoards()` 把全部 17 项平铺成同构行且每行副标题都是「网易云音乐官方榜单」→ 无平台维度、无分类、无更新频率/说明，信息密度低且看似混杂多个平台。
+- 可复现用例：
+  - 浅色全屏播放器截图 `tools/v1029_repro_player.png`：顶栏 EQ/下载/队列、控制栏模式/上一首/下一首全部隐形；中心 36dp 同心圆点突兀；封面请求 400px vs 显示 525px。
+  - 首页浅色截图 `tools/v1029_repro_home2.png`：搜索图标为系统粗放大镜，与右侧细齿轮视觉重量不一致。
+  - 排行榜页：17 行无分组、副标题全部相同（源码 `OnlineFragment.paintBoards()`）。
+- 成功标准：
+  - 全屏封面请求像素 ≥ 显示像素（按 `@dimen/player_disc` 的 px 值），内嵌封面解码上限同步提高；同曲小图缓存立即可见、随后替换清晰大图；移除中心圆点；浅/深色均无低清灰块长时间等待。
+  - 浅色与深色下 mini/全屏播放器所有按钮清晰可辨；`player_play` 图标与圆底在双主题下均使用语义对比令牌；`logcat` 无异常。
+  - 首页搜索图标与设置图标同 24dp 细线风格、同圆形底与着色。
+  - 排行榜按平台切换，网易云官方榜分组且有更新/说明，未支持官方榜的平台给出真实公开热歌入口与明确能力标注，不伪造数据；歌单广场与既有功能零回退。
+  - 版本 1.0.29（code 30），签名 SHA-256 不变；全量单测通过；模拟器浅/深色回归无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### 要改的文件与每个文件解决的问题
+- `res/layout/activity_player.xml`：移除中心 `bg_vinyl_hole` 静态点视图；为播放/上/下一首/模式/喜欢/音效/下载/队列按钮显式语义 tint。
+- `res/layout/view_mini_player.xml`：为迷你播放/下一首/喜欢按钮显式 tint。
+- `res/drawable/ic_notif_play.xml`、`ic_notif_pause.xml`、`ic_notif_prev.xml`、`ic_notif_next.xml`、`ic_player_eq.xml`、`ic_player_download.xml`：白色写死颜色改为主题语义令牌（`@color/text_main` 或 `@color/on_accent`）。
+- `res/drawable/ic_home_search.xml`（新增）、`res/layout/fragment_home.xml`：细描边放大镜替换系统粗图标，与 `ic_nav_settings` 同风格。
+- `ui/PlayerActivity.kt`、`util/CoverLoader.kt`：按显示像素请求封面、内嵌封面提上限、同曲低清缓存即时预览、URL 原始字节缓存与按字节 LRU 预算、中心点移除后旋转逻辑保持一致。
+- `online/OnlineRepository.kt`、`online/BuiltinSources.kt`：新增按平台分组的榜单模型（含分类/更新频率/说明/数据类型），非官方榜平台仅提供真实公开热歌入口。
+- `res/layout/fragment_online.xml`、`ui/OnlineFragment.kt`：排行榜平台筛选 chip、分组标题、平台徽标与有效说明行、真实热歌入口点击拉数。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`、既有契约测试版本断言、新增 `V1029ContractTest.kt`：版本 1.0.29（code 30）与新增视觉/榜单契约。
+
+### 不改什么及原因
+- 不改 `PlaybackService` / `AudioFx` / `Downloader` / `BatchOps` / `SelectionManager` / `OnlineMerge` 与返回栈；
+- 不改歌单广场 1:1 正方形封面、圆形歌曲封面、细三点图标、底栏 3 项与 v1.0.27 浅/深色语义令牌；
+- 不伪造其它平台的「官方排行榜」，不改动发布 keystore。
+
+### 实现阶段出口（diff）
+- `util/CoverLoader.kt`：48MB 按字节 LRU 替代 96 条目上限；新增 6MB URL 原始字节缓存，同 URL 多尺寸只下载一次；新增 `preview()`，同曲小图缓存立即显示再异步替换为高清；新增 `decode(bytes, size)` 按目标像素解码（64..960px 保护），`readEmbedded` 由硬编码 240px 改为目标尺寸；`bind()` 优先显示低清预览。
+- `ui/PlayerActivity.kt`：`CoverLoader.bind(b.playerDisc, it, resources.getDimensionPixelSize(R.dimen.player_disc).coerceIn(160, 960))`，全屏封面按真实显示像素请求。
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：移除中心静态 `bg_vinyl_hole` 圆点视图；横屏补齐 `bg_vinyl`/`bg_cover_circle`；顶栏 3 键与控制栏 5 键全部显式语义 tint，主播放键用 `@color/on_accent` 与 `@color/accent` 圆底形成双主题高对比。
+- `res/layout/view_mini_player.xml`：`mini_fav`/`mini_play`/`mini_next` 显式 `android:tint="@color/text_main"`；通知栏 `ic_notif_*` 矢量保留白色，避免深色通知底反色。
+- `res/drawable/ic_home_search.xml`（新增）、`res/layout/fragment_home.xml`：24dp viewport、1.9 细描边放大镜替换系统粗图标，沿用 `bg_setting_icon`、`header_button_padding` 与 `text_main` 着色，与设置键完全同风格。
+- `online/OnlineRepository.kt`：新增 `BoardItem`/`BoardSection`/`BoardGroup` 与 `boardsByPlatform(db, source)`、`platformHotSongs(db, source, query, limit)`；网易云官方榜按「官方热榜 / 语种与风格 / 海外与国际」分组并附更新节奏；其它平台注明无公开官方榜接口，仅提供真实公开热歌检索，不伪造官方榜。
+- `res/layout/fragment_online.xml`、`ui/OnlineFragment.kt`：排行榜新增平台筛选 chip 与能力说明，官方榜/公开热歌分流展示，每行带平台徽标与更新/来源说明；点击热歌入口走真实搜索结果并标注来源平台。
+- `app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt`、既有契约测试版本断言、新增 `V1029ContractTest.kt`（5 项）：版本 1.0.29（code 30）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 2m 55s`；`Verified using v2 scheme: true`、`v3: true`、`Number of signers: 1`，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb`；`versionCode='30' versionName='1.0.29'`；`SIGNED_APK=out\gusi-music-local-1.0.29-release.apk`。
+- 单测汇总：`TESTS=146 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=24`（含新增 `V1029ContractTest` 5 项：封面分辨率/预览/字节缓存、播放器语义 tint 与无中心点、搜索图标风格、榜单按平台分组、版本 1.0.29）。
+- 根因复现与修复回归（模拟器 1080×2400@420，浅/深色）：
+  - 修复前 `tools/v1029_repro_player.png`：浅色顶栏与底部多个白图标完全隐形，中心 36dp 双圆点突兀；`tools/v1029_repro_home2.png`：系统粗放大镜与细齿轮不统一。
+  - 修复后 `tools/v1029_player_light.png`（浅色）、`v1029_player_dark.png`（深色）：顶栏 EQ/下载/队列、底栏模式/上/下一首/喜欢全部清晰；主播放键浅色白三角+深青绿圆底、深色深字+浅青绿圆底，双主题均高对比；中心点消失。
+  - 本地 1024×1024 高频细格测试封面（`tools/make_repro_audio.py` 生成，经 `10.0.2.2:8765` 提供）：`tools/v1029_mini.png` 迷你播放器 3 按钮在白色底清晰可见；`tools/v1029_full_cover.png` 全屏 525px 显示下细格纹与橙色同心环清晰，无低清灰块等待，无中心点。
+  - `tools/v1029_home2.png`：搜索与设置同为圆形浅底 + 细线深色图标，视觉重量一致。
+  - 排行榜 `tools/v1029_boards_wy.png`：平台 chip + 能力说明 + 「官方热榜 / 语种与风格」分组 + 每行「官方榜单」徽标与更新节奏；`tools/v1029_boards_kg.png`、`v1029_final_boards2.png`：酷狗平台显示公开热歌入口（热歌/流行/经典）与「非官方榜单」说明；`tools/v1029_board_detail.png`：点击后真实拉到 30 首曲目，播放全部/下载全部/多选/细三点均正常。
+  - `logcat -d -t 1500` 无 `FATAL EXCEPTION` / `SQLiteException`；回归后已清理模拟器测试曲目与本地临时文件。
+
+### DoD
+- 计划项全部有 diff；根因（封面请求 400px < 显示 525px、内嵌 240px 上限、尺寸分键缓存导致重复下载、播放器矢量图标写死白色未 tint、中心静态圆点、排行榜扁平无平台维度）已用 5 Whys 与可复现截图确认并针对根因修复；测试已运行并附输出；版本 1.0.29（code 30）可覆盖安装，签名 SHA-256 与旧版一致。
+
+---
+
+## 第五十九阶段：Atlassian 8px 间距体系 + Google Material 视觉分层 + 多皮肤切换（v1.0.30）
+
+### 澄清阶段出口（用户已确认的决策记录）
+- **做什么**：网页三入口（`ui/app`、`ui/dist`、`ui/share`）与 Android 原生前端统一美化；以 Atlassian Design `/foundations/spacing` 的 8px 基线与 `space.*` 令牌为间距体系，以 Google Material 3 的 tonal surface 分层、elevation、shape、typography scale 与 state layer 为视觉语言；修复各界面文字区分度；在网页与 APP 设置中新增「皮肤」选项，支持多主色切换。
+- **不做什么**：保留系统浅/深色自动切换（皮肤只覆盖品牌强调色系，不锁死日/夜）；保留青绿为默认皮肤；不改任何业务接口、播放/下载/返回栈逻辑、歌单广场既有交互与发布 keystore。
+- **成功标准**：① 间距全部走 8px 基线令牌，无散落的 3/5/7/9/13/18/22/26/30/34px 任意值主导布局；② 文字形成 display/headline/title/body/label 明确层级，浅/深色下主要文字对比度 ≥4.5:1，次要文字 ≥3:1，无白字白底残留；③ 皮肤切换两端均可见、持久化、实时生效且不破坏自动夜间模式；④ 版本 1.0.30（code 31）同签名覆盖安装，全量单测与网页 ID 检查通过，模拟器浅/深色 × 多皮肤回归无异常。
+
+### 5 Whys 根因分析（不使用类比推理，仅基于已确认事实）
+1. **为什么界面单调、过于简洁？** v1.0.27 的「Apple HIG 精修层」把 surface 收敛成单一浅灰白 + 细线 + 高斯模糊，取消了 tonal surface 层级与 elevation 阶梯；字号集中在 12–14px，字重与行高差异小。
+2. **为什么文字区分度差？** `ui/app/assets/app.css` 共 1795 行，v1.0.27 替换了 `:root` 语义令牌，但底层仍保留大量历史深色主题硬编码（`#fff`、`rgba(255,255,255,.55)`、`rgba(20,24,36,.85)`、`#94a3b8` 等），末尾仅用 `@media (prefers-color-scheme: light)` 打补丁修了 11 个选择器，遗漏 `.bs`、`.bnum`、`.trash-tbl tbody tr:hover`、`.search-box input`、`.dl-search-bar input`、`.dl-title`、`.dl-nm`、`.share-what`、`.s-ln.on`（分享页）、`.warn-card` 等；同时没有 role 化的排版令牌（标题/正文/辅助/标签），Android 端 `text_page=20sp / text_section=15sp / text_row=13sp / text_sub=11sp` 四级也缺 label 与行高层级。
+3. **为什么间距看着杂乱？** Atlassian 规范以 8px 为 `space.100` 建立 0/2/4/6/8/12/16/20/24/32/40/48/64/80 有限集合；当前 CSS 与 Android `dimens.xml` 直接散落 3/5/7/9/10/11/13/14/18/20/22/26/30/34/70px，语义相近的卡片/区块间距各不相同，违反「按相似性分组、按邻近性分组」。
+4. **为什么无法换肤？** 网页 `--accent`/`--accent2`/`--accent-soft` 在 `:root` 与 `@media (prefers-color-scheme: dark)` 中写死，Android `@color/accent` 等 82 处引用绑定在固定资源上，且无设置项与持久化；主题属性层缺失，导致运行时无法替换强调色系。
+5. **可复现用例**：浅色模式下读取 `.bs`（`rgba(255,255,255,.55)` 落白底）、`.bnum`（白色渐变文字）、`.search-box input`（深底未随浅色令牌）、`.trash-tbl tbody tr:hover`（`rgba(255,255,255,.035)` 在白底无反馈），以及 Android `values/colors.xml` 仅一份 `@color/accent`，均无皮肤入口。修复后这些用例应各自使用语义/令牌颜色并可切换皮肤。
+
+### 要改的文件与每个文件解决的问题
+- `ui/app/assets/app.css`、`ui/dist/assets/admin.css`、`ui/share/share.css`：新增 Atlassian `space.*` 8px 基线令牌与 Google Material 3 typography/tonal surface/elevation/shape 令牌；建立 `[data-skin]` 多皮肤覆盖与浅/深色两套色阶；清理全部硬编码白色/深色文字，收敛为语义令牌；按 role 重排页面标题/区块标题/正文/辅助/标签字号与行高；间距改用 spacing 令牌；保留既有响应式与触控下限。
+- `ui/app/index.html`、`ui/dist/index.html`、`ui/share/index.html`（或 `ui/share/share.js` 对应入口）：在 `<head>` 注入皮肤初始化脚本，读取 `localStorage` 并写 `document.documentElement.dataset.skin`，避免首屏闪色；更新 `theme-color` 与 manifest 说明保持协调。
+- `ui/app/assets/app.js`、`ui/dist/assets/admin.js`、`ui/share/share.js`：设置页新增「皮肤」分区（色块 + 名称 + 当前选中态），切换即写 localStorage 与 `data-skin`，不改动系统深浅色偏好；分享页在可用设置入口提供皮肤切换（若分享页本身无设置入口，则通过 URL 参数/菜单提供，且不影响公开分享内容）。
+- `android-native/app/src/main/res/values/colors.xml`、`values-notnight/colors.xml`、`values/skins.xml`（新增）、`values-notnight/skins.xml`（新增）：定义 5 套皮肤（青绿默认 / 谷歌蓝 / 靛紫 / 玫瑰 / 琥珀）的浅/深强调色系色值。
+- `android-native/app/src/main/res/values/themes.xml`：新增 `Theme.GusiMusicLocal.Skin*` 主题，覆写 `gusiAccent`、`gusiAccent2`、`gusiAccentSoft`、`gusiRowSelected`、`gusiHeroStart`、`gusiFxChipOn`、`gusiFxLine`、`gusiFxThumbRing` 等主题属性；默认主题指向现有 `@color/accent*`。
+- `android-native/app/src/main/res/layout*/` 与 `drawable/` 中 82 处强调色引用：将 `@color/accent`/`accent2`/`accent_soft`/`row_selected`/`hero_start`/`fx_chip_on`/`fx_line`/`fx_thumb_ring` 改为 `?attr/gusi*` 主题属性；保持通知栏图标与系统栏明暗不变。
+- `android-native/app/src/main/java/com/gusi/music/local/ui/Skin.kt`（新增）：皮肤键、主题映射、持久化（`App.prefs()`）与 `apply(activity)`；在各 Activity `super.onCreate` 前调用。
+- `android-native/app/src/main/java/com/gusi/music/local/ui/SettingsFragment.kt`：设置页新增「外观与皮肤」卡片，提供配色色块单选，选中后保存并 `recreate()` 即时生效；保持自动夜间模式说明。
+- `android-native/app/src/main/res/values/dimens.xml`（及尺寸限定符）：按 8px 基线收敛间距/圆角令牌，新增 Material 排版层级尺寸（display/headline/title/body/label 与行高），修复界面文字区分度。
+- `android-native/app/build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`ui/SettingsFragment.kt` 关于文案、既有契约测试版本断言、新增 `V1030ContractTest.kt`：版本 1.0.30（code 31）、皮肤与间距/排版契约。
+
+### 不改什么及原因
+- 不改 `PlaybackService`、`AudioFx`、`Downloader`、`BatchOps`、`OnlineRepository`、返回栈与 SQLite schema：本次是视觉与设置项，业务行为零回退。
+- 不改系统浅/深色自动切换逻辑（`uiMode`、`prefers-color-scheme`）与发布 keystore。
+- 不改网页端既有 DOM ID、路由与 e2e 触控下限断言（34/40/44px）。
+
+### 实现阶段出口（diff）
+- `ui/app/assets/app.css`、`ui/dist/assets/admin.css`、`ui/share/share.css`：追加 Atlassian 8px 基线 `space.0 ~ space.1000` 与 Material 3 `type-*`/`md-surface*`/`md-elev*`/`md-shape*` 令牌，语义别名统一接管历史 `--bg/--card/--text/--muted/--accent`；新增 5 套皮肤 `[data-skin]` 浅/深双色板；系统性覆盖历史硬编码 `#fff`/深底/深蓝发光，收敛 `.bs`/`.bnum`/`.search-box input`/`.dl-*`/`.share-*`/`.trash-tbl`/`.login-card`/`.lf-body p.on` 等至语义令牌；播放器主按钮改为 `--md-primary` + `--md-on-primary`。
+- `ui/app/assets/app.js`：顶部新增 `SKINS`/`applySkin` 写入 `gusi_skin` 与 `data-skin`；设置页新增「外观与皮肤」色块单选；`ui/dist/assets/admin.js`、`ui/share/share.js` 读取同源 `gusi_skin` 保持三入口一致（遵守 `script-src 'self'`，无内联脚本）。
+- `res/values/colors.xml`、`res/values-notnight/colors.xml`：新增 4 套皮肤 × 7 色浅/深色板（对比度 ≥4.5:1）；`res/values/themes.xml`：新增 `gusiAccent` 等 8 个主题属性与 4 个 `Theme.GusiMusicLocal.Skin*` 主题。
+- `res/` 35 个 XML（drawable/color/layout）82 处强调色引用改为 `?attr/gusi*`；`ui/Skin.kt`（新增）提供 `OPTIONS`/`apply`/`select`/`resolve`；7 个 Activity 在 `super.onCreate` 前 `Skin.apply(this)`；10 个 Kotlin 文件动态取色统一走 `Skin.resolve(...)`。
+- `res/drawable/ic_set_palette.xml`（新增）、`ui/SettingsFragment.kt`：设置页顶部新增「外观与皮肤」卡片（5 色块单选 + 跟随系统自动切换说明 + 切换后 `recreate()`）；`titleBlock`/`section`/`buildUi` 使用 `TextViewCompat.setLineHeight`（API 26 兼容）与 `space_025/100/200` 令牌。
+- `res/values/dimens.xml`：新增 `space_025 ~ space_600`、`text_display`/`text_label`、`line_page/section/row/sub`、`md_elevation_card`。
+- 版本同步 1.0.30（code 31）：`build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`SettingsFragment.kt` 关于弹窗、既有契约断言；新增 `V1030ContractTest.kt`（5 项）；`V1013ContractTest.kt` 选中芯片断言同步接受 `?attr/gusi*` 主题属性形式。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`；`node ui/check-ids.js` → `unique selectors: 78 / missing in HTML: NONE`；三个 CSS 括号数平衡。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 3m 39s`；`Verified using v2 scheme: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='31' versionName='1.0.30'`；`SIGNED_APK=out\gusi-music-local-1.0.30-release.apk`。
+- 单测汇总：`TESTS=151 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=25`（含新增 `V1030ContractTest` 5 项：网页 8px/排版/皮肤令牌、设置与持久化、Android 主题属性与 XML 零硬编码、设置页皮肤与排版、版本 1.0.30）。
+- 过程中修复的真实缺陷：① `TextView.setLineHeight(int)` 为 API 28，minSdk 26 下 `SdkMatrixCrashTest[26/27]` 抛 `NoSuchMethodError` → 改 `TextViewCompat.setLineHeight`；② 批量替换残留 `androidx.core.content.Skin.resolve` 与内部类 `this` 非 Context 的编译错误 → 逐一修正；③ 恢复 `rowParams` 的 8dp 原字面量（8dp 即 `space.100`），避免破坏既有行距契约。
+- 网页无头浏览器回归（1280×900）：`tools/v1030_web_login.png` 登录卡浅色 Material 分层、标题/副标/标签层级清晰；`tools/v1030_web_teal.png` 与 `tools/v1030_web_blue.png` 设置页 5 色块、卡片、列表选中行、主按钮、chip 三级分明，切换谷歌蓝后导航/链接/正在播放/主按钮同步变蓝。
+- 模拟器回归（1080×2400@420，覆盖安装同签名）：`tools/v1030_home2.png` 浅色首页青绿正常；`tools/v1030_settings.png` 设置页「外观与皮肤」卡片显示 5 色块与「跟随系统自动切换」；`tools/v1030_blue.png` 切谷歌蓝后所有强调色即时生效并弹出「已切换皮肤：谷歌蓝」；`tools/v1030_dark_blue.png` 深色 + 蓝色皮肤下背景/文字仍自动深色、强调色为高对比浅蓝；`tools/v1030_restored.png` 恢复青绿后首页正常。`logcat -d -t 1500` 无 `FATAL EXCEPTION` / `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff；根因（v1.0.27 浅色令牌之上叠加历史深色硬编码、任意 px 间距散布、缺 role 化排版与主题属性层）已用 5 Whys 与浅色白字/无皮肤入口等可复现用例确认并针对根因修复；测试已运行并附输出；版本 1.0.30（code 31）同签名可覆盖安装，网页三入口与 Android 双主题 × 多皮肤均已回归。
+
+### 第六十阶段决策记录与计划（2026-12-30，v1.0.31：播放时长不全——直链完整性择优）
+
+**一句话根因**：直链探活只验证「前 1KB 响应是音频」而选源采用「首个可达即胜出」，使上游试听/截断片段被当作整曲缓存并播放，实际播放时长远短于曲目标注时长。
+
+**已确认事实（可复现，不依赖「本来就是这样」）**
+1. 上游确实返回短片段直链，且已在本项目实测留档：`tasks/todo.md` 第三十五阶段记录酷我免费直链 `Content-Length: 181521` ≈ 11 秒 `audio/mpeg`；第三十三阶段记录汽水 VIP 曲 `audition_info.duration_ms=54212`（54s 试听，整曲 207480ms）；服务端 `soda.ts` 已补 `resolveL1WithCookie` 时长校验，但原生客户端与网页端通用选源没有。
+2. Android `Http.probeAudio`（`Http.kt:152`）发送 `Range: bytes=0-1023`，仅把 `status 200/206 + Content-Type/扩展名` 作为 `Boolean` 返回，丢弃了响应头中的 `Content-Range` 总字节 / `Content-Length`。
+3. Android `OnlineRepository.resolve`（`OnlineRepository.kt:254`）以 `CompletionService.poll` 取首个探活通过的候选立即返回并写入 `PlayUrlCache` 与数据库 `play_url`；网页端 `onlineResolvePlayUrl`（`server/src/online/index.ts:277`）与 `raceUserSourceUrls`（`user-source.ts:650`）同样首个可播者胜出，`probePlayableUrl` 只等响应头。
+4. `PlaybackService.snapshotDuration`（`PlaybackService.kt:595`）在 `playerReady` 后以 `MediaPlayer.duration` 覆盖 `track.durationMs`，`onCompletion` 在短音频流尾立即触发切歌 → 用户看到「很多歌曲播放时长不全（放一会儿就跳/总时长比标注短）」。
+5. 当前模拟器曲库 1091 首在线曲 `duration_ms` 全部 >0（min 17020ms、avg 233432ms），排除「元数据缺失」假设；`playerReady` 状态门控已在 v1.0.13 修复，排除 `error(-38,0)` 假设。
+
+**5 Whys**
+1. 为何很多歌曲播放时长不全？→ 实际播放的音频流本身比曲库标注时长短（试听/截断片段）。
+2. 为何短片段会被选中？→ 解析竞速取首个通过 `probeAudio` 的候选，无完整性比较，且立刻缓存。
+3. 为何探活没拦住？→ 探活只看前 1KB 的状态码与 Content-Type，没有读取 `Content-Range`/`Content-Length` 与标注时长比对。
+4. 为何此前未修？→ v1.0.13 把 11 秒酷我直链记为「上游内容限制、非播放故障」，只修了播放器状态越界；用户目标明确为「播放时长完整」，客户端必须在选源阶段识别片段并择优。
+5. 为何能不改上游修复？→ Range 探活响应已携带总长度证据，且同曲存在内置多通道、跨源同曲与第三方脚本多个候选，可基于「长度与标注时长一致性」排序优选。
+
+**用户决策（澄清阶段出口）**
+- 范围：Android APP + 网页端（服务端直链解析）同时修。
+- 试听兜底：**保持可播，仅优先选完整源**；不引入新提示、不拒绝试听片段、不改动「仅免费整曲」搜索策略。
+
+**成功标准**
+- 同曲存在完整直链与片段直链时，必须选完整直链（片段不得因响应更快抢先胜出）；
+- 所有候选均为片段时仍照常播放，从中选总长度最长者，不弹新提示、不报错；
+- 长度未知（无 Range/无 Content-Length）的候选按可播处理，不误杀；
+- 单测与签名构建通过；本地 HTTP 短/长音频夹具两端回归证明完整性判定与择优生效；
+- 版本 1.0.31（code 32）同签名可覆盖安装，`logcat` 无崩溃与数据库异常。
+
+**要改的文件及解决的问题**
+- `android-native/.../online/Http.kt`：探活返回总字节与完整性判定（保留布尔兼容），抽出纯逻辑 `AudioCompleteness`（保守下界判定 + 候选择优），解决「探活丢弃长度证据」。
+- `android-native/.../online/OnlineRepository.kt`：把「首个可达即胜出」改为「完整整曲优先，片段兜底取最长」，解决「短片段抢跑并缓存」。
+- `android-native/.../online/PlayUrlCache.kt`：缓存条目记录完整性，片段使用短 TTL，避免一次片段缓存长期挡住完整源。
+- `server/src/online/probe.ts`：探活返回 `{ ok, totalBytes, complete }`，保留 `probePlayableUrl` 布尔兼容。
+- `server/src/online/user-source.ts`、`server/src/online/index.ts`：竞速与内置/第三方合并按完整性择优，缓存区分片段 TTL。
+- 版本同步 `android-native/app/build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`SettingsFragment.kt`、既有契约测试版本断言；新增 `V1031ContractTest.kt` 与 `tools/verify-audio-completeness.mjs`。
+
+**不改什么及原因**
+- 不改 `PlaybackService.playerReady`/`snapshotDuration` 与 `onCompletion`：本次根因在选源，播放器状态门控已由 v1.0.13 修好，动它会引入回归风险。
+- 不改「仅免费整曲」搜索过滤、不新增试听提示或拒绝逻辑（用户决策：保持可播，仅优先选完整源）。
+- 不改 SQLite schema、发布 keystore、主题/皮肤与网页 DOM ID。
+
+### 实现阶段出口（diff）
+- `android-native/app/src/main/java/com/gusi/music/local/online/Http.kt`：新增 `AudioProbe` 与纯逻辑 `AudioCompleteness`（`MIN_BYTES_PER_SEC=6000`、`TOLERANCE_BYTES=4096`、`totalBytes`、`state`、`pickBest`）；`probeAudioDetail` 从 `Range` 206 的 `Content-Range /total`（或 200 的 `Content-Length`）提取总字节并判定 `COMPLETE/UNKNOWN/INCOMPLETE`，`probeAudio` 保留布尔兼容。
+- `OnlineRepository.kt`：`Resolved` 增加 `complete`/`totalBytes`；`resolve` 改为完整整曲立即胜出、片段保留至预算结束取最长者，并透传 `expectedDurationMs=song.durationMs` 到探活；`PlayUrlCache.kt` 的 `Entry` 记录 `complete`，片段缓存 TTL 30s、整曲 180s。
+- `PlaybackService.kt`：仅新增 `previewExpireAt` 与 `markPreview`/`expireStalePreview`，片段直链写库 30s 后重播清库重解析，避免试听片段永久钉死该曲（未动 `playerReady`/`snapshotDuration`/`onCompletion`）。
+- `server/src/online/probe.ts`：同尺度纯逻辑 `parseTotalBytes`/`audioCompletenessState`/`pickBestAudioCandidate`，`probePlayableUrlDetail` 带 `Range: bytes=0-1023` 返回完整度，`probePlayableUrl` 保留布尔兼容。
+- `server/src/online/user-source.ts`：`ResolveAttempt` 增加 `complete`/`totalBytes`；`raceUserSourceUrls` 收集候选、完整即胜出、全片段取最长；`server/src/online/index.ts`：`ResolvePlayUrlOptions` 传 `expectedDurationMs`，3 路并发（内置/第三方/会员兜底）按完整度择优、超时有片段时返回最长片段、片段缓存 30s。
+- `server/src/web/api.ts` 与 `server/src/downloads/queue.ts`：流式播放、下载、换源预取与下载队列传入 `expectedDurationMs`；`ui/app/assets/app.js` 换源预取请求附带 `&dur=`。
+- 版本同步 1.0.31（code 32）：`build.gradle.kts`、发布脚本、`README.md`、`SettingsFragment.kt`、既有契约断言；新增 `V1031ContractTest.kt`（7 项）与 `tools/verify-audio-completeness.mjs`。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`；`node ui/check-ids.js` → `unique selectors: 78 / missing in HTML: NONE`；`npx tsc --noEmit --project tsconfig.json` → 退出码 0。
+
+### 验证阶段出口（命令 + 实际输出）
+- `node tools/verify-audio-completeness.mjs`（本地 HTTP Range 夹具：4s 试听 32044B / 12s 整曲 96044B）：`PASS 7/7`，`DETAIL preview=incomplete/32044B whole=complete/96044B`，候选择优选中整曲。
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL in 2m 2s`；`TESTS=158 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=26`（新增 `V1031ContractTest` 7 项）。过程中修复两处参数兼容问题：`PlayUrlCache.put` 与 `onlineResolvePlayUrl` 的旧位置参数签名被破坏，已调整参数顺序与新增 `options` 参数恢复兼容。
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 2m 9s`；`v2: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='32' versionName='1.0.31'`；`SIGNED_APK=out\gusi-music-local-1.0.31-release.apk`。
+- 模拟器（1080×2400）覆盖安装 `Success`，首页/在线歌单广场/设置页回归正常，`logcat -d -t 2000` 无 `FATAL EXCEPTION` / `SQLiteException`（截图 `tools/v1031_home.png`、`v1031_online.png`、`v1031_settings2.png`）。
+
+### DoD
+- 计划项全部有 diff；根因（探活只看前 1KB 可达性、选源首个胜出导致酷我 11s / 汽水 60s 等上游试听片段被当整曲缓存播放）已用 5 Whys 与本地 HTTP Range 夹具、历史实测留档确认并针对根因修复；测试已运行并附输出；版本 1.0.31（code 32）同签名可覆盖安装；用户决策「保持可播，仅优先选完整源」已落实。
+
+---
+
+## 第六十一阶段：收藏按钮统一、歌单轻触播放与下载入口职责分离（v1.0.32 / code 33）
+
+### 澄清阶段出口（决策记录）
+- 需求：①统一收藏按钮图标/线宽/尺寸/颜色及收藏/取消状态表现，保留原收藏功能；②歌单中轻触单首歌曲即可直接播放；③完整播放页右上角下载按钮改为「下载管理器」入口；④新增独立「下载歌曲」按钮下载当前歌曲；⑤两入口图标、文案、提示与结果明确区分。
+- 范围：Android 原生 APP 前端（用户描述的是完整播放页与歌单条目交互）；网页端本次不动。
+- 入口位置决策：右上角保留 `player_download` ID（兼容既有契约与布局测试）但语义改为「下载管理器」，使用列表+箭头图标；「下载歌曲」放在完整播放页控制栏下方显眼独立胶囊按钮（图标+文案「下载歌曲」），点击下载当前曲目。
+- 下载管理器形态：独立 `DownloadManagerActivity`，展示进行中/失败可重试任务与已下载曲目（点击播放），数据来自 `Downloader` 任务登记与本地曲库 `folder=古四音乐下载`。
+
+### 根因（5 Whys，基于已确认事实）
+1. 收藏样式不统一：为什么收藏按钮与搜索/队列/音效/下载按钮观感不同？→ 播放页 `player_fav` 与迷你 `mini_fav` 使用 `@android:drawable/btn_star_big_off/on` 系统实心星，`android:tint="@color/text_main"` 固定不改状态色；为什么这构成问题？→ 项目其它按钮均为 24dp viewport、1.9~2dp 描边、语义色 tint 的矢量图形，系统星形无描边体系且选中/取消仅靠 drawable 名切换，视觉与状态语义均不一致。
+2. 轻触播放失效（模拟器可复现）：为什么轻触封面/歌名/副标题无反应而必须点三点菜单「立即播放」？→ `TrackAdapter.onBindViewHolder` 为支持长按菜单给 `songCover`/`songTitle`/`songSub` 调用了 `setOnLongClickListener`；为什么这会让轻触失效？→ Android `View.setOnLongClickListener` 会自动把 View 置为 `clickable=true`，使子 View 在 `dispatchTouchEvent` 中消费 ACTION_UP 而不冒泡到 `b.root` 的 `OnClickListener`；实测轻触「回归测试曲目」标题/封面无反应，点同三点菜单→「立即播放」即刻起播（miniPlayer 出现「回归测试曲目」）。此外 `OnlineFragment.showSongs()` 未像 `showCollections()` 那样 `selection.exit()`，选择态残留也会把整行点击转为勾选，一并对齐。
+3. 下载入口职责混用：为什么右上角下载按钮既像管理器又直接下载？→ `PlayerActivity` 第 87 行 `b.playerDownload.setOnClickListener { downloadCurrent() }`，图标 `ic_player_download`、文案「下载到本地」均指向单曲下载；为什么缺少管理视图？→ Manifest 中无下载管理 Activity，已下载曲目散落在本地曲库/下载目录，无集中查看入口。
+
+### 成功标准
+- `player_fav` / `mini_fav` 使用 24dp、1.9dp 描边的 `ic_favorite_off/on`，未选中 `@color/text_main` 空心，选中 `?attr/gusiAccent`（`Skin.resolve`）实心+描边，`toggleFavorite` 与提示文案保持原样；
+- 所有歌曲列表（首页、在线歌单、本地歌单）轻触封面/歌名/副标题/时长/整行均直接调用 `PlaybackManager.playTrack`，不再需要菜单「立即播放」；在线歌单进入歌曲列表均为普通播放态；
+- 播放页右上角点击进入 `DownloadManagerActivity`，不触发当前歌曲下载；独立「下载歌曲」按钮触发 `downloadCurrent()`，保留既有成功/失败提示；
+- 两入口图标不同（列表+箭头 vs 单曲向下箭头）、文案不同（「下载管理器」 vs 「下载歌曲」）、结果不同（进入管理界面 vs 下载当前曲目）；
+- 单测与签名构建通过；模拟器浅/深色回归无崩溃；版本 1.0.32（code 33）同签名可覆盖安装。
+
+### 要改的文件及解决的问题
+- 新增 `res/drawable/ic_favorite_off.xml`、`ic_favorite_on.xml`：24dp、1.9dp 描边统一风格收藏双态图标。
+- 新增 `res/drawable/ic_download_manager.xml`：右上角「下载管理器」列表+箭头图标，与单曲下载箭头区分。
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：右上角改管理器图标与描述；新增 `player_download_song` 胶囊按钮（图标+「下载歌曲」）；`player_fav` 改收藏双态图标。
+- `res/layout/view_mini_player.xml`：`mini_fav` 改收藏双态图标。
+- `ui/PlayerActivity.kt`：右上角跳转下载管理器；`player_download_song` 调用 `downloadCurrent()`；`render()` 按收藏态切换图标与语义色。
+- `ui/MainActivity.kt`：`renderMini()` 同步收藏双态图标与语义色。
+- `ui/TrackAdapter.kt`：为长按子 View 增加轻触转发，解决轻触封面/歌名/副标题不播放。
+- `ui/OnlineFragment.kt`：`showSongs()` 开头 `selection.exit()`，保证进入歌曲列表即可轻触播放。
+- 新增 `library/DownloadTasks.kt`、`Downloader.kt` 登记：记录进行中/成功/失败下载任务，供管理器展示与失败重试。
+- 新增 `ui/DownloadManagerActivity.kt`、`res/layout/activity_download_manager.xml`、`AndroidManifest.xml`：下载管理界面及注册。
+- 版本同步 `build.gradle.kts`、发布脚本、`README.md`、`SettingsFragment.kt`、既有契约版本断言；新增 `V1032ContractTest.kt`。
+
+### 不改什么及原因
+- 不改 `Downloader.download()` 落盘、歌词旁挂、本地曲库登记与失败直链失效逻辑：下载核心已稳定，此次仅加任务状态登记与入口分离。
+- 不改 `PlaybackService.resolvePending` / `playerReady` / `snapshotDuration`：在线解析与时长完整性已在 v1.0.31 修复，避免引入播放回归。
+- 不改 `Ui.trackMenu` 的「下载到本地」、批量下载与「仅免费整曲」策略：保持既有批量与菜单能力。
+- 不改发布 keystore、SQLite schema、网页三入口与主题/皮肤令牌。
+
+### 实现阶段出口（diff）
+- 新增 `res/drawable/ic_favorite_off.xml`、`ic_favorite_on.xml`（24dp viewport、1.9dp 圆角描边、空心/实心同路径）；`ic_download_manager.xml`（列表+小箭头，与单曲下载箭头区分）。
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：右上角 `player_download` 改 `ic_download_manager` + `contentDescription="下载管理器"`；`player_fav` 改 `ic_favorite_off` 且横屏同高同宽 `@dimen/player_control_big`；新增 `player_download_song` 胶囊按钮（`ic_player_download` + 文案「下载歌曲」+ 描述「下载当前歌曲」）。
+- `res/layout/view_mini_player.xml`：`mini_fav` 改 `ic_favorite_off`。
+- `ui/PlayerActivity.kt`：右上角跳 `DownloadManagerActivity`，`player_download_song` 调 `downloadCurrent()`，`render()` 按收藏态切换 `ic_favorite_on/off` 与 `@color/accent`/`@color/text_main` tint；`ui/MainActivity.kt` 的 `renderMini()` 同步双态与语义色；`toggleFavorite` 与提示未改。
+- `ui/TrackAdapter.kt`：逐行给 `songCover`/`songTitle`/`songSub`/`songDur` 增加 `setOnClickListener { b.root.performClick() }` 并保留各自长按菜单，解决 `setOnLongClickListener` 自动 clickable 吞噬轻触的根因（同时兼容 v1.0.26 长按契约）。
+- `ui/OnlineFragment.kt`：`showSongs()` 开头 `selection.exit()`，消除选择态残留，轻触整行直接走 `playOnline` → `PlaybackManager.playTrack`。
+- 新增 `library/DownloadTasks.kt`（RUNNING/SUCCESS/FAILED 状态登记）与 `library/Downloader.kt` 进度/完成登记；新增 `ui/DownloadManagerActivity.kt`、`res/layout/activity_download_manager.xml` 与 Manifest 注册，展示进行中/失败重试与已下载曲目（点击播放）。
+- 版本同步 1.0.32（code 33）：`build.gradle.kts`、发布脚本、`README.md`、`SettingsFragment.kt`、既有契约断言；新增 `V1032ContractTest.kt`（7 项）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL in 1m 59s`；`TESTS=165 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=27`（新增 `V1032ContractTest` 7 项）。过程中修复 `V1026ContractTest` 对长按逐行调用的旧断言，保留逐行写法兼容。
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 1m 46s`；`v2: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='33' versionName='1.0.32'`；`SIGNED_APK=out\gusi-music-local-1.0.32-release.apk`。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+- 模拟器（1080×2400）覆盖安装 `Success`；浅/深色回归截图 `tools/v1032_final_tap.png`、`v1032_final_player.png`、`v1032_final_fav.png`、`v1032_final_manager.png`、`v1032_final_dlsong.png`、`v1032_final_dark.png`、`v1032_final_dark_manager.png`、`v1032_final_onlinetap.png`：
+  - 轻触首页「回归测试曲目」歌名、在线歌单「In My Eyes」歌名均立即起播（无需三点菜单）；
+  - 收藏按钮在迷你/全屏播放器为 24dp/1.9dp 空心细描边爱心，点击后变实心青绿 + 「已加入我喜欢」，取消恢复空心；
+  - 右上角点击进入 `DownloadManagerActivity`，不触发当前曲目下载；独立「下载歌曲」按钮触发 `downloadCurrent()`（本地曲目提示「该曲目已在本地曲库中」），两入口图标/文案/结果明确区分；
+  - `logcat -d -t 2000 | grep -iE 'FATAL EXCEPTION|SQLiteException|AndroidRuntime'` → 仅 `LOGCAT_DONE` 无异常。
+
+### DoD
+- 计划项全部有 diff；根因（系统星形与细描边矢量体系不一致、`setOnLongClickListener` 自动置 `clickable=true` 吞掉封面/歌名/副标题轻触、选择态残留、右上角单曲下载入口与管理器职责混用）已用 5 Whys 与模拟器可复现用例确认并针对根因修复；测试已运行并附输出；版本 1.0.32（code 33）同签名可覆盖安装，浅/深色交互回归全部通过。
+
+---
+
+## 第六十二阶段：单曲下载入口收敛到曲目信息区（v1.0.33 / code 34）
+
+### 一句话根因
+v1.0.32 为区分「下载管理器」与「下载歌曲」，把单曲下载做成完整播放页底部控制栏下方唯一带容器背景、图标与加粗强调文字的胶囊块，视觉权重高于其余控件且与全页无边框图标体系冲突，同时远离它作用的「当前曲目」标题/歌手区，形成孤岛式突兀。
+
+### 5 Whys（已确认事实）
+1. 为什么「下载歌曲」按钮突兀？→ 控制栏下方出现全页唯一一个 `bg_setting_action` 背景 + `ic_player_download` + 加粗 `?attr/gusiAccent` 文字「下载歌曲」的 44dp 胶囊（`activity_player.xml:112`、`layout-land/activity_player.xml:109`），其余操作全是无边框图标。
+2. 为什么当初这样放？→ v1.0.32 决策记录明确「两入口靠位置 + 文案 + 图标三重区分」，用底部显眼胶囊拉开与右上角管理器的距离。
+3. 为什么这会破坏界面？→ 它打断「封面 → 曲目信息 → 歌词 → 进度 → 控制栏」的纵向节奏，是唯一带容器底色的独立操作块，且与控制栏等距、视觉权重最高。
+4. 为什么位置语义也不准确？→ 该操作的对象是「当前歌曲」，按钮却放在控制栏之后，而真正的当前曲目信息（歌名/歌手）在上方居中区域；与右上角「下载管理器」仅靠物理距离区分，不靠图标与语义分组。
+5. 根因 → 入口定位与视觉层级错配：应把「下载当前歌曲」收敛到曲目信息区侧边，改用与全页一致的细描边图标按钮，仍与右上角「下载管理器」保持图标与职责差异。
+
+### 澄清阶段出口（决策记录）
+- 做：将 `player_download_song` 由底部文字胶囊改为曲目信息区右侧的无边框图标按钮（`ImageButton`，`@drawable/ic_player_download`，`@color/text_main` tint，`contentDescription="下载当前歌曲"`，触控尺寸与 header 按钮同体系）；标题/副标题保持居中（信息行左右对称占位）；竖屏与横屏两套布局同步调整；`PlayerActivity` 删除 `compoundDrawablesRelative` tint 调用，保留 `b.playerDownloadSong.setOnClickListener { downloadCurrent() }`；更新 `V1032ContractTest` 旧胶囊断言并新增 `V1033ContractTest` 锁定新位置与样式；版本递增 1.0.33（code 34）并同步全部版本断言。
+- 不做：不改右上角 `player_download` 的「下载管理器」职责与 `ic_download_manager` 图标；不改 `DownloadManagerActivity`、`DownloadTasks`、`Downloader`、`downloadCurrent()` 的功能与提示；不改收藏双态、轻触播放、播放/歌词/皮肤、网页三入口、SQLite schema 与发布 keystore。
+- 成功标准：竖/横屏完整播放页均不再有底部「下载歌曲」文字胶囊；单曲下载图标按钮位于曲目信息区右侧且与全页图标同风格；右上角仍进入下载管理器且不触发下载；单曲下载仍触发 `downloadCurrent()` 并显示既有提示；单测与签名构建通过、SHA-256 不变、同签名覆盖安装；模拟器浅/深色回归正常，`logcat` 无异常。
+
+### 文件计划
+- `res/layout/activity_player.xml`：标题/副标题包入居中信息行，右侧放 `player_download_song` 图标按钮；删除底部胶囊。
+- `res/layout-land/activity_player.xml`：横屏信息行右侧同步放置 `player_download_song` 图标按钮；删除底部胶囊。
+- `java/com/gusi/music/local/ui/PlayerActivity.kt`：删除 `compoundDrawablesRelative` 的 TextView tint，保留 `downloadCurrent()` 绑定与注释。
+- `app/src/test/java/com/gusi/music/local/V1032ContractTest.kt`：把旧「android:text=下载歌曲 / 胶囊图标」断言更新为图标按钮语义描述，并同步版本号至 1.0.33（code 34）。
+- `app/src/test/java/com/gusi/music/local/V1033ContractTest.kt`（新增）：锁定信息区位置、无背景胶囊、图标与描述、两入口职责分离、版本 1.0.33（code 34）。
+- 版本同步：`app/build.gradle.kts`、`tools/build-release-signed.bat`、`SettingsFragment.kt` 关于文案，以及 `V1013/V1023/V1024/V1025/V1026/V1027/V1028/V1029/V1030/V1031` 契约中的版本断言。
+- 不改：`DownloadManagerActivity.kt`、`DownloadTasks.kt`、`Downloader.kt`、`TrackAdapter.kt`、`OnlineFragment.kt`、`ui/` 网页三入口、keystore。
+
+### 实现阶段出口（diff）
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：删除控制栏下方 `player_download_song` 文字胶囊（`bg_setting_action` + `android:text="下载歌曲"` + `drawableTint`）；把 `player_title`/`player_sub` 包入居中信息行，左右各 `@dimen/player_header_button` 对称占位，右侧放无边框 `ImageButton` `player_download_song`（`ic_player_download`、`@color/text_main` tint、`contentDescription="下载当前歌曲"`）。
+- `ui/PlayerActivity.kt`：移除 `compoundDrawablesRelative[0]?.setTint(...)`，保留 `b.playerDownloadSong.setOnClickListener { downloadCurrent() }` 与右上角 `DownloadManagerActivity` 跳转，注释同步。
+- `V1032ContractTest.kt`：第 61～63 行旧胶囊/文案断言改为图标按钮语义描述与两入口图标不复用正则；版本断言同步 1.0.33（code 34）。
+- `V1033ContractTest.kt`（新增，3 项）：锁定信息行位置、无边框图标样式与无胶囊残留、右上角管理器与单曲下载职责分离、版本 1.0.33（code 34）。
+- 版本同步 1.0.33（code 34）：`build.gradle.kts`、`tools/build-release-signed.bat`、`android-native/README.md`、`SettingsFragment.kt` 关于文案、`V1013/V1023~V1032` 契约版本断言。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL in 1m 55s`；统计 `TESTS=168 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=28`。首次运行因 `V1033ContractTest` 正则从 `android:id` 起匹配未含 `<ImageButton` 起始标签而失败 1 项，修正正则后全绿。
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 2m`；`Verified using v2 scheme: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='34' versionName='1.0.33'`；`SIGNED_APK=out\gusi-music-local-1.0.33-release.apk`。
+- 模拟器（1080×2400）覆盖安装 `Success`；浅/深色截图 `tools/v1033_player.png`、`tools/v1033_player_dark.png`：单曲下载箭头位于歌名右侧，标题居中，底部胶囊消失，图标与全页细描边体系一致；点击右上角管理器图标进入 `DownloadManagerActivity`（`mCurrentFocus=...DownloadManagerActivity`）；点击单曲下载图标出现按下态与 toast「暂无可下载的曲目」（`tools/v1033_dlsong_tap.png`）；`logcat -d -t 2000 | grep -iE 'FATAL EXCEPTION|SQLiteException|AndroidRuntime'` → 仅 `LOGCAT_DONE` 无异常；恢复 `cmd uimode night no`。
+
+### DoD
+- 计划项全部有 diff；根因（单曲下载入口视觉层级与位置错配）已用 5 Whys 与浅/深色截图确认并针对根因修复；测试已运行并附输出；版本 1.0.33（code 34）同签名可覆盖安装，两入口职责与视觉分离均回归通过。
+
+---
+
+## 第六十三阶段：播放操作区对齐与网易云式音乐库三类内容流转（v1.0.34 / code 35）
+
+### 一句话根因
+数据层已有 `playlists`（内置「我喜欢」+ 自建歌单）、`playlist_items`、`online_collection_favorites` 三类关系，但视图层把单曲下载放在曲目信息行而非与「喜欢」同组的操作区，并把三类内容平铺在旧「歌单」页、缺少跨歌单移出/转移与跨页收藏态同步，导致操作区不对齐、入口与数据流转脱节。
+
+### 5 Whys（已确认事实）
+1. 为什么下载按钮仍不合意？→ v1.0.33 把 `player_download_song` 放在曲目信息行右侧（`activity_player.xml:57`），与控制栏的「喜欢」(`player_fav:117`) 分属不同操作区，控制栏只有 5 个槽，没有它的位置。
+2. 为什么控制栏无法容纳它且不显对齐？→ 控制栏按 `mode/prev/play(main)/next/fav` 5 槽写死，歌词/进度/控制区间距沿用了 4/8/10dp 等零散字面值，未按 8px 基线统一分组与层级。
+3. 为什么三类内容没有完整框架？→ `fragment_playlists.xml` 把「我喜欢」「最近播放」「我的歌单」「在线收藏歌单」平铺为一个长列表；首页 `home_entry_favorite` 直接开 `DetailActivity(type="favorite")`、`home_entry_playlists` 开 `showTab("playlists")`，与三类内容没有对应分区切换。
+4. 为什么跨类操作不连贯？→ `Database.kt` 已有 `toggleFavorite`/`addToPlaylist`/`removeFromPlaylist`/`toggleOnlineCollectionFavorite`，但缺「从当前歌单移除」和「歌单间原子转移」；`Ui.trackMenu` 只有「加入歌单…」；`PlayerActivity.render(s)` 只在收到 `PlaybackSnapshot` 时刷新收藏态，从其他页面收藏后返回播放页不会重绘。
+5. 根因 → 视图层操作分组与分区框架落后于数据层已具备的三类内容关系，且缺少移出/转移与跨页状态同步通道。
+
+### 可复现用例
+- 在自建歌单详情点单曲三点菜单：只有「加入歌单…」，无法「从本歌单移除」或「移到其他歌单」。
+- 在首页/迷你播放器收藏歌曲后回到已打开的 `PlayerActivity`：收藏图标保持旧态（`render` 未在 `onResume` 重绘）。
+- 首页「我喜欢」进 `DetailActivity`、首页「我的歌单」进 `PlaylistsFragment`，两者与「我喜欢的歌曲 / 我喜欢的歌单 / 我创建的歌单」三类分区无对应切换。
+
+### 澄清阶段出口（决策记录）
+- 做：
+  1. 播放页竖/横布局：`player_download_song` 移入底部控制栏紧邻 `player_fav` 右侧；6 个控制按钮统一 `0dp`、`layout_weight=1`、`@dimen/player_control_big` 高、`?attr/selectableItemBackgroundBorderless`、`@color/text_main` tint（`player_play` 保留 `bg_circle` 圆形底与 `on_accent`），标题行恢复纯居中；按 8px 基线重排歌词、进度、控制区间距与层级。
+  2. `PlayerActivity.onResume()` 重绘当前快照，解决跨页收藏/曲目状态不同步。
+  3. `fragment_playlists.xml` + `PlaylistsFragment.kt` 升级为网易云式「音乐库」：顶部三分区切换（我喜欢的歌曲 / 我喜欢的歌单 / 我创建的歌单），保留既有 ID（`pl_favorite/pl_favorite_cover/pl_recent/pl_recent_cover/pl_trash/pl_create/pl_online_header/pl_online_list/pl_list`）并按分区归组，统一 8px 间距与标题/计数层级。
+  4. `Database.kt` 新增事务方法 `moveTracksBetweenPlaylists(fromId, toId, trackIds): Int`，保证跨歌单转移原子落库。
+  5. `Ui.trackMenu` 增加可选 `sourcePlaylistId`，提供「从本歌单移除」「移到其他歌单…」；`BatchOps.Action` 增加 `REMOVE_FROM_PLAYLIST`、`MOVE_TO_PLAYLIST`，`Ui.batchActions`、`DetailActivity` 在自建歌单/我喜欢详情中提供单曲与批量移出/转移入口；所有写操作附 toast 反馈与刷新回调。
+  6. 入口切换：`home_entry_favorite` 进入音乐库「我喜欢的歌曲」分区，`home_entry_playlists` 进入「我创建的歌单」分区；分区切换、详情页返回与 `MainActivity.refreshAll()` 状态同步。
+  7. 版本递增 1.0.34（code 35），同步发布脚本、关于文案与既有契约断言，新增 `V1034ContractTest`。
+- 不做：不改底部 3 个一级导航与首页 4 个圆形入口数量；不改 SQLite schema（只新增事务方法，不加表/列）；不改在线音乐、FM、WebDAV、音效、下载器核心与发布 keystore；不改网页三入口；不删改既有菜单项与 `BatchOps` 既有动作语义（仅增量扩展）。
+- 成功标准：6 个控制按钮对齐、下载紧邻喜欢、标题行纯居中；三类分区切换与计数正确；歌曲收藏/取消、加入/移出创建歌单、歌单收藏/取消、歌曲在歌单间转移均真实落库且互相同步；入口切换与返回链正常；单测与签名构建通过、SHA-256 不变、同签名可覆盖安装；模拟器浅/深色回归无崩溃。
+
+### 文件计划
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：移入 `player_download_song` 至 `player_fav` 右侧并统一 6 槽对齐；标题行去 Space/下载；底部模块按 8px 基线重排。解决的问题：操作区分组与对齐。
+- `ui/PlayerActivity.kt`：新增 `onResume` 重绘当前快照。解决的问题：跨页收藏/播放状态不同步。
+- `res/layout/fragment_playlists.xml`、`ui/PlaylistsFragment.kt`：三分区切换（我喜欢的歌曲/我喜欢的歌单/我创建的歌单）、分组层级与间距重排、分区入口跳转与计数刷新。解决的问题：音乐库框架与底部内容区排版。
+- `db/Database.kt`：新增 `moveTracksBetweenPlaylists`。解决的问题：歌曲在歌单间转移无原子操作。
+- `library/BatchOps.kt`、`ui/Ui.kt`、`ui/DetailActivity.kt`：新增移出/转移动作、单曲菜单与批量操作入口、反馈与刷新。解决的问题：歌曲添加到或移出创建歌单、歌单间转移不连贯。
+- `ui/HomeFragment.kt`、`ui/MainActivity.kt`：首页两入口映射到音乐库分区，补充分区定位参数与跨页刷新。解决的问题：入口切换不对应。
+- 版本同步与新增 `V1034ContractTest.kt`，更新 `V1032/V1033` 旧位置契约与既有版本断言。
+- 不改：`AndroidManifest.xml`（无需新增 Activity）、`online/`、`playback/`、`library/Downloader.kt`、网页三入口、keystore。
+
+### 实现阶段出口（diff）
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：删除曲目信息行的 Space 与单曲下载按钮，标题/副标题恢复纯居中；控制栏 6 槽全部 `0dp` + `layout_weight=1` + 同高（`player_control_big` / 横屏 `player_control`）+ 同系无边框/圆底与语义 tint，`player_download_song` 紧邻 `player_fav` 右侧；歌词、进度、控制区间距统一到 `@dimen/space_*` 8px 基线。
+- `ui/PlayerActivity.kt`：新增 `onResume()` 调用 `render(PlaybackManager.snapshot())`，修复从其他页面收藏后返回播放页图标滞后的跨页状态不同步；注释同步。
+- `res/layout/fragment_playlists.xml`：重写为「音乐库」——标题行保留 `pl_trash`，新增三分区切换胶囊（`lib_tab_fav_songs` / `lib_tab_fav_playlists` / `lib_tab_created`）；分区一含 `pl_favorite`、`pl_recent`、`lib_fav_songs_list` 与空态；分区二含 `pl_online_header`/`pl_online_list` 与空态；分区三含 `pl_create`/`pl_list` 与空态；统一 8px 基线与标题/标签层级，保留既有全部 ID。
+- `ui/PlaylistsFragment.kt`：新增 `SECTION_*` 常量、`selectSection(name)`（切换时调用 `refresh()` 从数据库重读三类内容）、`renderSections()` 选中态；`refresh()` 增补喜欢歌曲预览列表与单曲菜单（`sourcePlaylistId = FAVORITE_ID`）、自建歌单与在线收藏空态、计数与 toast 反馈。
+- `db/Database.kt`：新增事务方法 `moveTracksBetweenPlaylists(fromPlaylistId, toPlaylistId, trackIds): Int`，单事务完成源删除与目标插入，返回实际移出数。
+- `library/BatchOps.kt`：`Action` 新增 `REMOVE_FROM_PLAYLIST` / `MOVE_TO_PLAYLIST`，`availableActions` 接受 `sourcePlaylistId` 并仅在歌单上下文开放，`apply` 接受 `sourcePlaylistId` 并调用新事务方法。
+- `ui/Ui.kt`：`trackMenu` 增加 `sourcePlaylistId` 与「从本歌单移除」「移到其他歌单…」；`batchActions` 重载支持歌单上下文并附 toast 与刷新；`batchActionLabel` 覆盖新动作。
+- `ui/DetailActivity.kt`：按 `type`/`playlistId` 解析 `sourcePlaylistId`，批量按钮文案在「加入歌单」与「移出/转移」间切换，单曲菜单与多选更多均传入源歌单。
+- `ui/HomeFragment.kt`、`ui/MainActivity.kt`：首页「我喜欢」「我的歌单」入口改为 `openLibrary(SECTION_FAV_SONGS / SECTION_CREATED)`。
+- 版本同步 1.0.34（code 35）：`build.gradle.kts`、发布脚本、`android-native/README.md`、`SettingsFragment.kt` 与 `V1013/V1023~V1033` 契约断言；更新 `V1013`/`V1032`/`V1033` 旧位置/入口断言；新增 `V1034ContractTest`（4 项，含 Robolectric 真实 SQLite 三类内容流转验证）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL in 2m 20s`；`TESTS=172 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=29`。过程中修复 4 处真实缺陷：① `Ui.batchActions` 新增参数破坏既有尾随 lambda 调用 → 改为重载；② `V1013`/`V1032`/`V1033` 旧断言与 6 槽控制栏/新入口不一致 → 同步更新；③ 模拟器发现新建歌单后仅切分区可见性导致列表空态滞后 → `selectSection` 改为调用 `refresh()` 重读数据库并加契约断言；④ 契约正则截取遗漏 `<ImageButton` 起始标签与横屏 8px 令牌差异 → 修正断言。
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 2m`；`v2: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='35' versionName='1.0.34'`；`SIGNED_APK=out\gusi-music-local-1.0.34-release.apk`。
+- 模拟器（1080×2400）覆盖安装 `Success`；截图 `tools/v1034_player.png`（6 个控制按钮等权对齐、单曲下载紧邻喜欢、标题居中）、`v1034_home.png`、`v1034_library_fav_songs.png`、`v1034_library_fav_playlists.png`、`v1034_library_created.png`、`v1034_library_dark.png`、`v1034_created_fixed.png`、`v1034_created_sync.png`：三分区切换与深浅色正常；首页「我喜欢」直达「我喜欢的歌曲」分区；新建歌单 toast「已创建歌单「TestPlaylist2」」且卡片即时出现；`logcat -d -t 2500 | grep -iE 'FATAL EXCEPTION|SQLiteException|AndroidRuntime'` 仅 monkey 启动日志，无崩溃或数据库异常。
+
+### DoD
+- 计划项全部有 diff；根因（单曲下载未纳入控制栏同组操作区、三类音乐库内容平铺且缺跨歌单移出/转移与跨页状态同步）已用 5 Whys、可复现用例、Robolectric 真 SQLite 流转测试与模拟器回归确认并针对根因修复；测试命令与输出已记录；版本 1.0.34（code 35）同签名可覆盖安装。
+
+## 第六十四阶段：喜欢/不喜欢双偏好、歌曲标签、账号登录与个性化随机推送（v1.0.35 / code 36）
+
+### 一句话根因
+播放页只有单一正向「喜欢」按钮，数据层只有 `playlist_items(FAVORITE_ID)` 收藏关系；`PlaybackQueue` / 首页推荐 / FM 频道全部使用均匀随机或时间种子洗牌，既无「不喜欢」负向记录，也无歌曲标签、账号隔离与偏好权重链路，导致用户无法表达负向偏好，随机推送无法真正个性化。
+
+### 5 Whys（已确认事实）
+1. 为什么界面没有「不喜欢」？→ `activity_player.xml` 只有 `player_fav` 单个图标，且位于底部 6 槽控制栏；`Database` 无负向偏好表。
+2. 为什么随机播放不受喜好影响？→ `PlaybackQueue.next()` 直接 `others[Random.nextInt(others.size)]` 等概率抽样，`nextForError()` 同理；`HomeFragment.refresh()` 用 `tracks.shuffled(Random(timestamp)).take(8)`。
+3. 为什么登录账号不能读取个人喜好？→ `settings` 表只存全局键值，无账号/会话表；收藏 `playlist_items` 全设备共享，切换用户无隔离。
+4. 为什么无法按标签筛选/推荐？→ `tracks` 只有 title/artist/album/folder/source，没有 `track_tags` 表或标签录入与自动推断入口。
+5. 根因 → 偏好表达（喜欢/不喜欢）、歌曲标签、账号身份与随机/推荐权重四者割裂，缺少统一「账号 → 标签/喜欢/不喜欢 → 本地持久化 → 加权采样」闭环。
+
+### 可复现用例
+- 打开播放页：只能点「喜欢」，没有「不喜欢」；点「不喜欢」后切到随机播放，该歌曲仍以等概率被抽中。
+- 首页「为你推荐」每次刷新对所有曲目等概率洗牌，收藏的歌不会更常出现、不喜欢的歌不会被抑制。
+- 无账号入口；换一个用户使用时收藏与偏好完全混在一起，重启后也不存在按账号读取的喜好。
+
+### 决策（澄清阶段出口）
+- 做：
+  1. 播放页竖/横布局：把 `player_fav` 从底部控制栏移到「专辑封面 + 歌曲名称」下方、进度滑轨上方，与新增的 `player_dislike` 组成居中偏好组（同尺寸、同无边框触控体系、喜欢用 `ic_favorite_off/on`、不喜欢用新增 `ic_dislike_off/on`）；底部控制栏收敛为 5 槽等权（`mode/prev/play/next/download_song`）。
+  2. `Database` 升级 `DB_VERSION=5`，新增 `accounts`、`song_preferences`、`track_tags`、`account_preferences` 表（全部落在应用本地 `databases/gusi_local.db`），并把 v4 既有「我喜欢」收藏无损迁移到访客账号 0；提供账号注册/登录/退出、标签自动推断与手工增删、按账号的喜欢/不喜欢写入与偏好快照导出到 `filesDir/account/profile.json`。
+  3. 新增 `RecommendationEngine`：按当前账号的 `song_preferences`（喜欢强正向、不喜欢强负向）与 `account_preferences` 里的标签亲和度计算每首曲目权重；`PlaybackQueue` 支持注入权重做加权随机抽样（无权重时保持原均匀语义）；`PlaybackService`、`HomeFragment`（为你推荐）、`FmFragment`（本地随机频道）接入。
+  4. 新增 `AccountActivity`（登录/注册/切换/退出、偏好概览与标签亲和度展示），`SettingsFragment` 新增「账号与个性化」卡片；`Ui.trackMenu` 新增「不喜欢 / 取消不喜欢」与「管理标签…」，所有写入附 toast 并触发队列权重与界面刷新。
+  5. 版本递增 1.0.35（code 36），同步发布脚本、关于文案与既有版本断言，新增 `V1035ContractTest`（含 Robolectric 真 SQLite 持久化与加权随机统计验证）。
+- 不做：不接入远程后端或第三方登录（纯本机账号，密码 PBKDF2-HMAC-SHA256 + 随机盐）；不改底部 3 个一级导航与网页三入口；不改既有 `playlist_items` 自建歌单/在线收藏歌单语义；不改发布 keystore。
+- 成功标准：喜欢与不喜欢紧邻位于封面/歌名下、滑轨上，浅/深色均清晰可点；喜欢/不喜欢/标签/账号偏好在应用本地文件夹持久化且重启可读；登录不同账号读取各自喜好；随机播放与首页推荐对喜欢显著提升、对不喜欢显著压制，效果可在模拟器真实体验；单测与签名构建通过，SHA-256 不变、同签名可覆盖安装。
+
+### 文件计划
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`、`res/drawable/ic_dislike_off.xml`、`ic_dislike_on.xml`、`ic_set_account.xml`：偏好行与偏好图标。解决的问题：界面位置与新增按钮。
+- `db/Database.kt`：v5 schema 与账号/偏好/标签接口、本地偏好快照持久化。解决的问题：数据持久化与按账号隔离。
+- `playback/RecommendationEngine.kt`（新增）、`playback/PlaybackQueue.kt`、`playback/PlaybackService.kt`、`ui/HomeFragment.kt`、`ui/FmFragment.kt`：加权随机与推荐。解决的问题：随机推送与喜好联动。
+- `ui/PlayerActivity.kt`、`ui/AccountActivity.kt`（新增）、`res/layout/activity_account.xml`（新增）、`ui/SettingsFragment.kt`、`ui/Ui.kt`、`AndroidManifest.xml`：账号登录与标签管理交互。解决的问题：功能可实际操作。
+- 版本同步与 `V1035ContractTest.kt`，既有契约版本断言同步。
+- 不改：网页三入口、在线数据源、`Downloader.kt`、keystore。
+
+### 实现阶段出口（diff）
+- `res/layout/activity_player.xml`、`res/layout-land/activity_player.xml`：在 `player_sub` 与 `player_seek` 之间新增居中偏好组（`player_fav` + `<Space>` + `player_dislike`），两按钮同尺寸同无边框触控体系；从底部控制栏移出 `player_fav`，控制栏收敛为 5 个等权槽。
+- `res/drawable/ic_dislike_off.xml`、`ic_dislike_on.xml`、`ic_set_account.xml`：24dp/1.9dp 细描边体系的不喜欢双态图标与设置徽标图标，与 `ic_favorite_off/on` 风格一致。
+- `db/Database.kt`：`DB_VERSION=5`，新增 `accounts`、`song_preferences`、`track_tags`、`account_preferences`；v5 升级把既有「我喜欢」无损迁移到访客账号 0 并为存量曲目推断标签（使用升级传入的 `db` 游标，避免 `getDatabase called recursively`）；`setPreference`/`toggleFavorite`/`setFavorite` 统一经偏好表并同步收藏歌单、标签亲和度与本地 JSON 快照；`registerAccount`/`loginAccount`/`logoutAccount`/`switchAccount`/`syncFavoritePlaylist`/`tagWeights`/`inferTags`/`addTrackTag`/`removeTrackTag`/`allTags`/`tracksWithTag`/`profileSnapshotFile`/`writeProfileSnapshot`/`readProfileSnapshot` 全部落盘至 `databases/gusi_local.db` 与 `filesDir/account/`；密码 PBKDF2-HMAC-SHA256（20000 次）+ 随机盐。
+- `playback/RecommendationEngine.kt`（新增）、`PlaybackQueue.kt`、`PlaybackService.kt`、`PlaybackManager.kt`：按账号的喜欢（默认 ×6.0）、不喜欢（默认 ×0.02，约 1/50 概率）、标签亲和度计算权重；`PlaybackQueue` 支持 `updateWeights` 加权随机与可注入 Random；`PlaybackService.refreshPersonalization()` 在启动/设队列/切歌/加队列/偏好变更后刷新权重。
+- `ui/HomeFragment.kt`、`ui/FmFragment.kt`：首页「为你推荐」改为按权重无放回抽样，FM 本地随机频道改为加权洗牌。
+- `ui/PlayerActivity.kt`：喜欢/不喜欢点击写 `Database.PREF_LIKE`/`PREF_DISLIKE`、即时刷新队列权重与双态图标/语义着色；`onResume` 同步刷新权重并按数据库真实状态重绘。
+- `ui/AccountActivity.kt`、`res/layout/activity_account.xml`（新增）、`AndroidManifest.xml`、`ui/SettingsFragment.kt`：本机登录/注册/切换/退出账号、个人喜好统计、个性化开关、标签权重与本地持久化路径展示；设置页顶部新增「账号与个性化」卡片。
+- `ui/Ui.kt`：`trackMenu` 新增「不喜欢（减少推送）」「管理标签…」，喜欢/不喜欢经 `setPreference` 并刷新队列权重；`tagEditorDialog` 支持勾选已有标签与新增自定义标签；`batchActions` 在动作执行后刷新权重。
+- 版本同步 1.0.35（code 36）：`build.gradle.kts`、发布脚本、`android-native/README.md`、`SettingsFragment.kt` 与 `V1013/V1023~V1034` 契约断言；更新 `V1013`/`V1032`/`V1033` 旧布局与 DB_VERSION 断言；新增 `V1035ContractTest`（4 项）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL`；`TESTS=176 FAILURES=0 ERRORS=0 SKIPPED=0 FILES=30`。修复 4 处真实缺陷：① `Database` 使用构造参数 `context` 需显式 `appContext` 属性；② v5 升级从 `playlist_items` 迁移需判断表存在（兼容 v2 精简测试库）且不能直接调 `queryTracks()`（Android 抛 `getDatabase called recursively`，模拟器实测暴露，改为升级游标直读）；③ `Ui.kt` 偏好常量需从 `Database.Companion` 导入；④ 旧契约对 6 槽控制栏 / `DB_VERSION=4` / `toggleFavorite` 断言同步更新。
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL`；`v2: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='36' versionName='1.0.35'`；`SIGNED_APK=out\gusi-music-local-1.0.35-release.apk`。
+- 模拟器（1080×2400）覆盖安装 `Success`，推送 6 首 3 秒测试 WAV 并扫描入库（6 首本地曲目）；截图 `tools/v1035_player2.png`（喜欢与不喜欢紧邻位于封面/歌名下、滑轨上，底部 5 槽等权对齐）、`v1035_like.png`（绿色实心喜欢 + 提示）、`v1035_dislike.png`（红色实心不喜欢 + 提示）、`v1035_settings_after.png`（重启后「不喜欢 1 · 偏好标签 5」持久化）、`v1035_account.png`/`v1035_account_registered.png`/`v1035_logout.png`/`v1035_login.png`（注册登录退出与访客喜好恢复）、`v1035_menu.png`/`v1035_tags.png`（不喜欢与标签编辑菜单）、`v1035_shuffle2.png`（随机模式连续切歌正常）；`logcat -d -t 2500 | grep -iE 'FATAL EXCEPTION|SQLiteException|AndroidRuntime'` 仅 uiautomator 启动日志，无崩溃或数据库异常。
+
+### DoD
+- 计划项全部有 diff；根因（正向收藏与随机/推荐、标签、账号割裂）已用 5 Whys、Robolectric 真 SQLite 持久化/账号隔离/统计加权测试与模拟器端到端回归确认并针对根因修复；测试命令与输出已记录；版本 1.0.35（code 36）同签名可覆盖安装。
+
+## 第六十五阶段：Atlassian 清爽防杂乱 × Taste/Chroma/Paper/Emil/Motion/GSAP 前端美化（v1.0.36 / code 37）
+
+### 一句话根因
+网页三入口与 APP 端经历过 Apple HIG → Material 3 多轮叠层覆盖，`app.css` 累计 2198 行、存在多套作用域重叠的背景渐变/阴影/圆角/间距声明；皮肤仍是 5 组手填色板而非「一色派生整套」；动效只有少量 `transition` 与 `route-in`，缺少弹簧按压、液态氛围、滚动编排与 reduced-motion 分级，导致视觉杂乱、模板感强且交互缺乏细腻反馈。
+
+### 5 Whys（已确认事实）
+1. 为什么显得杂乱？→ 旧渐变底纹、双边框卡片、多级阴影与后写的设计系统并存，同类元素间距不统一，未严格按 Atlassian `space.0~space.1000` 的「相似/邻近」分组。
+2. 为什么有模板感？→ 所有列表区块同构（标题 + 圆角插图/卡片网格）、动效只做装饰位移而非解释对象变化，缺少排版权重与内容关系差异。
+3. 为什么换皮肤要手改多组色值？→ 5 套皮肤在 CSS 与 Android `colors.xml` 中各自硬编码 accent/container/line/ring，未按 Chroma.js `chroma.scale().mode('lab')` 思路从单色推导明度阶梯与对比度墨色。
+4. 为什么缺少液态渐变质感？→ 仅有静态 radial-gradient 背景，没有 Paper Shaders `MeshGradient` 那种受控低频流体层，也没有离屏暂停/低帧率/reduced-motion 降级。
+5. 为什么交互不细腻？→ 没有弹簧曲线、按下回弹、origin-aware 弹层与滚动转场编排；根因是缺少统一轻量 Motion 层与 CSS 动效令牌。
+
+### 参考提炼（落地规则）
+- **Atlassian Spacing**：8px 基线 `space.0 / .025 / .050 / .075 / .100 / .150 / .200 / .250 / .300 / .400 / .500 / .600 / .800 / .1000`；组间 24–32px、组内 4–8px、相似元素等距；光学微调基线对齐。
+- **Taste Skill**：标题与解释同置、控件与结果同置、标签/目标固定只有表面响应；动效解释对象变化且检查静止态与 reduced-motion；拒绝重复网格与大圆角内嵌块套路；正文与渐变分离保证对比度。
+- **Chroma.js**：以单一基色在 OKLab 空间插值 tonal ramp（50–900），按 WCAG 对比度选择 on-primary/ink，联动 surface tint、outline、ring 与液态渐变三色。
+- **Paper Shaders**：轻量化 `MeshGradient` 流体画布（3–4 个软斑、低频漂移、24fps 上限、DPR≤1.5、离屏/后台暂停、reduced-motion 静止帧），只用于登录/全屏歌词氛围背景，不与正文竞争。
+- **Emil Design Engineering**：`cubic-bezier(.23,1,.32,1)` 缓出、140ms 按压 / 220ms 进入 / 320ms 弹层、origin-aware popover、可打断、焦点环、hover 不留残留阴影。
+- **Motion**：解析式阻尼弹簧（stiffness≈380 / damping≈30 / mass=1）驱动 WAAPI 关键帧与 Android `OvershootInterpolator` 回弹。
+- **GSAP Skills**：ScrollTrigger 思路的 IntersectionObserver 编排（仅 transform/opacity、stagger 40ms、单次入场、布局变化后 refresh、离场清理），被动 rAF 滚动驱动顶栏抬升，无 pinning/布局抖动。
+
+### 决策
+- 做：
+  1. `tools/oklab-palette.mjs`：OKLab/OKLCH 一色派生（含 sRGB 对比度计算），生成 5 皮肤 × 浅/深 `--tone-*` 色阶与 Android 派生色，替换手写多色板并作为单一事实来源。
+  2. 网页三入口 CSS 追加 v1.0.36 清爽层：Atlassian 点号令牌、OKLab 色阶令牌、运动令牌、扁平背景与收敛阴影/圆角、8px 韵律统一、reduced-motion 分级；分享页在白名单 `share.css` 内以 CSS 动画实现轻量液态光泽（不新增静态资源）。
+  3. `ui/app/assets/gushi-motion.js`（同份复制到 `ui/dist/assets/`）：`LiquidGradient` + `Spring`（WAAPI 阻尼弹簧关键帧）+ `ScrollChoreography` + `pressFeedback`/`springOpen`；接入 `app.js route()`、`toast`、`dialog`、`#lf-bg`、`#login` 与 `admin.js`。
+  4. Android：`ui/SkinPalette.kt`（OKLab 一色派生）、`ui/LiquidGradientDrawable.kt`（3 软斑 24fps 氛围层、省电/关动画降级）、`ui/Motion.kt`（弹簧按压 + 弹层进入）+ `res/anim/gusi_*`，接入播放器、账号页、设置与音乐库；`values/dimens.xml` 补齐 `space_800/1000` 与分组韵律。
+  5. 版本递增 1.0.36（code 37），新增 `V1036ContractTest`（含 Robolectric OKLab 派生与对比度验证），更新既有版本断言。
+- 不做：不引入 CDN 或破坏 CSP `'self'`；不改分享页静态白名单以外的资源；不改服务端业务接口、账号/偏好 schema、发布 keystore、底部导航结构。
+- 成功标准：网页三入口与 APP 浅/深/5 皮肤均无叠层杂乱与对比度退化；一色派生色阶可由基色复现；液态渐变与弹簧/滚动转场在真实页面可感知且 reduced-motion 下完全静止；单测、tsc、ID 检查、签名构建与模拟器/浏览器回归通过，SHA-256 不变、可覆盖安装。
+
+### 文件计划
+- `tools/oklab-palette.mjs`（新增）、`ui/app/assets/app.css`、`ui/dist/assets/admin.css`、`ui/share/share.css`：色阶与清爽层。解决的问题：杂乱与一色派生。
+- `ui/app/assets/gushi-motion.js`、`ui/dist/assets/gushi-motion.js`（新增，同源）、`ui/app/index.html`、`ui/dist/index.html`、`ui/app/assets/app.js`、`ui/dist/assets/admin.js`：液态渐变 + 弹簧 + 滚动编排。解决的问题：微交互与转场。
+- `ui/SkinPalette.kt`、`ui/LiquidGradientDrawable.kt`、`ui/Motion.kt`（新增）、`res/anim/gusi_*.xml`、`res/values/dimens.xml`、`res/values/colors.xml`、`res/values-notnight/colors.xml`、`res/values/themes.xml`、`ui/PlayerActivity.kt`、`ui/AccountActivity.kt`、`ui/PlaylistsFragment.kt`：APP 一色渐变与弹簧反馈。解决的问题：APP 端同步美化。
+- 版本同步与 `V1036ContractTest.kt`，既有契约版本断言同步。
+- 不改：服务端 CSP、`server/src/share/router.ts` 静态白名单、`db/`、发布 keystore。
+
+### 实现阶段出口（diff）
+- `tools/oklab-palette.mjs`（新增）：OKLab/OKLCH 零依赖一色派生生成器，输出 `50~950` 色阶、`on-primary`、`container`、`outline` 与液态三色，按 WCAG ≥4.5:1 回退达标明度；5 套基色 `teal #00695C`、`blue #175CD3`、`indigo #3949AB`、`rose #B3265A`、`amber #8A4B00` 网页/Android 共用同一事实来源。
+- `tools/gen-design-layer.mjs`（新增）：幂等写入 `GUSI_V1036_DESIGN_BEGIN/END`（网页 CSS）与 `GUSI_V1036_TONES_BEGIN/END`（Android XML）标记块，避免重复叠层。
+- `ui/app/assets/app.css`、`ui/dist/assets/admin.css`、`ui/share/share.css`：追加 v1.0.36 清爽层，收敛全局径向渐变与重阴影为统一 `--elev-clean` 与扁平 surface；写入 Atlassian 点号令牌 `--space.0~--space.1000`、OKLab 派生色阶、Emil/Motion 运动令牌与 `prefers-reduced-motion` 分级；分享页因静态白名单仅允许 `share.js/share.css`，以纯 CSS `.s-hero-art::before` + `@keyframes gusi-liquid-drift` 实现轻液态光泽，不新增静态资源。
+- `ui/app/assets/gushi-motion.js`、`ui/dist/assets/gushi-motion.js`（新增，同份）：`springCurve`（stiffness 380 / damping 30 / mass 1 解析式阻尼弹簧）、`springFrom`/`springOpen`（origin-aware 弹层与 WAAPI 关键帧）、`LiquidGradient`（三软斑 MeshGradient，24fps 上限、DPR≤1.5、ResizeObserver/IntersectionObserver/visibilitychange 暂停、reduced-motion 静止帧）、`bindPressAll`（仅表面响应，标签与目标固定）、`observeView`（IntersectionObserver stagger 40ms，仅 transform/opacity）。
+- `ui/app/index.html`、`ui/dist/index.html`、`ui/app/assets/app.js`、`ui/dist/assets/admin.js`：在业务脚本前加载 `gushi-motion.js`（CSP `'self'` 零 CDN）；`toast()`、`prompt2()` 接入 `springOpen`，`route()`/`switchTab()` 接入 `observeView`。
+- `android-native/.../ui/SkinPalette.kt`（新增）：与 JS 端同矩阵、同取整的 OKLab 一色派生，`linearToSrgb()` 使用 `kotlin.math.round` 保证网页/APP 色阶逐值一致。
+- `android-native/.../ui/LiquidGradientDrawable.kt`（新增）：三枚 RadialGradient 柔光斑、42ms 节流 24fps 上限、`ANIMATOR_DURATION_SCALE` 与 `PowerManager.isPowerSaveMode` 降级静止；`LiquidBackdrop.apply()` 以 `LayerDrawable` 置于背景层，不与文字控件竞争。
+- `android-native/.../ui/Motion.kt`（新增）与 `res/anim/gusi_sheet_in.xml`、`gusi_sheet_out.xml`：弹簧按压 `springTap`、按下反馈 `pressDown`、弹层进入 `sheetEnter`，系统关闭动画时直接静止。
+- `res/values/themes.xml`、`colors.xml`、`values-notnight/colors.xml`、`dimens.xml`：新增 `gusiToneOnPrimary`/`gusiLiquidA/B/C` 主题属性与四皮肤派生色，删除旧手填 `skin_*_accent/...`，补齐 `space_800=64dp`、`space_1000=80dp`。
+- `ui/PlayerActivity.kt`、`AccountActivity.kt`、`PlaylistsFragment.kt`：接入 `LiquidBackdrop.apply`、`Motion.springTap` 与 `Motion.sheetEnter`，`onResume/onPause/onDestroy` 正确起停液态动画。
+- 版本 1.0.36（code 37）：`build.gradle.kts`、发布脚本、`README.md`、`SettingsFragment.kt` 与 `V1013~V1035ContractTest.kt` 断言同步；新增 `V1036ContractTest.kt`（4 项：网页清爽层与动效模块、Android OKLab 派生/液态/弹簧、版本同步）。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### 验证阶段出口（命令 + 实际输出）
+- 语法与契约：`node --check ui/app/assets/gushi-motion.js app.js admin.js tools/oklab-palette.mjs tools/gen-design-layer.mjs` 全部通过；CSS 括号平衡 `app.css 1224/1224`、`admin.css 303/303`、`share.css 185/185`；`node ui/check-ids.js` → `missing in HTML: NONE`。
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL`；`TESTS=180 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL`；`v2: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='37' versionName='1.0.36'`；产物 `android-native/out/gusi-music-local-1.0.36-release.apk`。
+- 网页端 Edge/CDP 回归：`tools/v1036_web_login.png`、`v1036_web_login_dark.png`（清爽静止态）；`tools/v1036_web_liquid_dark.png`、`v1036_web_liquid_light.png`（模拟 `prefers-reduced-motion: no-preference`，液态背景可见）；reduced-motion 下画布 `display:none` 且完全静止。
+- Android 模拟器（1080×2400）同签名覆盖安装 `Success`；截图 `tools/v1036_app_player_light.png`、`v1036_app_player_dark.png`、`v1036_app_account_dark.png`、`v1036_app_player_rose.png`（玫瑰皮肤一色派生液态背景生效）；`logcat -d -t 2500 | grep -iE "FATAL EXCEPTION|SQLiteException|AndroidRuntime"` 仅 AndroidRuntime 启动日志，无崩溃与数据库异常；测试后恢复 `skin=teal`、`uimode night no` 并重启首页。
+
+### DoD
+- 计划项全部有 diff；根因（设计系统叠层、手填多色皮肤、缺少弹簧/液态/滚动编排）已用 OKLab 单一事实来源、清爽层收敛、Motion 层与真实浏览器/模拟器回归确认并针对根因修复；测试命令与输出已记录；版本 1.0.36（code 37）同签名可覆盖安装，网页与 APP 浅/深/换肤均一致。
+
+## 第六十六阶段：版本递增 v1.0.37 / code 38、签名打包与 GitHub 推送
+
+### 一句话根因
+第六十五阶段前端美化已完工但未提交推送；按项目发布规则，推送交付的新 APK 必须递增 `versionCode`/`versionName` 且沿用同一发布签名，方能覆盖安装，因此需要一次纯发布同步（版本、脚本、关于弹窗与契约断言），不改业务与视觉代码。
+
+### 决策与文件计划
+- 做：`android-native/app/build.gradle.kts`（`versionCode = 38`、`versionName = "1.0.37"`）、`android-native/tools/build-release-signed.bat`（输出名同步 1.0.37）、`android-native/README.md`（版本/产物名/验证命令同步）、`ui/SettingsFragment.kt` 关于弹窗同步 `古四音乐 v1.0.37`；既有 `V1013~V1036ContractTest.kt` 版本断言同步；新增 `V1037ContractTest.kt` 校验版本与发布产物同步；跑单测与签名构建；`git add -A` 提交并推送 `android-native` 到 `origin`。
+- 不改：前端设计层与动效模块、Android 业务/DB/在线源、发布 keystore、`.gitignore`。
+- 成功标准：单测全通过、签名构建 v2/v3 true 且 SHA-256 `3e15bd67...21bb` 不变、`versionCode='38' versionName='1.0.37'`、README 与关于弹窗一致、提交推送成功。
+
+### 实现阶段出口（diff）
+- `build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`SettingsFragment.kt` 与 `V1013~V1036ContractTest.kt` 版本断言全部同步至 `1.0.37 / code 38`；新增 `V1037ContractTest.kt`（2 项：版本与产物名同步、旧版本断言清零）。
+- 修复批量同步遗漏：Kotlin 源码断言中的转义写法 `versionName = \"1.0.36\"`、发布脚本纯 `"1.0.36"` 字面量与新契约自检 `tests.size` 假设，均由实际单测失败定位后精确修正。
+
+### 验证阶段出口（命令 + 实际输出）
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 2m 1s`；`182 tests completed`；XML 汇总 `TESTS=182 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `apksigner verify` → `Verified using v2 scheme: true`、`v3: true`、`Number of signers: 1`；SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`aapt dump badging` → `versionCode='38' versionName='1.0.37'`；`SIGNED_APK=out\gusi-music-local-1.0.37-release.apk`。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### DoD
+- 计划项全部有 diff；根因（未入库交付与版本递增发布规则）已按同签名覆盖安装要求落地；单测、签名构建、差异检查输出已记录；版本 1.0.37（code 38）同签名可覆盖安装。

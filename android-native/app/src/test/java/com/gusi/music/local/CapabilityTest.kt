@@ -70,10 +70,12 @@ class CapabilityTest {
         assertEquals("测试源", meta["name"])
         assertEquals("3.1.4", meta["version"])
         val flat = "{\"files\":[{\"name\":\"/sixyin/latest.js\"},{\"name\":\"/huibq/1.2.js\"},{\"name\":\"/README.md\"}]}"
-        assertEquals(listOf("sixyin"), SourceUpdater.parseManifestDirs(flat))
+        // v1.0.13 起同时支持 latest.js 与版本文件（对齐网页端 pickLatestFile）
+        assertEquals(listOf("huibq", "sixyin"), SourceUpdater.parseManifestDirs(flat))
         val tree = "{\"tree\":[{\"path\":\"pdone/latest.js\"},{\"path\":\"pdone/1.0.js\"}]}"
         assertEquals(listOf("pdone"), SourceUpdater.parseManifestDirs(tree))
-        assertEquals(4, SourceUpdater.scriptUrls("sixyin").size)
+        assertEquals("pdone/1.0.js", SourceUpdater.pickScriptPath(SourceUpdater.parseManifestFiles(tree)["pdone"]!!))
+        assertEquals(4, SourceUpdater.scriptUrls("sixyin/latest.js").size)
     }
 
     @Test

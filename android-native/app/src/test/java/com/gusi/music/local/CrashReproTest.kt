@@ -30,14 +30,17 @@ class CrashReproTest {
         listOf("songs", "playlists", "online", "fm", "settings", "home").forEach { tag ->
             main.showTab(tag)
         }
+        // 底部导航仅 3 个一级入口，其余页面由首页/设置页二级入口承载
         listOf(
-            com.gusi.music.local.R.id.nav_songs,
-            com.gusi.music.local.R.id.nav_playlists,
+            com.gusi.music.local.R.id.nav_home,
             com.gusi.music.local.R.id.nav_online,
             com.gusi.music.local.R.id.nav_fm,
-            com.gusi.music.local.R.id.nav_settings,
-            com.gusi.music.local.R.id.nav_home,
         ).forEach { id -> main.findViewById<android.view.View>(id).performClick() }
+        val res = main.resources
+        val pkg = main.packageName
+        for (removed in listOf("nav_songs", "nav_playlists", "nav_settings")) {
+            org.junit.Assert.assertEquals("底部导航不应存在 $removed", 0, res.getIdentifier(removed, "id", pkg))
+        }
 
         Robolectric.buildActivity(PlayerActivity::class.java).setup().get()
         val detail = Intent(RuntimeEnvironment.getApplication(), DetailActivity::class.java)
