@@ -5180,3 +5180,22 @@ v1.0.32 为区分「下载管理器」与「下载歌曲」，把单曲下载做
 - `cmd //c "tools\build-release-signed.bat"` 并核对 v2/v3、单签名者与 SHA-256 不变
 - 群晖 `https://music.slceleto.eu.org/api/app/latest`、`/api/app/download` 与网页首页、管理后台验收
 - GitHub 推送结果
+
+### 实现阶段出口（diff）
+- 服务端：`server/src/app-release/index.ts`（新增）提供免登录 `/api/app/latest` 与 `/api/app/download`（Range、ETag、`application/vnd.android.package-archive`、白名单文件名）；`server/src/admin/admin.ts` 将其挂载在鉴权 `/api/` 之前。
+- 分发构建：`release/gusi-music-latest.apk` + `release/latest.json`（发布脚本自动写入 size/sha256/versionCode）；`tools/write-app-release.mjs`（新增）；`.dockerignore` 放行 APK；`Dockerfile` 复制到 `/app/apk` 并设 `GS_APP_RELEASE_DIR`；`docker-compose.yml`、`docker/README.md` 升级到 `1.0.43`。
+- 网页端：`ui/app/index.html` 侧栏新增「下载安卓客户端」直链按钮 `href="/api/app/download"`，`ui/app/assets/app.css` 加常驻主色样式；无独立下载页。
+- Android：`AndroidManifest.xml` 增加 `REQUEST_INSTALL_PACKAGES` 与 FileProvider；`res/xml/file_paths.xml`（新增）共享 `cache/apk`；`cloud/AppUpdater.kt`（新增）冷启动必查版本、自动流式下载、size/SHA-256 校验、通知与 `ACTION_INSTALL_PACKAGE` 拉起；`cloud/CloudApi.kt` 增加同源 URL 白名单；`App.kt` 启动后台检查；`SettingsFragment.kt` 关于弹窗更新并提供「检查更新」；`build.gradle.kts` 开启 `buildConfig = true` 并递增 1.0.43 / code 44；同步发布脚本、README、历史契约断言，新增 `V1043ContractTest`（6 项）。
+- 部署工具：`tools/git-push-via-proxy.py`（新增，凭据走环境变量，不写入仓库）。
+- 不需要修改：发布 keystore、容量按需占用规格对应的业务代码、FPK 打包器、GitHub Release 配置。
+
+### 验证阶段出口（命令 + 实际输出）
+- `npm run build --prefix server` → 编译通过（Exit 0）。
+- `./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → `BUILD SUCCESSFUL`；`TESTS=207 FAILURES=0 ERRORS=0 SKIPPED=0`（历史契约同步问题与冷启动节流缺陷已按根因修复；`--max-workers=1` 规避 Robolectric 共享 DB 的偶发 SQLITE_BUSY）。
+- `tools\build-release-signed.bat` → `BUILD SUCCESSFUL`；`versionCode='44' versionName='1.0.43'`、v2/v3 true、单签名者、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`SIGNED_APK=out\gusi-music-local-1.0.43-release.apk`；`release/latest.json` size=6190723、sha256=`aaf43dd173fbf013ecb46395caa9a653c113a67a018a8e95d6fc6c0fe1f3810a`。
+- 群晖 SSH（`83.229.123.67:360` + `~/.ssh/nas_wb_admin`）同步文件后 `sudo -S /usr/local/bin/docker build -t gusi-music:1.0.43 . && compose up -d` → `Successfully tagged gusi-music:1.0.43`、容器 Started；`https://music.slceleto.eu.org/api/app/latest` 返回 versionCode 44 与上述 sha256；`/api/app/download` 200、Content-Type `application/vnd.android.package-archive`、下载文件 SHA-256 与签名包一致、`Range: bytes=0-99` 返回 206/100B；首页含「下载安卓客户端」与 `href="/api/app/download"`；`/admin/` 与 `/api/quotes/daily` 均 200。
+- 模拟器覆盖安装 `Success`（同签名）；临时抬高容器版本清单到 45 做端到端回归 → 冷启动无需清任何偏好即自动请求、自动下载 6190723B 到 `cache/apk/gusi-music-45.apk`、写入 `app_update_ready_code=45` 并发出 `gusi_app_update` 通知（contentIntent 指向 FileProvider 安装器）；FileProvider URI 拉起 `com.google.android.packageinstaller.InstallStart` 验证通过；恢复正式清单后冷启动不再重复下载，logcat 无崩溃。
+- GitHub 推送：`git push origin android-native` 直连超时两次后经 VPS 香港 SOCKS 隧道成功 `e6d681c..d69dc16 android-native -> android-native`（含 `5188196` 与 `d69dc16`）。
+
+### DoD
+- 计划项全部有 diff 或「不需要修改」记录；根因（无版本清单与 APK 分发通道、缺自动识别/下载/安装链路，以及冷启动被持久化 6 小时节流挡住）已按事实修复；207 项单测、签名构建、群晖 Docker 与反代域名验收、模拟器自动更新端到端回归、GitHub 推送全部通过；同签名 SHA-256 不变。
