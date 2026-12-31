@@ -30,8 +30,8 @@ if not exist "out" mkdir "out"
 call gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon --console=plain
 if errorlevel 1 exit /b 1
 set "UNSIGNED=app\build\outputs\apk\release\app-release-unsigned.apk"
-set "ALIGNED=out\gusi-music-local-1.0.43-aligned.apk"
-set "SIGNED=out\gusi-music-local-1.0.43-release.apk"
+set "ALIGNED=out\gusi-music-local-1.0.44-aligned.apk"
+set "SIGNED=out\gusi-music-local-1.0.44-release.apk"
 "%TOOLS%\zipalign.exe" -p -f 4 "%UNSIGNED%" "%ALIGNED%"
 if errorlevel 1 exit /b 1
 call "%TOOLS%\apksigner.bat" sign --ks "%STORE_FILE%" --ks-key-alias "%KEY_ALIAS%" --ks-pass "pass:%STORE_PASS%" --key-pass "pass:%KEY_PASS%" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true "%ALIGNED%"
@@ -46,6 +46,6 @@ echo SIGNED_APK=%SIGNED%
 if not exist "..\release" mkdir "..\release"
 copy /Y "%SIGNED%" "..\release\gusi-music-latest.apk" >nul
 if errorlevel 1 exit /b 1
-node "..\tools\write-app-release.mjs" "..\release\gusi-music-latest.apk" 44 "1.0.43"
+node "..\tools\write-app-release.mjs" "..\release\gusi-music-latest.apk" 45 "1.0.44"
 if errorlevel 1 exit /b 1
 endlocal

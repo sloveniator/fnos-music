@@ -8,7 +8,7 @@
 
 ```bash
 # 本地构建镜像
-docker build -t gusi-music:1.0.43 .
+docker build -t gusi-music:1.0.44 .
 
 # 群晖上：把项目目录放到 /volume1/docker/music，准备持久化与音乐库目录
 mkdir -p /volume1/docker/music/{data,logs}

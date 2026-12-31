@@ -1,6 +1,6 @@
 services:
   gusi-music:
-    image: gusi-music:1.0.43
+    image: gusi-music:1.0.44
     container_name: gusi-music
     restart: unless-stopped
     ports:

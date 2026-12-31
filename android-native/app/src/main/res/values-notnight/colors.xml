@@ -40,7 +40,7 @@
     <color name="fx_button">#FFF2F2F7</color>
     <color name="fx_line">#FFC6C6C8</color>
     <color name="fx_thumb_ring">#FFFFFFFF</color>
-    <color name="ic_launcher_background">#FF101214</color>
+    <color name="ic_launcher_background">#FF070B18</color>
     <!-- ==== GUSI_V1036_TONES_BEGIN ==== -->
     <!-- teal：由单色 #00695C 经 OKLab 派生（浅色） -->
     <color name="skin_teal_accent">#FF00695C</color>

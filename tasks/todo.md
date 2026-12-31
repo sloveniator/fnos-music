@@ -5199,3 +5199,97 @@ v1.0.32 为区分「下载管理器」与「下载歌曲」，把单曲下载做
 
 ### DoD
 - 计划项全部有 diff 或「不需要修改」记录；根因（无版本清单与 APK 分发通道、缺自动识别/下载/安装链路，以及冷启动被持久化 6 小时节流挡住）已按事实修复；207 项单测、签名构建、群晖 Docker 与反代域名验收、模拟器自动更新端到端回归、GitHub 推送全部通过；同签名 SHA-256 不变。
+
+## 第七十三阶段：网页端下载 UI 重设计、快捷键面板重设计、默认主题改谷歌蓝、后台密码更新
+
+### 一句话根因
+下载入口只是导航列表里的普通链接、没有独立层级和版本信息；快捷键在设置页与 `?` 弹层里各维护一套硬编码且仅纯文本展示；默认皮肤仍为 teal 且蓝色皮肤沿用旧蓝 `#175CD3`；管理后台密码由群晖 `.env` 的 `GS_ADMIN_PASSWORD` 注入，当前值不是目标密码。
+
+### 决策记录
+- 已确认事实：
+  - 侧栏下载链接位于 `ui/app/index.html:73`，样式仅 `app.css:168-170` 的描边胶囊；`?` 弹层与设置页快捷键数据是两份独立硬编码（设置 10 条 / 弹层 14 条，不一致）。
+  - 默认皮肤在 `app.js:35`（`'teal'`）、`ui/dist/assets/admin.js:15`、`ui/share/share.js:7` 均为 teal；蓝色皮肤 tone 色板在 `app.css`、`admin.css`、`share.css` 中浅/深各一份，主色 `#175CD3`。
+  - `V1030ContractTest` 约束：app.js 必须包含 `localStorage.setItem('gusi_skin', valid)`、五个皮肤 id、admin/share 读取 `gusi_skin`；三份 CSS 必须含 `blue/indigo/rose/amber` 皮肤定义。
+  - 管理密码来自 `/volume1/docker/music/.env` 的 `GS_ADMIN_PASSWORD`，当前不等于 `Wcnm1314.00`。
+- 做：
+  1. 下载入口移出导航，改为侧栏独立卡片（渐变图标 + 标题 + 版本/体积副标题 + 箭头，读取 `/api/app/latest` 填充副标题）。
+  2. 快捷键统一为单一 `SHORTCUT_GROUPS` 数据源，按播放/声音/视图/帮助分组；设置页与 `?` 弹层共用同一套键帽卡片渲染；增加键帽按压动效与真实按键高亮。
+  3. 默认皮肤改为 `blue`（一次性迁移旧的默认 `teal` 值），蓝色皮肤色板改为 Google Blue（浅色 `#1A73E8` / 深色 `#8AB4F8`），admin/share 同步默认与色板。
+  4. 群晖 `.env` 的 `GS_ADMIN_PASSWORD` 改为 `Wcnm1314.00`，重建容器并验证后台登录。
+- 不做：不改 Android APP 代码/版本号/APK；不新增独立客户端下载页；不改其它皮肤色板；不引入新依赖。
+
+### 文件计划
+- [x] `ui/app/index.html`：移除 nav 内下载链接，侧栏 nav 之后加入下载卡片结构。
+- [x] `ui/app/assets/app.css`：Google 蓝皮肤色板（浅/深 + 旧 md 层）、下载卡片样式、快捷键分组/键帽/弹层样式（`GUSI_V1044` 段）。
+- [x] `ui/app/assets/app.js`：默认皮肤 blue + 旧默认迁移、统一快捷键数据与两处渲染、弹层遮罩关闭与键帽高亮、下载卡片副标题取值。
+- [x] `ui/app/sw.js`：缓存版本递增。
+- [x] `ui/dist/assets/admin.js`、`ui/share/share.js`：默认皮肤 blue。
+- [x] `ui/dist/assets/admin.css`、`ui/share/share.css`：蓝色皮肤色板同步 Google 蓝。
+- [x] 群晖 `.env`：`GS_ADMIN_PASSWORD=Wcnm1314.00`，重建镜像/容器。
+- [x] 本地验收脚本：浅/深色截图与交互检查（下载卡片、快捷键设置页与弹层、默认蓝、后台登录）。
+
+### 实现阶段出口（diff）
+- `ui/app/index.html`：下载入口移出 `<nav>`，改为侧栏 nav 后的独立卡片 `a.side-app-dl`（渐变图标 + 标题 + `#side-app-dl-sub` 版本/体积副标题 + 引导箭头），保留 `href="/api/app/download"` 与「下载安卓客户端」文案。
+- `ui/app/assets/app.css`：移除旧 `.nav a.nav-app-download`；新增 `GUSI_V1044_WEB_UI` 段（下载卡片、`.kb-groups/.kb-group/.keycap` 立体键帽、`.kb-card` 弹层与响应式/减弱动效）；浅/深两套 blue tone 色板与旧 md 蓝色块改为 Google Blue（`#1A73E8` / `#8AB4F8`）。
+- `ui/app/assets/app.js`：新增 `DEFAULT_SKIN='blue'` 与 `gusi_skin_default_v2` 一次性迁移（旧缺省/teal → blue，之后尊重手动选择）；统一 `SHORTCUT_GROUPS` 数据，设置页与 `?` 弹层共用 `renderShortcutGroups()`，新增 `flashKeycaps()` 按键高亮、遮罩点击关闭；`hydrateAppDownloadSub()` 读取 `/api/app/latest` 填充副标题。
+- `ui/app/sw.js`：缓存版本 `gusi-v23 → gusi-v24`。
+- `ui/dist/assets/admin.js`、`ui/share/share.js`：默认皮肤 teal → blue；`ui/dist/assets/admin.css`、`ui/share/share.css`：蓝色色板同步 Google Blue。
+- `tools/preview-v1044.mjs`（新增）：本地服务 + Edge headless CDP 浅/深/移动端验收脚本与截图（`tools/v1044-*.png`）。
+- 群晖：`.env` 的 `GS_ADMIN_PASSWORD` 改为 `Wcnm1314.00`（chmod 600 保留），重建 `gusi-music:1.0.43` 并 `compose up -d --force-recreate`。
+- 未修改：Android APP 代码/版本号/APK、发布 keystore、其它皮肤色板。
+
+### 验证阶段出口（命令 + 实际输出）
+- `node tools/preview-v1044.mjs` → `SUMMARY pass=37 fail=0`；浅/深/移动端截图核对：下载卡片 `[14,462,223,60]`、副标题 `v1.0.43 · 5.9 MB`、浅色 `--accent=#1A73E8`、深色 `--accent=#8AB4F8`；设置页与 `?` 弹层各 4 组 16 键帽且同源；方向键按下键帽 `.pressed` 生效；遮罩与 Esc 关闭；手动切青绿仍生效；移动端 390px 单列、无横向溢出（弹层宽 354px）。
+- `./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → `BUILD SUCCESSFUL`；`TESTS=207 FAILURES=0 ERRORS=0 SKIPPED=0`（历史契约 V1030/V1036/V1043 等全部通过）。
+- 群晖线上验收：`/admin/login` 使用 `Wcnm1314.00` 返回 200 且含 token；首页含 `side-app-dl`（2 处）；线上 `app.css` 含 `GUSI_V1044_WEB_UI_BEGIN` 与 `tone-primary: #1A73E8`；`app.js` 含 `DEFAULT_SKIN = 'blue'`；`/api/app/latest` 返回 v1.0.43/6190723B；`/api/app/download` 200 且 6190723 字节；容器 `Up`。
+
+### DoD
+- 计划项全部有 diff 或明确不改；根因（下载入口层级弱、快捷键双份硬编码与纯文本展示、默认 teal 与旧蓝、后台密码来源）已按事实处理；网页端 37 项验收、207 项 Android 单测、群晖重建与线上密码/资源/下载接口验收全部通过。
+
+## 第七十四阶段：磨玻璃 + 科技 UI 品牌 logo 重设计，并统一更新网页端与 Android 端（v1.0.44 / code 45）
+
+### 一句话根因
+网页端仍是旧版蓝色玻璃音符位图，Android 启动图标仍是"金色古钱 + 播放三角"矢量，两端品牌标识割裂且与当前"谷歌蓝 + 磨玻璃"设计语言不一致，缺少一套可复用的磨玻璃科技风母版。
+
+### 决策记录
+- 已确认事实：
+  - 网页端图标位于 `ui/app/assets/icon.png`(144) / `icon-192.png` / `icon-512.png` 与 `ui/dist/assets/icon.png`(144)；`index.html` 的 favicon、登录/注册/断网卡与侧栏 `.brand` 均引用 `assets/icon.png`；`manifest.json` 用 192/512；`server/src/admin/admin.ts` 把 `/favicon.ico` 映射到 `assets/icon.png`；`ui/app/sw.js` 缓存 `gusi-v24` 且预缓存 `icon.png`。
+  - Android 启动图标仅 `mipmap-anydpi-v26/ic_launcher(.round).xml`（minSdk 26），背景 `@color/ic_launcher_background`(#101214)，前景 `drawable/ic_launcher_foreground.xml`（金色古钱 + 播放三角）；`ic_brand_mark.xml` 为单色音符，用于 `activity_quick_login.xml` 与 `dialog_first_login.xml` 的品牌位；无 mipmap 位图。
+  - 默认主题为谷歌蓝（浅 `#1A73E8` / 深 `#8AB4F8`），新 logo 配色与之对齐。
+  - 可用渲染通道：Edge headless（`C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`）+ CDP，已在 `tools/preview-v1044.mjs` 验证。
+- 做：
+  1. 以 SVG 绘制新 logo 母版："磨玻璃声核"——深空蓝黑底 + 网格/取景角标，中心磨砂玻璃球（真实 `feGaussianBlur` 折射光斑 + 半透明玻璃层 + 高光弧），球内声纹频谱，前景为发光冰蓝双音符；外圈为刻度轨道、发光节点与边缘数据标尺。
+  2. 导出网页端 `icon.png`(144) / `icon-192.png` / `icon-512.png` / 后台 `ui/dist/assets/icon.png`；`sw.js` 缓存递增到 `gusi-v25`。
+  3. Android：新增 mipmap 位图（legacy 圆角图标各密度 + round 圆形版）、自适应前景透明位图（108dp 安全区）与满版背景位图，改写 `mipmap-anydpi-v26/ic_launcher(.round).xml` 引用；`ic_brand_mark.xml` 改为新 logo 的单色音符语义；删除旧 `ic_launcher_foreground.xml`。
+  4. 版本递增 1.0.44 / code 45，同步发布脚本/README/历史契约，新增 `V1045ContractTest`。
+  5. 单测、签名构建、模拟器覆盖安装核验桌面图标与登录页 logo；同步群晖 Docker 并重建；GitHub 推送。
+- 不做：不改页面布局/功能逻辑、其它皮肤色板、APK 签名密钥；不做独立下载页；不引入新依赖。
+- 成功标准：两端使用同一母版视觉；网页 144/192/512 与 Android 各密度/自适应/单色 mark 均更新；`icon-512` 与前台图标视觉一致；单测全通过、签名 SHA-256 不变、模拟器与群晖线上验收通过。
+
+### 文件计划
+- [x] `tools/render-logo-v1045.mjs`（新增）：SVG 母版 + Edge CDP 渲染导出多尺寸 PNG 与预览拼图。
+- [x] `ui/app/assets/icon.png`、`icon-192.png`、`icon-512.png`、`ui/dist/assets/icon.png`：替换为新 logo。
+- [x] `ui/app/sw.js`：缓存版本递增。
+- [x] `ui/app/index.html` / `ui/app/assets/app.css`（仅必要时）：logo 展示细节（如品牌位圆角/光晕），保持结构不变。
+- [x] `android-native/app/src/main/res/mipmap-*/ic_launcher.png`、`ic_launcher_round.png`、`ic_launcher_foreground.png`、`ic_launcher_background.png`（新增）与 `mipmap-anydpi-v26/*.xml`：新自适应图标。
+- [x] `android-native/app/src/main/res/drawable/ic_brand_mark.xml`：新单色标记；移除旧 `ic_launcher_foreground.xml`。
+- [x] `android-native/app/src/main/res/values*/colors.xml`：`ic_launcher_background` 对齐新底色。
+- [x] `build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、历史契约版本断言、`V1045ContractTest.kt`：版本 1.0.44 / code 45。
+- 不改：页面布局/功能、其它皮肤、签名密钥、`server` 业务逻辑。
+
+### 实现阶段出口（diff）
+- 母版与渲染：`tools/render-logo-v1045.mjs`（新增）以 SVG 绘制"磨玻璃声核"：深空蓝黑底 + 径向光斑 + 透视网格 + 四角取景框 + 刻度标尺；中心磨砂玻璃球（玻璃填充、色散边缘、雾面罩层、feTurbulence 磨砂颗粒、镜面高光弧）内嵌 7 根声纹频谱与冰蓝双音符；外圈为刻度点环、两段 HUD 弧、发光节点与星闪。`LOGO.full/square/bg/fg` 四态经 Edge headless canvas 导出 `--write` 生产文件。
+- 网页端：`ui/app/assets/icon.png`(144)、`icon-192.png`、`icon-512.png`、`ui/dist/assets/icon.png`(144) 替换为新母版；`ui/app/sw.js` 缓存 `gusi-v24 → gusi-v25`。`index.html`/`manifest.json`/`admin.ts` 的图标引用保持不变。
+- Android：新增 `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/` 的 `ic_launcher.png`（48/72/96/144/192）、`ic_launcher_round.png`（圆形遮罩）、`ic_launcher_foreground.png` 与 `ic_launcher_background.png`（108/162/216/324/432）；`mipmap-anydpi-v26/ic_launcher(.round).xml` 改为引用新位图层；删除旧金色古钱 `drawable/ic_launcher_foreground.xml`；`drawable/ic_brand_mark.xml` 改为新双音符单色矢量；`values/colors.xml`、`values-notnight/colors.xml` 的 `ic_launcher_background` 改为 `#FF070B18`。
+- 版本：`build.gradle.kts` 1.0.44 / code 45；同步 `SettingsFragment` 关于弹窗、`build-release-signed.bat`、`android-native/README.md`、`docker-compose.yml`、`docker/README.md` 与全部历史契约版本断言；新增 `V1045ContractTest.kt`（3 项：版本、网页图标、Android 图标）。
+- 未修改：页面布局与交互逻辑、其它皮肤色板、服务端业务逻辑、签名 keystore。
+
+### 验证阶段出口（命令 + 实际输出）
+- `./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → `BUILD SUCCESSFUL`；`TESTS=210 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `tools\build-release-signed.bat` → `BUILD SUCCESSFUL`；`versionCode='45' versionName='1.0.44'`；v2/v3 true、单签名者、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`SIGNED_APK=out\gusi-music-local-1.0.44-release.apk`（6,916,779B）；`release/latest.json` sha256=`e0a162ce19b7185ae84d3feccd4c2ce73cf86b593aef03208aaa6342f26d3d34`。
+- `node tools/preview-v1044.mjs` → `SUMMARY pass=37 fail=0`；`tools/v1044-home-light.png` 侧栏 34px 品牌位已显示新图标。
+- 模拟器覆盖安装 v1.0.44 `Success`；应用信息页与桌面显示新自适应图标（圆形遮罩下磨玻璃球 + 音符）；`QuickLoginActivity` 顶部显示新单色双音符；logcat 无 `FATAL EXCEPTION`。
+- 群晖：同步图标/`sw.js`/APK/`latest.json`/`docker-compose.yml` 后 `docker build -t gusi-music:1.0.44 . && compose up -d --force-recreate` → `Successfully tagged`、容器 `Started`。线上验收：`/api/app/latest` 返回 45/1.0.44/6916779/`e0a162ce…`；`/api/app/download` 下载哈希与签名包一致；`/assets/icon.png`、`/assets/icon-192.png`、`/assets/icon-512.png`、`/favicon.ico`、`/admin/assets/icon.png` 与本地哈希逐一致（`c89ddaef…`/`da15f6d9…`/`7ce4a7e2…`）；`/sw.js` 为 `gusi-v25`；`/`、`/admin/`、`/api/quotes/daily` 均 200。
+
+### DoD
+- 计划项全部有 diff 或明确不改；网页端与 Android 端均使用同一 SVG 母版导出的新 logo，小尺寸（48/32/24px）与各遮罩形态可辨；210 项单测、签名构建、模拟器、群晖线上验收全部通过；同签名 SHA-256 不变；GitHub 提交推送。
