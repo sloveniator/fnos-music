@@ -44,6 +44,8 @@
     if (valid === 'teal') delete document.documentElement.dataset.skin
     else document.documentElement.dataset.skin = valid
     localStorage.setItem('gusi_skin', valid)
+    // v1.0.50：皮肤切换后让 chroma 重新从 --accent 派生极光/玻璃令牌
+    if (window.GusiGlass && window.GusiGlass.refreshPalette) window.GusiGlass.refreshPalette()
   }
   applySkin(readStoredSkin())
 
@@ -4616,6 +4618,8 @@ kuwo.cn/playlist_detail/280301309</pre>
       discCover.src = url
       discCover.onerror = () => { discCover.src = 'assets/icon.png' }
     }
+    // v1.0.50：全屏播放页的极光背景与转盘环境光按封面取色（chroma OKLab 平均色）
+    if (window.GusiGlass && window.GusiGlass.setCover) window.GusiGlass.setCover(url)
   }
 
   // ---------------- 全屏转盘：JS rAF 驱动旋转 ----------------

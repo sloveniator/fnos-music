@@ -296,8 +296,12 @@
 
   function init() {
     bindPressAll()
-    mountLiquid(document.querySelector('#login'))
-    mountLiquid(document.querySelector('#lf-bg'))
+    // v1.0.50：登录页 / 全屏播放页的极光背景改由 glass.js（Paper Shaders MeshGradient）接管，
+    // 仅在 glass.js 缺失时退回旧的 2D 光斑实现。
+    if (!global.GusiGlass) {
+      mountLiquid(document.querySelector('#login'))
+      mountLiquid(document.querySelector('#lf-bg'))
+    }
     var view = document.querySelector('#view') || document.querySelector('#main')
     observeView(view)
     // app.js 的异步渲染会持续向 #view 追加区块：布局变化后 refresh（对应 ScrollTrigger.refresh）
@@ -312,7 +316,10 @@
     if (reducedQuery && reducedQuery.addEventListener) {
       reducedQuery.addEventListener('change', function () {
         if (reduced()) teardownReduced()
-        else { mountLiquid(document.querySelector('#login')); mountLiquid(document.querySelector('#lf-bg')); observeView(view) }
+        else {
+          if (!global.GusiGlass) { mountLiquid(document.querySelector('#login')); mountLiquid(document.querySelector('#lf-bg')) }
+          observeView(view)
+        }
       })
     }
     global.addEventListener('pagehide', function () { liquids.forEach(function (l) { l.destroy() }); liquids = [] })

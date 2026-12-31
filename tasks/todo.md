@@ -5535,3 +5535,38 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 底栏歌词/音量/音效按钮外框一致、图标清晰度一致，喇叭明显放大；FM 新鲜/熟悉/推荐三模式为置顶大卡、其余保持原尺寸且重排后不错位（桌面/移动端均无溢出）；全屏转盘整面显示专辑封面并始终旋转（含系统减少动效/省电场景），暂停即停；本地验收 18/18 + 回归全过、单测 224/224，群晖线上哈希一致、`gusi-v30` 生效。
+
+## 第八十二阶段：液态玻璃视觉层 —— chroma OKLCH 配色派生 · Paper Shaders 极光 · 封面取色（v1050）
+
+### 一句话根因
+网页端自 v1000 起一直是「浅色 Material 表面 + 硬编码蓝主色」，主色换肤后只有按钮跟着变，背景/玻璃/阴影/高光全是写死的灰白；登录页与全屏播放页只有一层静态 CSS 渐变，没有真实色彩来源与材质层次——整体像后台管理模板而不是音乐产品。
+
+### 决策记录
+- 参考三个项目，各取所需（全部本地自托管，零外部请求）：
+  1. **gka/chroma.js**（3.1.2 UMD，`ui/app/assets/vendor/chroma.min.js`）：以 `--accent` 为唯一色源，`base.oklch()` 取 L/C/H 派生极光三色（同色相族 ±16°/334°/58° 紧凑偏移，避免彩虹盘）、`chroma.oklch()` 生成 deep/高光、`chroma.contrast()` 做 WCAG 对比度校验决定主色上的文字用白还是近黑 `#0b1220`、`chroma.average(cols,'oklab')` 做专辑封面取色、`chroma(c).gl()` 输出着色器颜色。
+  2. **paper-design/shaders**（`@paper-design/shaders@0.0.84` Apache-2.0，仅取 `shader-mount.js` / `shader-sizing.js` / `shader-utils.js` / `vertex-shader.js` / `shaders/mesh-gradient.js` + LICENSE/NOTICE）：`ShaderMount` 在 `#login` / `#lyric-full` / `#net-err` 挂 WebGL2 MeshGradient 极光（`u_colors` 10 槽、`u_distortion/u_swirl`、胶片颗粒 `u_grainMixer/u_grainOverlay`、`u_fit:2` cover），速度 0.14/0.20；`prefers-reduced-motion` 时 `setSpeed(0)` 停在静态帧；WebGL2 不可用或模块加载失败退回 `.gusi-aurora.is-fallback` CSS 渐变并在 `<html data-gusi-glass="css">` 标注。
+  3. **Leonxlnx/taste-skill**（方法论，不引代码）：色彩来自真实素材（封面取色写入 `--g-cover-1..4`）、动效解释状态而非装饰、减少动效给静态结果、文字与控件永远在装饰层之外、不伪造不存在的封面。
+- 做：
+  1. 新增 `ui/app/assets/glass.js`（IIFE，挂 `window.GusiGlass` / 探针 `window.__gusiGlass`）：`computePalette()` 派生并写入 `--g-aurora-1/2/3`、`--g-deep`、`--g-on-accent`、`--g-glow`、`--g-ring`、`--g-shadow-tint`；`setCover(url)` 28×28 canvas 采样 → OKLab 平均色 → `--g-cover-1..4`（`crossOrigin='anonymous'` + `coverUrl` 竞态保护）；监听 `prefers-color-scheme` / `prefers-reduced-motion` 变更分别 `refreshPalette` / `refreshSpeeds`。
+  2. `ui/app/assets/app.css` 追加 `GUSI_V1050_LIQUID_GLASS`（约 560 行）：`--g-*` 令牌（浅/深两套）、颗粒噪点 `body::before`（SVG feTurbulence，overlay 3.5%/5.5%）、`@property --g-angle` + conic-gradient 流光描边（侧栏下载卡 / 登录卡）、侧栏玻璃 `blur(26px) saturate(1.6)`、导航选中态渐变药丸（`color: var(--g-on-accent)`）、名言玻璃卡、卡片 `.card/.fy-card/.fm-card/.set-card/.dl-card/.coll-hero/.bcard` 玻璃面 + `inset 0 1px 0 var(--g-spec)`、底栏 `blur(30px)`、登录卡 `blur(30px)`、全屏播放页 `.lyric-full` 改为沉浸深色舞台（局部重定义 `--text/--muted/--bg:#070A14/--accent` 等，浅色主题下也是深底白字）。
+  3. 接线：`index.html` 脚本顺序 chroma → glass → gushi-motion → app；`gushi-motion.js` 在 `GusiGlass` 存在时不再挂旧 2D 光斑（缺它仍兜底）；`app.js` 的 `applySkin` 末尾调 `GusiGlass.refreshPalette()`、`updateLfBg` 末尾调 `GusiGlass.setCover(url)`；`ui/dist/assets/gushi-motion.js` 同步（后台共用同一份，V1036 契约）。
+  4. `sw.js` 缓存版本 `gusi-v30 → gusi-v31`，SHELL 预缓存 `./assets/glass.js`、`./assets/vendor/chroma.min.js`（paper-shaders 的 ESM 模块由既有 `/assets/` network-first + 运行时写入缓存覆盖）。
+  5. 验收新增 `tools/preview-v1050.mjs`（33 项）+ `V1050ContractTest.kt`（5 项），既有 V1045~V1049 的 `gusi-v30` 断言同步为 `gusi-v31`。
+- 不做：不改任何几何尺寸（侧栏 238/72 与流式 212~268、底栏起点、FM 220×124 / 144×96、转盘 360、设置速查条 ≤140px 全部沿用既有基线）；不改播放/队列/下载/后台；不重打 APK、不升 APP 版本号。
+
+### 文件计划
+- [x] `ui/app/assets/vendor/chroma.min.js`、`ui/app/assets/vendor/paper-shaders/*`（新增，本地自托管 + LICENSE/NOTICE）
+- [x] `ui/app/assets/glass.js`（新增）
+- [x] `ui/app/assets/app.css`（追加 `GUSI_V1050_LIQUID_GLASS` 层）
+- [x] `ui/app/index.html`、`ui/app/assets/gushi-motion.js`、`ui/app/assets/app.js`、`ui/dist/assets/gushi-motion.js`、`ui/app/sw.js`
+- [x] `tools/preview-v1050.mjs`、`android-native/.../V1050ContractTest.kt`（新增）与 V1045~V1049 SW 版本断言
+
+### 验证阶段出口（命令 + 实际输出）
+- `node tools/preview-v1050.mjs` → `SUMMARY pass=33 fail=0`。关键数据：`mode=webgl`、`chroma=true`；浅色 blue 皮肤派生 `#6677fa/#0089dd/#edc8fd`（deep `#00255c`），主色上文字白（对比度 4.51）→ 胶囊白字 `rgb(255,255,255)`；深色 `--accent #8AB4F8` 派生 `#a4b2fd/#51b0e1/#cab5d1`，`--g-on-accent #0b1220`（对比度 8.88）→ 导航字 `rgb(11,18,32)`；登录卡 `linear-gradient(165deg…) + blur(30px) saturate(1.5)`，登录画布 `2484×1669`；名言卡 `blur(22px)+gradient`；侧栏 `blur(26px) saturate(1.6)`；下载卡 `::after` 为 `conic-gradient(from Ndeg…)`；卡片 `radius 18px` 且 `shadow != none`；底栏 `blur(30px) saturate(1.7)`；全屏封面取色 `#2d4c60/#7185b0/#679696/#1b172c`、深色舞台 `rgb(7, 10, 20)`、转盘 `360×360`、极光画布 `2484×1669 @0.20`；切换玫瑰皮肤主色 `#FF83AC` 极光重派生 `#ff8a94`；设置分区 8 个 `blur(18px)+gradient+radius 20px, kbH=131`；FM 大卡 3×(220×124)、场景卡 2×(144×96) 且均玻璃；减少动效下三处速度全 0、静态帧仍在显示（canvas 有尺寸）、转盘 0.6s 内转 55.58°；390×844 无横向溢出、抽屉侧栏 300、底栏 `x=8 w=374`；无未捕获异常。
+- 回归：`preview-v1049.mjs` 18/18、`preview-v1048.mjs` 17/17、`preview-v1047.mjs` 17/17、`preview-v1046.mjs` 35/35、`preview-v1044.mjs` 37/37；`node ui/check-ids.js` → `unique selectors: 79 / missing in HTML: NONE`。
+- 截图：`tools/v1050-login-light.png`、`v1050-home-light.png`、`v1050-home-dark.png`、`v1050-settings-light.png`、`v1050-fm-light.png`、`v1050-full-light.png`、`v1050-full-dark.png`、`v1050-full-reduced.png`、`v1050-mobile-home.png`。
+- Android 单测：`./gradlew testDebugUnitTest --no-daemon --console=plain --max-workers=1` → `BUILD SUCCESSFUL`，44 个测试类 229 项全过（0 失败）。
+- 群晖部署：上传 `index.html`（`dc590ba72828`）、`sw.js`（`e739f0bc9760`）、`app.css`（`41df18b90ce2`）、`app.js`（`27ee76138a3b`）、`glass.js`（`e0bc113dfde4`）、`vendor/chroma.min.js`（`827fbb74ac74`）、`vendor/paper-shaders/*`、`ui/dist/assets/gushi-motion.js`（`866f2d915e03`），哈希全部一致；`docker build -t gusi-music:1.0.44 . && docker compose up -d --force-recreate` 成功；线上 `/`、`/assets/app.css`、`/assets/glass.js`、`/assets/vendor/chroma.min.js`、`/assets/vendor/paper-shaders/{shader-mount,shaders/mesh-gradient}.js`、`/sw.js` 均 200，`app.css` 含 `GUSI_V1050_LIQUID_GLASS`，`sw.js` 为 `gusi-v31`，首页含 `chroma.min.js`/`glass.js`。
+
+### DoD
+- 网页端完成一次全局材质与配色升级：主色唯一色源经 OKLCH 派生极光/玻璃/阴影/描边令牌并做对比度校验，登录页与全屏播放页有真实 WebGL 流体极光（随封面取色、减少动效静态帧、不可用时 CSS 降级），全站侧栏/卡片/底栏/浮层/设置区统一液态玻璃语言；一套代码同时覆盖浅色、深色、6 套皮肤、390×844 移动端；本地验收 33/33 + 回归 37/35/17/17/18 全过、单测 229/229，群晖线上哈希一致、`gusi-v31` 生效。

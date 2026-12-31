@@ -55,7 +55,7 @@ class V1049ContractTest {
     @Test
     fun cacheVersionAndPreviewContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v30", sw.contains("gusi-v30"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v31", sw.contains("gusi-v31"))
         assertTrue("存在 v1049 验收脚本", File("../../tools/preview-v1049.mjs").exists())
     }
 }
