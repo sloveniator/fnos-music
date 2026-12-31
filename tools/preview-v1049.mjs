@@ -235,21 +235,24 @@ try {
   check('点击底栏歌词按钮打开全屏播放器', await cdp.waitFor("!document.getElementById('lyric-full').hidden", 4000))
   await sleep(450)
   const disc1 = await cdp.eval(`(() => {
+    // v1.0.51 改版为参考图的「方形封套（整张封面）+ 黑胶（中心圆标显示同一张封面）」
     const img = document.getElementById('lf-disc-cover'); img.src = 'assets/icon.png'
+    const sleeve = document.getElementById('lf-sleeve-cover'); sleeve.src = 'assets/icon.png'
     const d = document.getElementById('lf-disc'), inner = document.querySelector('.lf-disc-inner'), hub = document.querySelector('.lf-disc-hub')
-    const dr = d.getBoundingClientRect(), ir = inner.getBoundingClientRect(), hr = hub.getBoundingClientRect()
+    const dr = d.getBoundingClientRect(), ir = inner.getBoundingClientRect(), hr = hub.getBoundingClientRect(), sr = sleeve.getBoundingClientRect()
     return { disc: [Math.round(dr.width), Math.round(dr.height)],
       inner: [Math.round(ir.width), Math.round(ir.height)],
+      sleeve: [Math.round(sr.width), Math.round(sr.height)],
       hub: [Math.round(hr.width)],
       radius: getComputedStyle(inner).borderRadius,
       animName: getComputedStyle(d).animationName,
       imgFit: getComputedStyle(img).objectFit,
-      srcOk: img.src.endsWith('assets/icon.png') }
+      srcOk: img.src.endsWith('assets/icon.png') && sleeve.src.endsWith('assets/icon.png') }
   })()`)
   await sleep(300)
   const discImg = await cdp.eval(`(() => { const i = document.getElementById('lf-disc-cover'); const r = i.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), complete: i.complete, natural: i.naturalWidth } })()`)
   console.log('DISC=' + JSON.stringify({ disc1, discImg }))
-  check('全屏转盘封面铺满圆盘（内层与图片≈360×360，中心孔仅 7%）', disc1.inner[0] >= disc1.disc[0] - 2 && disc1.inner[1] >= disc1.disc[1] - 2 && discImg.w >= 350 && discImg.h >= 350 && disc1.hub[0] <= 32 && disc1.imgFit === 'cover', JSON.stringify({ d: disc1, img: discImg }))
+  check('全屏封面可见：方形封套显示整张封面、黑胶中心圆标显示同一封面（参考图黑胶布局）', disc1.sleeve[0] >= 170 && disc1.sleeve[1] >= 170 && disc1.inner[0] >= 110 && disc1.inner[0] <= disc1.disc[0] * 0.5 && discImg.w >= 100 && discImg.h >= 100 && disc1.hub[0] <= 32 && disc1.imgFit === 'cover' && disc1.srcOk, JSON.stringify({ d: disc1, img: discImg }))
   check('转盘不再依赖 CSS animation（animation-name=none）', disc1.animName === 'none')
 
   // 模拟系统「减少动态效果」：CSS 动画会被压停，但 JS 驱动的转盘仍要转

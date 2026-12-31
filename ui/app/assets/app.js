@@ -20,11 +20,11 @@
 
   // 皮肤（v1.0.30）：仅覆盖品牌主色，浅/深色仍由 prefers-color-scheme 自动决定
   const SKINS = [
-    { id: 'teal', name: '青绿', swatch: '#00695C' },
-    { id: 'blue', name: '谷歌蓝', swatch: '#1A73E8' },
-    { id: 'indigo', name: '靛紫', swatch: '#3949AB' },
-    { id: 'rose', name: '玫瑰', swatch: '#B3265A' },
-    { id: 'amber', name: '琥珀', swatch: '#8A4B00' },
+    { id: 'teal', name: '青绿', swatch: '#00695C', dot: '#12B5A4' },
+    { id: 'blue', name: '谷歌蓝', swatch: '#1A73E8', dot: '#2F86FF' },
+    { id: 'indigo', name: '靛紫', swatch: '#3949AB', dot: '#5B6CFF' },
+    { id: 'rose', name: '玫瑰', swatch: '#B3265A', dot: '#FF5C8A' },
+    { id: 'amber', name: '琥珀', swatch: '#8A4B00', dot: '#F5A524' },
   ]
   // 默认主题：谷歌蓝（v1.0.44）。旧版本把默认 teal 写进了 gusi_skin，无法区分是否用户主动选择，
   // 因此升级后首次读取时把「未设置或 teal」一次性迁移到 Google Blue，此后完全尊重用户的选择。
@@ -46,6 +46,8 @@
     localStorage.setItem('gusi_skin', valid)
     // v1.0.50：皮肤切换后让 chroma 重新从 --accent 派生极光/玻璃令牌
     if (window.GusiGlass && window.GusiGlass.refreshPalette) window.GusiGlass.refreshPalette()
+    // v1.0.51：全屏播放页右上角的配色胶囊跟随选中态
+    syncLfSkins()
   }
   applySkin(readStoredSkin())
 
@@ -55,6 +57,35 @@
     if (text != null) n.textContent = text
     return n
   }
+
+  // v1.0.51：全屏播放页的皮肤色卡胶囊（参考图右上角的配色 pill，带选中对勾）
+  function syncLfSkins() {
+    const box = document.getElementById('lf-skins')
+    if (!box) return
+    const cur = document.documentElement.dataset.skin || 'teal'
+    box.querySelectorAll('.lf-skin').forEach((b) => {
+      const on = b.dataset.skin === cur
+      b.classList.toggle('on', on)
+      b.setAttribute('aria-pressed', on ? 'true' : 'false')
+    })
+  }
+  function buildLfSkins() {
+    const box = document.getElementById('lf-skins')
+    if (!box) return
+    box.innerHTML = ''
+    SKINS.forEach((s) => {
+      const b = el('button', 'lf-skin')
+      b.type = 'button'
+      b.dataset.skin = s.id
+      b.title = s.name
+      b.setAttribute('aria-label', s.name)
+      b.style.setProperty('--dot', s.dot || s.swatch)
+      b.addEventListener('click', () => applySkin(s.id))
+      box.appendChild(b)
+    })
+    syncLfSkins()
+  }
+  buildLfSkins()
 
   let toastTimer = null
   function toast(msg, isErr) {
@@ -4608,7 +4639,8 @@ kuwo.cn/playlist_detail/280301309</pre>
   function updateLfBg() {
     const bg = document.getElementById('lf-bg')
     const discCover = document.getElementById('lf-disc-cover')
-    if (!bg && !discCover) return
+    const sleeveCover = document.getElementById('lf-sleeve-cover')
+    if (!bg && !discCover && !sleeveCover) return
     const t = player.cur
     let url = 'assets/icon.png'
     if (t && t.kind === 'online') url = picProxy(t.pic) || 'assets/icon.png'
@@ -4617,6 +4649,11 @@ kuwo.cn/playlist_detail/280301309</pre>
     if (discCover) {
       discCover.src = url
       discCover.onerror = () => { discCover.src = 'assets/icon.png' }
+    }
+    // v1.0.51：封套正面用同一张封面（黑胶只留中心圆标）
+    if (sleeveCover) {
+      sleeveCover.src = url
+      sleeveCover.onerror = () => { sleeveCover.src = 'assets/icon.png' }
     }
     // v1.0.50：全屏播放页的极光背景与转盘环境光按封面取色（chroma OKLab 平均色）
     if (window.GusiGlass && window.GusiGlass.setCover) window.GusiGlass.setCover(url)
@@ -5212,6 +5249,9 @@ kuwo.cn/playlist_detail/280301309</pre>
       if (lfp) lfp.innerHTML = playing ? SVG.pause : SVG.play
       const eq = $('#np-eq')
       if (eq) eq.classList.toggle('on', playing)
+      // v1.0.51：全屏播放卡右上角的均衡器跟随播放/暂停
+      const deq = document.querySelector('.lf-dock-eq')
+      if (deq) deq.classList.toggle('is-paused', !playing)
       // UPGRADE_0019: CD 唱片随播放态旋转（v1049 起由 JS 驱动，绕开减少动效限制）
       syncDiscSpin(playing)
     },
@@ -5398,6 +5438,8 @@ kuwo.cn/playlist_detail/280301309</pre>
     pl.lyric = null
     pl.lyricIdx = -1
     $('#lf-title').textContent = track.name + ' - ' + (track.singer || '')
+    const dockTitle = document.getElementById('lf-dock-title')
+    if (dockTitle) dockTitle.textContent = track.name + ' · ' + (track.singer || '未知歌手')
     const body = $('#lf-body')
     body.innerHTML = ''
     let d

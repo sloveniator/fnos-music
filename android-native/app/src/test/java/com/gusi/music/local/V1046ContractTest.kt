@@ -42,9 +42,11 @@ class V1046ContractTest {
             ctrls.contains("id=\"np-love\"") && ctrls.contains("id=\"btn-mode\"") &&
                 ctrls.indexOf("id=\"np-love\"") < ctrls.indexOf("id=\"btn-mode\""))
         val lfBtns = index.substring(index.indexOf("<div class=\"lf-btns\">"), index.indexOf("</div>", index.indexOf("<div class=\"lf-btns\">")))
-        assertTrue("全屏喜欢键在控制条内且位于模式键之前",
+        // v1.0.51 按参考图重排全屏传输胶囊：模式 → 上一首 → 播放 → 下一首 → 喜欢 → 音效 / 音量
+        assertTrue("全屏喜欢键在控制条内且位于下一首之后、模式键之后",
             lfBtns.contains("id=\"lf-love\"") && lfBtns.contains("id=\"lf-mode\"") &&
-                lfBtns.indexOf("id=\"lf-love\"") < lfBtns.indexOf("id=\"lf-mode\""))
+                lfBtns.indexOf("id=\"lf-next\"") < lfBtns.indexOf("id=\"lf-love\"") &&
+                lfBtns.indexOf("id=\"lf-mode\"") < lfBtns.indexOf("id=\"lf-love\""))
         assertTrue("下载键仍在曲目信息区 / 全屏右上角动作区",
             index.indexOf("id=\"np-download\"") < index.indexOf("<div class=\"center\">") &&
                 index.contains("<span class=\"lf-acts\">") &&

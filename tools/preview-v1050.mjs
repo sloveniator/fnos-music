@@ -250,7 +250,7 @@ try {
   check('主色上的文字颜色经对比度校验（>=4.5:1）', home.palette.onAccentContrast >= 4.5 && home.palette.contrastWhite >= 4.5, JSON.stringify({ on: home.palette.onAccent, c: home.palette.onAccentContrast }))
   check('每日名言为玻璃卡 + 渐变图标块', /gradient/.test(home.quote.bg) && /blur/.test(home.quote.blur) && /gradient/.test(home.quote.iconBg) && home.quote.h > 60, JSON.stringify(home.quote))
   check('侧栏为玻璃材质（渐变 + 背景模糊）', /gradient/.test(home.sidebar.bg) && /blur/.test(home.sidebar.blur), JSON.stringify(home.sidebar))
-  check('选中导航为渐变玻璃药丸且文字用 --g-on-accent', /gradient/.test(home.navOn.bg) && home.navOn.color === 'rgb(255, 255, 255)' && home.onAccent.toLowerCase() === '#ffffff', JSON.stringify(home.navOn))
+  check('选中导航为实心品牌软胶囊且文字用 --g-on-accent', home.navOn.color === 'rgb(255, 255, 255)' && home.onAccent.toLowerCase() === '#ffffff', JSON.stringify(home.navOn))
   check('侧栏下载卡带流光描边（conic-gradient 伪元素）', /conic-gradient/.test(home.dl.after), home.dl.after)
   check('卡片为玻璃表面（渐变 + 描边 + 柔和投影）', /gradient/.test(home.card.bg) && home.card.shadow !== 'none' && parseFloat(home.card.radius) >= 14 && parseFloat(home.card.radius) <= 22, JSON.stringify(home.card))
   check('底栏改厚玻璃（blur 30px）', /blur\(30px\)/.test(home.player.blur), home.player.blur)

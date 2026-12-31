@@ -3541,3 +3541,400 @@ h2.page { font-weight: 700; letter-spacing: -.01em; }
   .gusi-aurora { display: block !important; }
 }
 /* ==== GUSI_V1050_LIQUID_GLASS_END ==== */
+
+/* ==== GUSI_V1051_FULLPLAYER_BEGIN ==== */
+/* v1.0.51 全屏播放页：唱片封套 + 黑胶唱片 + 错落的浮动玻璃控件
+   参考 Taste Skill「让唱片和控件错落排布」：左边方形封套（整张封面），
+   右边黑胶（沟槽 + 中心圆标 + 反光），右上角配色胶囊；
+   底部两张分离的浮卡：正在播放卡（标题 + 波形进度）与传输胶囊（品牌色大播放键）。 */
+:root { --g-brand: #1A73E8; }
+@media (prefers-color-scheme: dark) { :root { --g-brand: #8AB4F8; } }
+
+/* ---- 1) 舞台：左列加宽给唱片场景，右列歌词保持 ---- */
+@media (min-width: 901px) {
+  .lf-stage { grid-template-columns: minmax(420px, 50%) minmax(0, 1fr); }
+}
+.lf-disc-wrap { padding: 20px 12px 20px clamp(34px, 9%, 108px); overflow: visible; }
+.lf-disc-wrap::before {
+  inset: 0; margin: auto; width: min(400px, 64%); height: auto; aspect-ratio: 1;
+  background: radial-gradient(circle, color-mix(in srgb, var(--g-cover-2) 54%, transparent), transparent 66%);
+  filter: blur(34px); opacity: .85;
+}
+
+/* ---- 2) 封套：方形整张封面，微微倾斜压在黑胶后面 ---- */
+.lf-sleeve {
+  position: absolute; z-index: 1; left: clamp(32px, 6%, 60px); top: 50%;
+  width: clamp(184px, 44%, 300px); aspect-ratio: 1;
+  transform: translateY(-50%) rotate(-5.5deg); transform-origin: 50% 62%;
+  border-radius: 6px; overflow: hidden; background: #0c1019 center/cover no-repeat;
+  box-shadow:
+    0 44px 76px -28px rgba(0, 0, 0, .92),
+    0 16px 30px -16px rgba(0, 0, 0, .72),
+    0 0 0 1px rgba(255, 255, 255, .12);
+  transition: transform .6s cubic-bezier(.2, .8, .2, 1), box-shadow .6s ease;
+}
+.lf-sleeve img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lf-sleeve::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, .38) 0, rgba(0, 0, 0, .10) 8px, rgba(0, 0, 0, 0) 22px),
+    linear-gradient(118deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, 0) 36%);
+}
+.lf-sleeve::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .12) 0%, transparent 22%),
+    linear-gradient(0deg, rgba(0, 0, 0, .34) 0%, transparent 34%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10);
+}
+.lf-disc-wrap:hover .lf-sleeve { transform: translateY(-50%) rotate(-7deg) translateX(-5px); }
+
+/* ---- 3) 黑胶唱片：沟槽 + 反光 + 中心圆标（继续由 JS 驱动旋转） ---- */
+.lf-disc {
+  z-index: 2;
+  background:
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .055) 0 1px, rgba(0, 0, 0, 0) 1px 4px),
+    radial-gradient(circle at 50% 50%, #191c25 0 34%, #0c0e14 34% 48%, #15171f 48% 62%, #0a0c11 62% 76%, #13151c 76% 90%, #07090d 90% 100%);
+  box-shadow:
+    0 42px 84px -22px rgba(0, 0, 0, .88),
+    0 0 0 1px rgba(255, 255, 255, .14),
+    0 0 110px -22px color-mix(in srgb, var(--g-cover-2) 74%, transparent),
+    inset 0 0 44px rgba(0, 0, 0, .42);
+}
+.lf-disc::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 1;
+  background: conic-gradient(from 18deg,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, .14) 24deg,
+    rgba(150, 200, 255, .12) 44deg,
+    rgba(255, 176, 222, .10) 60deg,
+    rgba(255, 255, 255, 0) 86deg,
+    rgba(255, 255, 255, 0) 360deg);
+  mix-blend-mode: screen;
+}
+.lf-disc-label { display: none; }
+.lf-disc::after {
+  inset: 0; border-radius: 50%; pointer-events: none; z-index: 3;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 0 87%, rgba(0, 0, 0, .52) 100%),
+    linear-gradient(135deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, 0) 34%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+/* 中心圆标：整张封面缩进圆标里，外圈一道亮边与压印阴影 */
+.lf-disc-inner {
+  position: absolute; inset: auto; left: 50%; top: 50%;
+  width: 38%; height: 38%; margin: -19% 0 0 -19%;
+  border-radius: 50%; overflow: hidden; background: #0c0f16; z-index: 1;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .22),
+    0 0 0 5px rgba(0, 0, 0, .32),
+    inset 0 0 18px rgba(0, 0, 0, .45);
+}
+.lf-disc-inner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 中心轴孔：金属圈 + 深孔，像真唱片的小孔 */
+.lf-disc-hub {
+  width: 5.5%; height: 5.5%; z-index: 4;
+  background: radial-gradient(circle, #04060b 0 34%, #cfd8e6 36% 58%, #7c8798 60% 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .55), 0 2px 5px rgba(0, 0, 0, .5), inset 0 0 3px rgba(0, 0, 0, .6);
+}
+.lyric-full:hover .lf-disc {
+  box-shadow:
+    0 46px 92px -22px rgba(0, 0, 0, .9),
+    0 0 0 1px rgba(255, 255, 255, .18),
+    0 0 130px -18px color-mix(in srgb, var(--g-cover-2) 84%, transparent),
+    inset 0 0 44px rgba(0, 0, 0, .38);
+}
+
+/* ---- 4) 右上角皮肤色卡胶囊（参考图配色 pill） ---- */
+.lf-skins {
+  position: absolute; top: 10px; right: 6px; z-index: 5;
+  display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 99px;
+  background: rgba(16, 22, 36, .55);
+  border: 1px solid rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .30);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+  box-shadow: 0 16px 34px -16px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .24);
+}
+.lf-skin {
+  position: relative; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; flex-shrink: 0;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 48%),
+    var(--dot, #2F86FF);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), 0 2px 6px rgba(0, 0, 0, .38);
+  transition: transform .2s cubic-bezier(.2, .9, .3, 1.4), box-shadow .2s ease;
+}
+.lf-skin:hover { transform: scale(1.12); }
+.lf-skin.on {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), 0 0 16px var(--dot, #2F86FF), inset 0 0 0 1px rgba(255, 255, 255, .42);
+}
+.lf-skin.on::after {
+  content: ""; position: absolute; left: 50%; top: 46%; width: 7px; height: 4px;
+  border-left: 2px solid #fff; border-bottom: 2px solid #fff;
+  transform: translate(-50%, -50%) rotate(-45deg);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55));
+}
+
+/* ---- 5) 底部悬浮控件：正在播放卡 + 传输胶囊 ---- */
+.lyric-full::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: clamp(190px, 36vh, 340px);
+  pointer-events: none; z-index: 0;
+  background: linear-gradient(0deg, rgba(4, 7, 14, .88) 0%, rgba(4, 7, 14, .48) 46%, transparent 100%);
+}
+#lf-title { display: none; }
+.lf-ctrls {
+  z-index: 3; align-items: center; gap: 10px;
+  padding: 0 14px calc(var(--safe-bottom) + 18px);
+  background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.lf-card {
+  width: min(620px, 100%); padding: 13px 16px 10px; border-radius: 24px;
+  background: linear-gradient(158deg, rgba(32, 42, 64, .68) 0%, rgba(12, 17, 30, .84) 100%);
+  border: 1px solid rgba(255, 255, 255, .14); border-top-color: rgba(255, 255, 255, .28);
+  -webkit-backdrop-filter: blur(26px) saturate(1.55); backdrop-filter: blur(26px) saturate(1.55);
+  box-shadow: 0 28px 56px -22px rgba(0, 0, 0, .82), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.lf-dock-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 4px 4px; }
+.lf-dock-title {
+  min-width: 0; font-size: 13.5px; font-weight: 600; color: #F5F8FF; letter-spacing: .01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lf-dock-eq { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 13px; flex-shrink: 0; }
+.lf-dock-eq i {
+  width: 2.5px; height: 100%; border-radius: 2px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--g-brand) 50%, #fff), var(--g-brand));
+  transform-origin: bottom; animation: lf-eq .8s ease-in-out infinite alternate;
+}
+.lf-dock-eq i:nth-child(2) { animation-duration: .62s; animation-delay: -.22s; }
+.lf-dock-eq i:nth-child(3) { animation-duration: .74s; animation-delay: -.4s; }
+.lf-dock-eq.is-paused i { animation-play-state: paused; transform: scaleY(.34); }
+@keyframes lf-eq { from { transform: scaleY(.34); } to { transform: scaleY(1); } }
+
+/* 波形进度：固定 81×36 的柱状 mask 重复铺开，填充层与底槽共用 ⇒ 对齐；白色播放头竖线 */
+.lyric-full {
+  --lf-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='81' height='36' viewBox='0 0 81 36'%3E%3Cg fill='%23000'%3E%3Crect x='0' y='13' width='4' height='10' rx='2'/%3E%3Crect x='9' y='9' width='4' height='18' rx='2'/%3E%3Crect x='18' y='4' width='4' height='28' rx='2'/%3E%3Crect x='27' y='12' width='4' height='12' rx='2'/%3E%3Crect x='36' y='1' width='4' height='34' rx='2'/%3E%3Crect x='45' y='7' width='4' height='22' rx='2'/%3E%3Crect x='54' y='11' width='4' height='14' rx='2'/%3E%3Crect x='63' y='5' width='4' height='26' rx='2'/%3E%3Crect x='72' y='10' width='4' height='16' rx='2'/%3E%3C/g%3E%3C/svg%3E");
+}
+.lf-card .lf-seek { width: 100%; max-width: none; margin: 0; }
+.lf-card .time { width: auto; min-width: 36px; font-size: 11px; color: rgba(230, 238, 255, .62); }
+#lf-seek {
+  height: 36px; padding: 0; background-clip: border-box; border-radius: 0;
+  background-color: rgba(226, 234, 255, .22); background-image: none; box-shadow: none;
+  -webkit-mask-image: var(--lf-wave); mask-image: var(--lf-wave);
+  -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x;
+  -webkit-mask-position: left center; mask-position: left center;
+  -webkit-mask-size: 81px 36px; mask-size: 81px 36px;
+}
+#lf-seek-fill {
+  border-radius: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--g-brand) 58%, #fff), var(--g-brand));
+  box-shadow: none;
+}
+#lf-seek .seek-knob {
+  right: -1.5px; width: 3px; height: 26px; border-radius: 99px; opacity: 1;
+  transform: translateY(-50%) scale(1);
+  background: #fff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--g-brand) 42%, transparent), 0 0 16px rgba(255, 255, 255, .85);
+}
+
+/* 传输胶囊：乳白磨砂 pill（参考图的白色控制条），品牌色大播放键 */
+.lf-btns {
+  position: relative; width: fit-content; max-width: calc(100vw - 24px); margin: 0 auto;
+  padding: 8px 16px; border-radius: 99px; gap: 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .97) 0%, rgba(233, 238, 249, .88) 100%);
+  border: 1px solid rgba(255, 255, 255, .8); border-bottom-color: rgba(192, 202, 220, .55);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow:
+    0 28px 54px -20px rgba(0, 0, 0, .82),
+    0 8px 18px -10px rgba(0, 0, 0, .55),
+    inset 0 1px 0 rgba(255, 255, 255, .95);
+}
+.lf-btns .icon-btn { color: #131a2a; }
+.lf-btns .icon-btn:hover { color: #0a1020; background: rgba(10, 16, 32, .08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); }
+.lf-btns .icon-btn.on { color: var(--g-brand); }
+.lf-btns .lf-sep {
+  width: 1px; height: 22px; margin: 0 4px; align-self: center; flex-shrink: 0;
+  background: linear-gradient(180deg, transparent, rgba(15, 22, 40, .20), transparent);
+}
+.lf-btns .vol-wrap input { accent-color: var(--g-brand); }
+.lf-btns .icon-btn.play {
+  color: var(--g-on-accent, #fff);
+  background:
+    radial-gradient(120% 100% at 32% 2%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(140deg, color-mix(in srgb, var(--g-brand) 84%, #fff) 0%, var(--g-brand) 56%, color-mix(in srgb, var(--g-brand) 74%, var(--g-aurora-2)) 100%);
+  box-shadow:
+    0 16px 30px -10px color-mix(in srgb, var(--g-brand) 60%, transparent),
+    0 6px 12px -6px rgba(0, 0, 0, .42),
+    inset 0 1px 0 rgba(255, 255, 255, .48),
+    inset 0 -3px 8px rgba(0, 0, 0, .16);
+}
+.lf-btns .icon-btn.play:hover {
+  color: var(--g-on-accent, #fff); filter: brightness(1.06);
+  background:
+    radial-gradient(120% 100% at 32% 2%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 54%),
+    linear-gradient(140deg, color-mix(in srgb, var(--g-brand) 84%, #fff) 0%, var(--g-brand) 56%, color-mix(in srgb, var(--g-brand) 74%, var(--g-aurora-2)) 100%);
+}
+.lf-btns .icon-btn.play svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .22)); }
+
+@media (min-width: 901px) {
+  /* 参考图的错落节奏：唱片在左、控件沿右下 cascading，而不是全宽居中排成页脚 */
+  .lf-ctrls { align-items: flex-end; padding-right: clamp(24px, 4vw, 56px); }
+  .lf-btns { transform: none; margin: 0; gap: 10px; padding: 9px 18px; }
+  .lf-btns .icon-btn { width: 46px; height: 46px; }
+  .lf-btns .icon-btn.play { width: 64px; height: 64px; }
+  .lf-btns .icon-btn.play svg { width: 26px; height: 26px; }
+  .lf-btns .vol-wrap input { width: 96px; }
+  .lf-btns .icon-btn svg { width: 22px; height: 22px; }
+  .lf-card { padding: 14px 18px 10px; border-radius: 26px; }
+  .lf-dock-title { font-size: 14px; }
+  .lf-ctrls { gap: 12px; padding: 0 20px calc(var(--safe-bottom) + 22px); }
+}
+@media (max-width: 900px) {
+  .lf-disc-wrap { padding: 6px 6px 4px 16px; }
+  .lf-sleeve { left: 22px; width: clamp(118px, 37%, 172px); border-radius: 5px; }
+  .lf-skins { top: 2px; right: 4px; padding: 5px 8px; gap: 6px; }
+  .lf-skin { width: 22px; height: 22px; }
+  .lf-skin.on::after { width: 6px; height: 3.5px; }
+  .lf-ctrls { gap: 8px; padding: 0 10px calc(var(--safe-bottom) + 12px); }
+  .lf-card { width: 100%; padding: 10px 12px 6px; border-radius: 20px; }
+  .lf-dock-title { font-size: 12.5px; }
+  .lf-card .time { min-width: 32px; font-size: 10.5px; }
+  #lf-seek { height: 32px; -webkit-mask-size: 72px 32px; mask-size: 72px 32px; }
+  #lf-seek .seek-knob { height: 22px; }
+  .lf-btns { padding: 6px 10px; gap: 4px; }
+  .lf-btns .lf-sep { display: none; }
+}
+@media (max-width: 480px) {
+  .lf-sleeve { width: clamp(96px, 36%, 138px); left: 20px; }
+  .lf-skins { gap: 5px; padding: 4px 7px; }
+  .lf-skin { width: 20px; height: 20px; }
+  .lf-dock-eq { height: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-sleeve, .lf-skin { transition: none; }
+  .lf-disc-wrap:hover .lf-sleeve { transform: translateY(-50%) rotate(-5.5deg); }
+  .lf-dock-eq i { animation: none; transform: scaleY(.86); }
+  .lf-dock-eq i:nth-child(2) { transform: scaleY(1); }
+  .lf-dock-eq i:nth-child(3) { transform: scaleY(.6); }
+  .lf-dock-eq.is-paused i { transform: scaleY(.34); }
+}
+/* ==== GUSI_V1051_FULLPLAYER_END ==== */
+
+/* ==== GUSI_V1052_JELLY_UNIFY_BEGIN ==== */
+/* v1.0.52 全站控件画风统一为参考图的「软 3D 果冻」风格：
+   - 主按钮/播放键：品牌色实心（不再蓝白玻璃渐变），纯色圆形，顶部 1px 内高光 + 底部暗边，
+     投影是「贴地软影 + 品牌色弥散」两段，像一枚软胶/果冻圆片；
+   - 上一首/下一首/收藏/音效等：纯色线条图标（无按钮底），hover 才浮起淡底；
+   - 左侧导航选中态、设置按钮/开关/皮肤色卡：同一套实心软胶囊语言，
+     去掉蓝白渐变与厚重 glow，改用「白底软胶囊 + 品牌色高亮 + 内高光」。 */
+
+/* ---------- 0) 统一软影/内高光令牌（浅色） ---------- */
+:root {
+  --g-jelly-hi: rgba(255, 255, 255, .92);      /* 顶部内高光 */
+  --g-jelly-lo: rgba(15, 23, 42, .10);          /* 底部暗边 */
+  --g-jelly-shadow: 0 10px 24px -12px rgba(15, 23, 42, .34), 0 3px 8px -4px rgba(15, 23, 42, .22);
+  --g-jelly-brand-shadow: 0 10px 22px -10px color-mix(in srgb, var(--accent) 55%, transparent), 0 3px 7px -3px rgba(15, 23, 42, .30);
+}
+
+/* ---------- 1) 播放键：品牌色实心圆（底栏 + 全屏共用） ---------- */
+#player .icon-btn.play,
+.lf-btns .icon-btn.play {
+  color: var(--g-on-accent, #fff);
+  background: var(--accent);
+  border: none;
+  box-shadow:
+    var(--g-jelly-brand-shadow),
+    inset 0 1.5px 0 var(--g-jelly-hi),
+    inset 0 -3px 7px color-mix(in srgb, var(--accent) 60%, #000 8%);
+  text-shadow: none;
+}
+#player .icon-btn.play svg,
+.lf-btns .icon-btn.play svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .22)); }
+@media (hover: hover) and (pointer: fine) {
+  #player .icon-btn.play:hover,
+  .lf-btns .icon-btn.play:hover {
+    filter: brightness(1.05);
+    background: var(--accent);
+    box-shadow:
+      0 12px 26px -10px color-mix(in srgb, var(--accent) 60%, transparent), 0 3px 8px -3px rgba(15, 23, 42, .30),
+      inset 0 1.5px 0 var(--g-jelly-hi),
+      inset 0 -3px 7px color-mix(in srgb, var(--accent) 60%, #000 8%);
+  }
+}
+#player .icon-btn.play:active,
+.lf-btns .icon-btn.play:active {
+  transform: scale(.94); filter: brightness(.96);
+  box-shadow:
+    0 4px 10px -6px color-mix(in srgb, var(--accent) 50%, transparent),
+    inset 0 1px 0 var(--g-jelly-hi),
+    inset 0 2px 6px color-mix(in srgb, var(--accent) 55%, #000 14%);
+}
+
+/* ---------- 2) 上一首/下一首等线条图标：纯色无底，hover 淡底 ---------- */
+#player .ctrls .icon-btn:not(.play),
+#player .right .icon-btn:not(.play),
+.lf-btns .icon-btn:not(.play) {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  #player .ctrls .icon-btn:not(.play):hover,
+  #player .right .icon-btn:not(.play):hover,
+  .lf-btns .icon-btn:not(.play):hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    box-shadow: inset 0 1px 0 var(--g-jelly-hi);
+  }
+}
+.lf-btns .icon-btn.on { color: var(--accent); }
+
+/* ---------- 3) 左侧导航选中态：实心品牌软胶囊（去蓝白渐变） ---------- */
+.nav a.on {
+  color: var(--g-on-accent);
+  background: var(--accent);
+  border: 1px solid transparent;
+  box-shadow:
+    var(--g-jelly-brand-shadow),
+    inset 0 1.5px 0 var(--g-jelly-hi),
+    inset 0 -2px 6px color-mix(in srgb, var(--accent) 60%, #000 10%);
+  font-weight: 650;
+}
+.nav a.on::before { display: none; }
+.nav a.on svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .20)); }
+
+/* ---------- 4) 设置按钮：软胶囊，primary 用品牌色实心 ---------- */
+.btn.primary, .login-card button, .dlg-btns .primary {
+  color: var(--g-on-accent);
+  background: var(--accent);
+  border: 1px solid transparent;
+  box-shadow:
+    var(--g-jelly-brand-shadow),
+    inset 0 1.5px 0 var(--g-jelly-hi),
+    inset 0 -2px 6px color-mix(in srgb, var(--accent) 60%, #000 10%);
+}
+.btn.primary:hover, .login-card button:hover { filter: brightness(1.05); }
+
+/* ---------- 5) 皮肤色卡与开关：实心高亮（去渐变 + 厚 ring） ---------- */
+.skin-swatch.on {
+  color: var(--text);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--g-panel-strong));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), inset 0 1px 0 var(--g-jelly-hi);
+}
+.set-toggle input:checked ~ .set-toggle-track {
+  background: var(--accent);
+  box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 1px 0 var(--g-jelly-hi);
+}
+
+/* ---------- 6) 深色主题：内高光/暗边随深色玻璃微调 ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --g-jelly-hi: rgba(255, 255, 255, .30);
+    --g-jelly-lo: rgba(0, 0, 0, .34);
+    --g-jelly-shadow: 0 12px 26px -12px rgba(0, 0, 0, .7), 0 3px 8px -4px rgba(0, 0, 0, .5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #player .icon-btn.play, .lf-btns .icon-btn.play { transition: none; }
+}
+/* ==== GUSI_V1052_JELLY_UNIFY_END ==== */

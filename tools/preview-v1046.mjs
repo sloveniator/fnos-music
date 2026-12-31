@@ -248,7 +248,8 @@ try {
   console.log('LOVE=' + JSON.stringify(lovePos))
   check('底栏喜欢键位于控制区且在模式键左侧', lovePos.npLoveInCtrls && lovePos.npLove.x + lovePos.npLove.w <= lovePos.mode.x + 2, JSON.stringify(lovePos))
   check('底栏下载键仍在曲目信息区', lovePos.npDlInNp)
-  check('全屏喜欢键位于控制条且在模式键左侧', lovePos.lfLoveInBtns && lovePos.lfLove.x + lovePos.lfLove.w <= lovePos.lfMode.x + 2, JSON.stringify({ love: lovePos.lfLove, mode: lovePos.lfMode }))
+  // v1.0.51 按参考图重排传输胶囊（模式 → 上一首 → 播放 → 下一首 → 喜欢 → 音效/音量）
+  check('全屏喜欢键位于控制条、排在下一首之后（参考图传输胶囊顺序）', lovePos.lfLoveInBtns && lovePos.lfLove.x >= lovePos.lfMode.x + lovePos.lfMode.w, JSON.stringify({ love: lovePos.lfLove, mode: lovePos.lfMode }))
   check('全屏下载键保留在右上角动作区', lovePos.lfDlInActs)
   await cdp.eval("document.getElementById('lyric-full').hidden = true; true")
   await sleep(200)
@@ -356,7 +357,7 @@ try {
     const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.width)] }
     return { love: r(document.getElementById('lf-love')), mode: r(document.getElementById('lf-mode')), sfx: !!document.getElementById('lf-sfx') }
   })()`)
-  check('移动端全屏播放页喜欢在模式左侧、含音效键', lfLovePos.sfx && lfLovePos.love[0] + lfLovePos.love[1] <= lfLovePos.mode[0] + 2, JSON.stringify(lfLovePos))
+  check('移动端全屏播放页喜欢在传输键之后、含音效键', lfLovePos.sfx && lfLovePos.love[0] >= lfLovePos.mode[0] + lfLovePos.mode[1], JSON.stringify(lfLovePos))
   await cdp.click('#lf-sfx')
   await sleep(300)
   const mSfx = await cdp.eval(`(() => { const p = document.getElementById('sfx-panel'); const r = p.getBoundingClientRect(); return { hidden: p.hidden, x: Math.round(r.x), w: Math.round(r.width), bottom: Math.round(r.bottom), vw: innerWidth, vh: innerHeight } })()`)

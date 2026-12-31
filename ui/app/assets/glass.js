@@ -88,6 +88,7 @@
     set('--g-aurora-2', out.aurora2)
     set('--g-aurora-3', out.aurora3)
     set('--g-deep', out.deep)
+    set('--g-brand', out.accent)
     set('--g-on-accent', out.onAccent)
     set('--g-glow', out.glow)
     set('--g-shadow-tint', out.shadowTint)

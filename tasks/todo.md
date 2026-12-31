@@ -5570,3 +5570,35 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 网页端完成一次全局材质与配色升级：主色唯一色源经 OKLCH 派生极光/玻璃/阴影/描边令牌并做对比度校验，登录页与全屏播放页有真实 WebGL 流体极光（随封面取色、减少动效静态帧、不可用时 CSS 降级），全站侧栏/卡片/底栏/浮层/设置区统一液态玻璃语言；一套代码同时覆盖浅色、深色、6 套皮肤、390×844 移动端；本地验收 33/33 + 回归 37/35/17/17/18 全过、单测 229/229，群晖线上哈希一致、`gusi-v31` 生效。
+
+
+## 第八十三阶段：全站控件画风统一 —— 软 3D 果冻风格（v1051 + v1052）
+
+### 一句话根因
+v1050 把全站做成了「蓝白玻璃渐变」语言（导航选中态/播放键/主按钮都是 accent→aurora 渐变 + 厚 glow），
+但 v1051 新做的全屏波形进度卡是「纯色哑光深卡 + 品牌色波形」，两者画风冲突：一边渐变玻璃、一边纯色软胶。
+主人指出「新音乐进度条很好，但原有上一首/下一首还是蓝白玻璃特效，与进度条完全不符」。
+
+### 决策记录
+- 参考图（halfxai 液态玻璃站点的软 3D 果冻播放器）确立统一目标：**白/浅色软胶囊 + 饱和品牌色实心主按钮 + 纯色线条图标 + 内高光/贴地软影**，去蓝白渐变与厚重外发光。
+- 分两步：
+  1. **v1051（全屏播放页「唱片与控件错落」）**：左方形封套（整张封面）+ 右黑胶（沟槽 + 反光 + 中心圆标缩封面 + 轴孔）+ 右上皮肤色卡胶囊；底部拆「正在播放卡（标题 + 均衡器 + 波形进度）+ 乳白传输胶囊（品牌大播放键）」；`--g-brand` 令牌随皮肤派生。
+  2. **v1052（全站控件统一为软 3D 果冻）**：`#player .icon-btn.play` / `.lf-btns .icon-btn.play` 改为 `background: var(--accent)` 实心圆（`--g-on-accent` 图标）；上一首/下一首/收藏/音效改为纯色线条图标（无底，hover 才淡底）；`.nav a.on` 改实心品牌软胶囊（去渐变、去竖条 ::before）；`.btn.primary`、`.skin-swatch.on`、`.set-toggle` 开关改实心品牌高亮；新增 `--g-jelly-hi/lo/shadow/brand-shadow` 浅深两套令牌。
+- 不做：不改几何尺寸（侧栏 238/72、底栏起点、FM 220×124/144×96、转盘 360、设置速查条 ≤140、播放键 46/64px 均沿用）；不重打 APK、不升版本号；SW 仍 `gusi-v31`。
+- 契约迁移：v1049「转盘封面铺满圆盘」改为「方形封套 + 中心圆标显示同一封面」；v1046「喜欢在模式左侧」改为「喜欢在下一首之后（参考图传输顺序）」；v1050「导航渐变玻璃药丸」改为「实心品牌软胶囊」；v1051「播放键渐变」改为「品牌色实心」；新增 `V1051ContractTest`、`V1052ContractTest`。
+
+### 文件计划
+- [x] `ui/app/index.html`（全屏页加 `lf-sleeve`/`lf-skins`/`lf-card`/`lf-dock-*`/`lf-sep`/波形 `seek-knob`）
+- [x] `ui/app/assets/app.js`（`buildLfSkins`/`syncLfSkins`、封套封面同步、`lf-dock-title`、`lf-dock-eq` 播放态）
+- [x] `ui/app/assets/glass.js`（`--g-brand` 令牌）
+- [x] `ui/app/assets/app.css`（`GUSI_V1051_FULLPLAYER` + `GUSI_V1052_JELLY_UNIFY`）
+- [x] `tools/preview-v1051.mjs`（18 项，新增）、`tools/preview-v1050/v1046/v1049.mjs`（断言口径迁移）
+- [x] `android-native/.../V1051ContractTest.kt`、`V1052ContractTest.kt`（新增）、`V1046ContractTest.kt`（传输顺序迁移）
+
+### 验证阶段出口
+- `node tools/preview-v1051.mjs` → `SUMMARY pass=18 fail=0`；`preview-v1050` 33/33；回归 `v1049` 18/18、`v1048` 17/17、`v1047` 17/17、`v1046` 35/35、`v1044` 37/37；`node ui/check-ids.js` → 79 / NONE。
+- Android 单测 `BUILD SUCCESSFUL`：46 个测试类 235 项全过（0 失败）。
+- 群晖：`index.html` `9fb827d6`、`app.css` `15eadcdc`、`app.js` `cd631851`、`glass.js` `5159e85f` 哈希一致；`docker build gusi-music:1.0.44 && compose up --force-recreate` 成功；线上 `app.css` md5 与本地一致且含 `GUSI_V1051_FULLPLAYER` + `GUSI_V1052_JELLY_UNIFY`。
+
+### DoD
+- 全站控件画风统一：主按钮/播放键一律品牌色实心（无蓝白玻璃渐变），上一首/下一首/收藏/音效为纯色线条图标，导航选中态/设置 primary/皮肤色卡/开关同为实心软胶囊 + 内高光贴地软影；全屏播放页升级为「封套 + 黑胶 + 皮肤色卡 + 波形播放卡 + 白色传输胶囊」的错落布局；浅/深/6 皮肤/移动端一致；本地 18+33 与回归全过、单测 235/235、群晖上线哈希一致。
