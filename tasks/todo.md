@@ -5311,12 +5311,18 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 - 不做：不递增版本号（无新代码变更）；不重新签名同版本包；不改任何生产代码。
 
 ### 文件计划
-- [ ] `tools/logo-v1045/*.png`、`tools/logo-v1045/sheet.miora`、`拉取GitHub项目进行安卓开发.miora`：仅归档评审产物。
+- [x] `tools/logo-v1045/*.png`、`tools/logo-v1045/sheet.miora`、`拉取GitHub项目进行安卓开发.miora`：仅归档评审产物。
 - 不改：所有生产代码、图标、版本号、发布 APK 与清单。
 
-### 验证阶段出口（待填实际命令与输出）
-- `git push origin android-native` 后本地与远端 SHA 一致。
-- SSH 群晖核对容器镜像 `gusi-music:1.0.44` 与端口映射；线上 `/api/app/latest`、`/api/app/download` 整包哈希、关键静态资源哈希、`/`、`/admin/`、`/api/quotes/daily` 状态码。
+### 实现阶段出口（diff）
+- 归档提交 `2214c14`：`tools/logo-v1045/` 下 9 个预览/源图 PNG、`sheet.miora` 与根目录评审画布 `.miora`、`tasks/todo.md` 第七十五阶段记录；生产文件零改动，版本仍为 1.0.44 / code 45，`release/gusi-music-latest.apk` 与 `latest.json` 未重新生成。
+
+### 验证阶段出口（命令 + 实际输出）
+- GitHub：`GS_PROXY_HOST=83.229.123.67 GS_PROXY_PORT=250 GS_PROXY_USER=root ... python tools/git-push-via-proxy.py origin android-native` → `9d3c255..2214c14 android-native -> android-native`；`git ls-remote origin refs/heads/android-native` = `2214c14c3d67f3d206cfbda1d8146089da290706` = `git rev-parse HEAD`。
+- 群晖：`docker ps` → `gusi-music|gusi-music:1.0.44|Up 4 hours`；`docker images` 有 `gusi-music:1.0.44 b91200ab1a15 195MB`；`docker port gusi-music 43000` → `0.0.0.0:43000`、`[::]:43000`；容器内 `/app/apk/gusi-music-latest.apk` SHA-256 = `e0a162ce19b7185ae84d3feccd4c2ce73cf86b593aef03208aaa6342f26d3d34`，`/app/apk/latest.json` 为 45 / 1.0.44 / 6916779。
+- 线上整包：`curl -sS -m 120 -L --retry 2 -o /tmp/gusi-dl-check.apk https://music.slceleto.eu.org/api/app/download` → `curl_exit=0`、6,916,779B、SHA-256 同上（首轮中途断流为传输层抖动，重试后完整）。
+- 线上页面与资源：`/` 200 17116B、`/admin/` 200 15040B、`/api/quotes/daily` 200 242B、`/sw.js` 200 含 `gusi-v25`、`/assets/icon.png` `c89ddaef`、`/assets/icon-192.png` `da15f6d9`、`/assets/icon-512.png` `7ce4a7e2`、`/favicon.ico` 与 `/admin/assets/icon.png` `c89ddaef`，均与本地文件一致。
+- 不重打同版本 APK 的理由：源与包一致（工作区生产文件相对 `9d3c255` 无改动、发布脚本与 `latest.json` 指向同一哈希），重打会生成同 versionCode 不同字节，导致已升级到 code 45 的设备无法据 versionCode 识别且清单哈希与已分发包不一致。
 
 ### DoD
-- 工作区干净且远端与本地一致；群晖运行 1.0.44 且下载整包哈希与签名包一致；无需重打同版本 APK 的理由已记录。
+- 工作区干净且远端与本地一致（`2214c14`）；群晖运行 `gusi-music:1.0.44` 且容器内与线上整包 SHA-256 同签名包一致；页面/后台/接口/图标/sw 全部验收通过；同版本不重打的理由已记录。
