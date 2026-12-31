@@ -5326,3 +5326,26 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 工作区干净且远端与本地一致（`2214c14`）；群晖运行 `gusi-music:1.0.44` 且容器内与线上整包 SHA-256 同签名包一致；页面/后台/接口/图标/sw 全部验收通过；同版本不重打的理由已记录。
+
+## 第七十六阶段：重置古四音乐网页账号 Slceleto 密码
+
+### 一句话根因
+古四音乐的 `Slceleto` 是网页自助注册账号（账户权威在 `data/gusi.db` 的 `accounts` 表，密码为 scrypt 加盐哈希，用户数据目录 `data/users/slceleto_9c388f` 仅存播放列表/不喜欢记录），并非 DSM 系统账号；需走管理后台的重置密码接口重新加盐哈希，而不是直接改库。
+
+### 决策记录
+- 已确认事实：`server/src/admin/admin.ts` 的 `POST /admin/api/users/<name>/password` 对网页注册用户调用 `setRegisteredPassword`（重新加盐 scrypt 后单条 UPDATE）并 `dropUserSessions`；`/web/login` 以 `verifyPassword` 校验 `accounts` 表。
+- 关键事实：后台用户列表实际只有 `slceleto`（`source: web`，全小写注册名），`accounts.name` 精确匹配且区分大小写（`WHERE name = ?`），所以重置必须对 `slceleto` 执行；用 `Slceleto` 调用会因查不到账号而失败。
+- 做：管理员登录线上 `/admin/login` → 校验用户列表 → 调用 `POST /admin/api/users/slceleto/password` 设为 `Wcnm1314.00` → 以 `slceleto` / `Wcnm1314.00` 调 `/web/login` 验证，旧会话被 `dropUserSessions` 清理。
+- 不做：不改 DSM 系统账号密码；不改大小写不敏感的登录逻辑；不改代码/版本/容器；不直接编辑 SQLite。
+
+### 文件计划
+- [x] 无代码改动；仅线上管理接口操作，记录写入 `tasks/todo.md`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `POST /admin/login`（`Wcnm1314.00`）→ 200，取得 token。
+- `GET /admin/api/users` → 200，`[('slceleto', 'web')]`；首次用 `Slceleto` 重置未执行（列表无此名），确认实际注册名为小写。
+- `POST /admin/api/users/slceleto/password` `{"password":"Wcnm1314.00"}` → 200 `{"success": true}`。
+- `POST /web/login` `{"name":"slceleto","password":"Wcnm1314.00"}` → 200 返回 token/name；`name: "Slceleto"` → 401（用户名区分大小写，需用 `slceleto` 登录）。
+
+### DoD
+- 古四音乐网页账号 `slceleto` 已可用 `Wcnm1314.00` 登录（旧密码失效、旧会话已清理）；登录名实际为全小写 `slceleto`；未影响其他账号与容器运行。
