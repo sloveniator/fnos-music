@@ -36,6 +36,7 @@
   --cover-b: #D1D1D6;
   --player-h: 78px;
   --player-lift: 0px;
+  --side-w: 238px;          /* 桌面端侧栏当前宽度：底栏左边界与之联动（V1047） */
   --radius: 14px;
   --radius-group: 14px;
   --radius-control: 10px;
@@ -2717,15 +2718,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 @media (min-width: 901px) {
   .side-toggle { display: inline-flex; }
-  /* 有底栏时把底栏放到壳层下方（而非 fixed 通栏盖住侧栏与主区），侧栏账号脚永远在底栏上方 */
-  body.has-player .shell { height: calc(100% - var(--player-h)); }
+  /* V1047：底栏只铺右侧主区，左侧导航栏保持全高到底，不再被底栏横向切走。
+     --side-w 与 .sidebar 宽度同源（流式 --sidebar-w / 折叠态 72px），底栏 left 跟着过渡。 */
+  :root { --side-w: var(--sidebar-w); }
+  body.side-collapsed { --side-w: 72px; }
+  .player { left: var(--side-w); transition: left .22s var(--ease-out, ease); }
+  /* 侧栏整高到底；主区滚动区仍止于底栏上沿（滚动条不被底栏压住），底部留白改由本规则给 */
+  body.has-player .main { height: calc(100% - var(--player-h)); padding-bottom: var(--space-400, 32px); }
   body.has-player .sidebar { padding-bottom: var(--space-150, 12px); }
   body.has-player .side-foot { background: none; }
-  body.has-player .main { padding-bottom: var(--space-400, 32px); }
 
   .sidebar { transition: width .22s var(--ease-out, ease), padding .22s var(--ease-out, ease); }
   /* 折叠态：72px 图标栏，所有文字收起，底部按钮改为纵向排列保证不溢出 */
-  body.side-collapsed .sidebar { width: 72px; padding-left: 10px; padding-right: 10px; }
+  body.side-collapsed .sidebar { width: var(--side-w); padding-left: 10px; padding-right: 10px; }
   body.side-collapsed .brand { flex-direction: column; align-items: center; gap: 8px; padding-left: 0; padding-right: 0; }
   body.side-collapsed .brand span { display: none; }
   body.side-collapsed .brand img { width: 32px; }

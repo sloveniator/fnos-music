@@ -5440,3 +5440,36 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 歌单未出时呈现卡片级骨架与加载指示；设置导航为齿轮；左侧/右侧无独立退出按钮，点击或右击头像菜单可退出；喜欢键位于模式键左侧（底栏与全屏一致）；网页端可用 8 预设 + 5 频段音效并持久化；后台可一键导入全部第三方音源；线上账号改名 `Slceleto` 且旧名失效、数据与目录完整迁移；本地验收 35/35、单测 214/214、线上资源哈希一致。
+
+## 第七十九阶段：网页端桌面底部播放条只占右侧主区，不再横跨左侧导航栏
+
+### 一句话根因
+第七十七阶段为让侧栏账号脚不被通栏底栏遮住，把桌面端 `#shell` 高度压成 `calc(100% - var(--player-h))`，于是 `position:fixed; left:0; right:0` 的 `#player` 仍然横贯整个视口底部——视觉上底栏占住了左侧导航栏的底边，侧栏被迫在底栏上方提前结束。
+
+### 决策记录
+- 做：
+  1. 桌面端（`min-width:901px`）新增 `--side-w` 与侧栏宽度同源（流式 `--sidebar-w` / 折叠态 `72px`），`#player` 改为 `left: var(--side-w)`、`right:0`，并加 `transition: left .22s` 跟随侧栏折叠动画。
+  2. 壳层恢复整高：侧栏保持全高到底（账号脚贴视口底）；主区滚动区改为 `height: calc(100% - var(--player-h))`，滚动条不被底栏压住，底部留白仍为 32px。
+  3. 移动端（≤900px）抽屉侧栏与浮层底栏行为不变；`sw.js` 缓存版本 `gusi-v27 → gusi-v28`。
+- 不做：不改 `index.html` 结构与 JS；不改播放器控件/音效面板/队列面板；不重打 APK、不升 APP 版本号。
+
+### 文件计划
+- [x] `ui/app/assets/app.css`：`--side-w` 变量、桌面媒体查询内底栏 `left` 与主区高度调整、折叠态侧栏宽度改用 `--side-w`。
+- [x] `ui/app/sw.js`：`gusi-v27 → gusi-v28`。
+- [x] `tools/preview-v1047.mjs`（新增）：桌面 1280×860 / 1024×768 / 1280×560、折叠态、390×844 移动端布局验收与截图。
+- [x] `android-native/.../V1047ContractTest.kt`（新增）+ `V1045ContractTest`/`V1046ContractTest` SW 断言同步 `gusi-v28`。
+
+### 实现阶段出口（diff）
+- `ui/app/assets/app.css`：`:root` 新增 `--side-w: 238px`；`@media (min-width:901px)` 内撤掉 `body.has-player .shell{height:...}` 与旧的主区 padding 覆盖，新增 `:root{--side-w:var(--sidebar-w)}`、`body.side-collapsed{--side-w:72px}`、`.player{left:var(--side-w);transition:left .22s}`、`body.has-player .main{height:calc(100% - var(--player-h));padding-bottom:var(--space-400,32px)}`；`body.side-collapsed .sidebar` 宽度改用 `var(--side-w)`。
+- `ui/app/sw.js`：`CACHE` `gusi-v27 → gusi-v28`。
+- `tools/preview-v1047.mjs` + 截图 `tools/v1047-player-right.png`、`v1047-player-collapsed.png`、`v1047-player-short.png`、`v1047-mobile.png`。
+- `V1047ContractTest.kt`（3 项）；`V1045ContractTest.kt`、`V1046ContractTest.kt` SW 断言更新。
+
+### 验证阶段出口（命令 + 实际输出）
+- `node tools/preview-v1047.mjs` → `SUMMARY pass=17 fail=0`。关键数据：1280×860 侧栏 `[0,0,252,860]` 全高、底栏 `x=252 w=1028 h=83 right=1280`、主区 `bottom=777 = player.top`、账号脚 `bottom=848 ≤ 860`、无横向溢出；折叠后侧栏/底栏左边界同为 `72`，恢复后回 `252`；1024×768 侧栏 236 全高、底栏 `x=236 w=788`；1280×560 侧栏 560 全高、账号脚 `bottom=548`、底栏 `x=252`；390×844 底栏仍按窄屏样式 `x=8 w=374`。
+- 回归：`node tools/preview-v1046.mjs` → `SUMMARY pass=35 fail=0`；`node tools/preview-v1045.mjs` → `SUMMARY pass=25 fail=0`。
+- Android 单测：`./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → `BUILD SUCCESSFUL`，41 个测试类 217 项全过（含新增 `V1047ContractTest` 3 项）。
+- 群晖部署：上传 `ui/app/assets/app.css`（SHA-256 前 12 位 `d63285aa4e4c`）与 `ui/app/sw.js`（`394631402f20`）后 `docker build -t gusi-music:1.0.44 . && docker compose up -d --force-recreate` → `BUILD_RC=0`、`Successfully tagged gusi-music:1.0.44`、容器 `Up`、43000 端口映射正常；线上 `/` 200、`/admin/` 200、`/sw.js` 200 哈希 `394631402f20` 且为 `gusi-v28`、`/assets/app.css` 200 哈希 `d63285aa4e4c` 含 `V1047` 标记，均与本地一致。
+
+### DoD
+- 桌面端底部播放条从侧栏右沿开始、只铺右侧主区，左侧导航栏全高到底且账号脚可见；折叠/展开时底栏左边界随动（72px / 流式宽度）；主区滚动不被底栏遮挡；移动端行为不变；本地验收 17/17 + 回归 35/35、25/25，单测 217/217，群晖线上资源哈希一致、`gusi-v28` 生效。

@@ -50,7 +50,7 @@ class V1045ContractTest {
             manifest.contains("assets/icon-192.png") && manifest.contains("assets/icon-512.png"))
         val sw = File("../../ui/app/sw.js").readText(Charsets.UTF_8)
         assertTrue("Service Worker 缓存版本递增并预缓存新图标",
-            sw.contains("gusi-v27") && sw.contains("./assets/icon.png"))
+            sw.contains("gusi-v28") && sw.contains("./assets/icon.png"))
         val render = root("tools/render-logo-v1045.mjs")
         assertTrue("渲染脚本可复现 logo 母版",
             render.contains("--write") && render.contains("LOGO.fg") && render.contains("clipRound"))
