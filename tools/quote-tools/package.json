@@ -1,0 +1,10 @@
+{
+  "name": "gusi-quote-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "古四音乐哲学名言抓取脚本的繁简转换依赖",
+  "type": "module",
+  "dependencies": {
+    "opencc-js": "1.4.2"
+  }
+}

@@ -56,19 +56,22 @@ class V1024ContractTest {
         val kt = File("src/main/java/com/gusi/music/local/ui/AudioFxActivity.kt").readText(Charsets.UTF_8)
         val viz = File("src/main/java/com/gusi/music/local/ui/FxVisualizer.kt").readText(Charsets.UTF_8)
         val manifest = File("src/main/AndroidManifest.xml").readText(Charsets.UTF_8)
-        assertTrue("科技感面板含频谱可视化、状态徽标、预设矩阵、EQ、空间与混响",
+        assertTrue("面板含 12 段频谱可视化、状态徽标、一键模式卡片与底部操作",
             layout.contains("com.gusi.music.local.ui.FxVisualizer") &&
-                layout.contains("fx_status") && layout.contains("fx_presets") &&
-                layout.contains("fx_bands") && layout.contains("fx_spatial") &&
-                layout.contains("fx_reverb") && layout.contains("fx_reset") && layout.contains("fx_done"))
+                layout.contains("fx_status") && layout.contains("fx_modes") &&
+                layout.contains("fx_spatial_note") && layout.contains("fx_reset") && layout.contains("fx_done"))
+        assertFalse("不再保留逐项 DIY 的滑杆与混响矩阵",
+            layout.contains("fx_bands") || layout.contains("fx_spatial\"") || layout.contains("fx_reverb"))
         assertTrue("可视化绘制网格、增益柱与发光曲线",
             viz.contains("drawLine") && viz.contains("drawRoundRect") && viz.contains("drawCircle") &&
-                viz.contains("setShadowLayer"))
-        assertTrue("配置实时生效并持久化", kt.contains("AudioFx.apply(cfg)") &&
-            kt.contains("AudioFx.PRESETS") && kt.contains("AudioFx.REVERB_OPTIONS"))
+                viz.contains("setShadowLayer") && viz.contains("AudioFx.BAND_COUNT"))
+        assertTrue("固定模式实时生效并持久化", kt.contains("AudioFx.apply(cfg)") &&
+            kt.contains("AudioFx.MODES") && kt.contains("modeCard("))
         val fx = File("src/main/java/com/gusi/music/local/playback/AudioFx.kt").readText(Charsets.UTF_8)
-        assertTrue("EQ 增益单位统一为 0.1 dB 并与毫贝正确换算",
-            fx.contains("it[0].toInt() / 10") && fx.contains("src * 10"))
+        assertTrue("12 段 EQ 与限幅打包进固定模式，兼容可视化 0.1 dB 单位",
+            fx.contains("BAND_COUNT = 12") && fx.contains("gainsTenths") &&
+                fx.contains("setGain(m.gainsDb[i])") && fx.contains("getLimiterByChannelIndex(ch)") &&
+                fx.contains("resampleGains("))
         assertTrue("AudioFxActivity 已注册", manifest.contains("android:name=\".ui.AudioFxActivity\""))
     }
 
@@ -95,13 +98,13 @@ class V1024ContractTest {
 
     @Test
     fun versionIs1024() {
-        assertTrue("版本号不低于 1.0.37（code 38）",
+        assertTrue("版本号不低于 1.0.42（code 40）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 38") && it.contains("versionName = \"1.0.37\"")
+                it.contains("versionCode = 44") && it.contains("versionName = \"1.0.43\"")
             })
-        assertTrue("关于弹窗同步 1.0.37",
+        assertTrue("关于弹窗同步 1.0.42",
             File("src/main/java/com/gusi/music/local/ui/SettingsFragment.kt").readText(Charsets.UTF_8)
-                .contains(".setMessage(\"古四音乐 v1.0.37\")"))
+                .contains(".setMessage(\"古四音乐 v1.0.43\")"))
     }
 
     @Test

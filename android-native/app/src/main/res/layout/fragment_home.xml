@@ -8,20 +8,17 @@
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="@dimen/page_padding">
 
-        <!-- 顶部两端对齐：左侧品牌标识锚点，右侧搜索与设置两个精简圆形图标按钮 -->
+        <!-- 顶部两端对齐：左上角设置，右上角搜索与登录，下方全宽每日名言卡 -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:minHeight="@dimen/header_height"
-            android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageView android:id="@+id/home_brand_mark"
-                android:layout_width="28dp" android:layout_height="28dp"
-                android:src="@drawable/ic_brand_mark" android:tint="?attr/gusiAccent"
-                android:contentDescription="古四音乐" />
-            <TextView android:id="@+id/home_brand_text"
-                android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_marginStart="8dp"
-                android:text="古四音乐" android:textColor="@color/text_main"
-                android:textSize="@dimen/text_page" android:textStyle="bold"
-                android:maxLines="1" android:ellipsize="end" />
+            android:minHeight="48dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/home_settings"
+                android:layout_width="@dimen/header_button" android:layout_height="@dimen/header_button"
+                android:background="@drawable/bg_setting_icon"
+                android:src="@drawable/ic_nav_settings"
+                android:padding="@dimen/header_button_padding"
+                android:tint="@color/text_main"
+                android:contentDescription="设置" />
+            <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
             <ImageButton android:id="@+id/home_search"
                 android:layout_width="@dimen/header_button" android:layout_height="@dimen/header_button"
                 android:background="@drawable/bg_setting_icon"
@@ -29,67 +26,156 @@
                 android:padding="@dimen/header_button_padding"
                 android:tint="@color/text_main"
                 android:contentDescription="搜索" />
-            <ImageButton android:id="@+id/home_settings"
+            <ImageButton android:id="@+id/home_account"
                 android:layout_width="@dimen/header_button" android:layout_height="@dimen/header_button"
                 android:background="@drawable/bg_setting_icon"
-                android:src="@drawable/ic_nav_settings"
+                android:src="@drawable/ic_set_account"
                 android:padding="@dimen/header_button_padding"
                 android:tint="@color/text_main"
                 android:layout_marginStart="8dp"
-                android:contentDescription="设置" />
+                android:contentDescription="登录" />
         </LinearLayout>
 
-        <!-- 4 个无外框的圆形纯图标入口，尺寸按最小屏宽留足余量，圆形完整显示 -->
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        <LinearLayout android:id="@+id/home_quote_box"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_100" android:minHeight="72dp"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:layout_marginTop="10dp">
-
+            android:padding="@dimen/home_quote_card_pad"
+            android:background="@drawable/bg_home_quote">
+            <View android:layout_width="3dp" android:layout_height="match_parent"
+                android:layout_marginEnd="@dimen/space_150"
+                android:background="?attr/gusiAccent" />
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:gravity="center">
-                <ImageView android:id="@+id/home_entry_favorite"
-                    android:layout_width="@dimen/entry_icon" android:layout_height="@dimen/entry_icon"
-                    android:src="@drawable/ic_entry_favorite"
-                    android:scaleType="centerInside" android:padding="@dimen/entry_icon_padding"
-                    android:background="@drawable/bg_cover_circle"
-                    android:tint="?attr/gusiAccent"
-                    android:clipToOutline="true" android:outlineProvider="background"
-                    android:contentDescription="我喜欢" />
+                android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/home_quote_text"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:text="每日一句哲学名言" android:textColor="@color/text_main"
+                    android:textSize="@dimen/text_home_quote" android:gravity="start"
+                    android:maxLines="3" android:ellipsize="end" android:lineSpacingExtra="3dp" />
+                <TextView android:id="@+id/home_quote_author"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_075"
+                    android:text="" android:textColor="@color/muted"
+                    android:textSize="@dimen/text_home_quote_author" android:gravity="end"
+                    android:maxLines="1" android:ellipsize="end" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 4 个入口卡片：2×2 大正方形（我的喜欢 / 我的歌单）+ 2×1 / 2×1 长条框架 -->
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:layout_marginTop="@dimen/space_150">
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="horizontal" android:gravity="center_vertical">
+                <com.gusi.music.local.ui.SquareLinearLayout android:id="@+id/home_entry_favorite"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:orientation="vertical" android:gravity="center"
+                    android:padding="@dimen/space_200" android:background="@drawable/bg_card"
+                    android:clickable="true" android:focusable="true"
+                    android:contentDescription="我的喜欢">
+                    <ImageView android:id="@+id/home_entry_favorite_icon"
+                        android:layout_width="@dimen/entry_icon" android:layout_height="@dimen/entry_icon"
+                        android:src="@drawable/ic_entry_favorite"
+                        android:scaleType="centerInside" android:padding="@dimen/entry_icon_padding"
+                        android:background="@drawable/bg_cover_circle"
+                        android:tint="?attr/gusiAccent"
+                        android:clipToOutline="true" android:outlineProvider="background" />
+                    <TextView android:id="@+id/home_entry_favorite_title"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_150" android:text="我的喜欢"
+                        android:textColor="@color/text_main" android:textSize="@dimen/text_section"
+                        android:textStyle="bold" />
+                    <TextView android:id="@+id/home_entry_favorite_sub"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_050" android:text="收藏的歌曲"
+                        android:textColor="@color/muted" android:textSize="@dimen/text_sub" />
+                </com.gusi.music.local.ui.SquareLinearLayout>
+
+                <Space android:layout_width="@dimen/home_entry_gap" android:layout_height="1dp" />
+
+                <com.gusi.music.local.ui.SquareLinearLayout android:id="@+id/home_entry_playlists"
+                    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:orientation="vertical" android:gravity="center"
+                    android:padding="@dimen/space_200" android:background="@drawable/bg_card"
+                    android:clickable="true" android:focusable="true"
+                    android:contentDescription="我的歌单">
+                    <ImageView android:id="@+id/home_entry_playlists_icon"
+                        android:layout_width="@dimen/entry_icon" android:layout_height="@dimen/entry_icon"
+                        android:src="@drawable/ic_entry_playlists"
+                        android:scaleType="centerInside" android:padding="@dimen/entry_icon_padding"
+                        android:background="@drawable/bg_cover_circle"
+                        android:tint="?attr/gusiAccent"
+                        android:clipToOutline="true" android:outlineProvider="background" />
+                    <TextView android:id="@+id/home_entry_playlists_title"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_150" android:text="我的歌单"
+                        android:textColor="@color/text_main" android:textSize="@dimen/text_section"
+                        android:textStyle="bold" />
+                    <TextView android:id="@+id/home_entry_playlists_sub"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_050" android:text="自建与收藏歌单"
+                        android:textColor="@color/muted" android:textSize="@dimen/text_sub" />
+                </com.gusi.music.local.ui.SquareLinearLayout>
             </LinearLayout>
 
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:gravity="center">
-                <ImageView android:id="@+id/home_entry_playlists"
-                    android:layout_width="@dimen/entry_icon" android:layout_height="@dimen/entry_icon"
-                    android:src="@drawable/ic_entry_playlists"
-                    android:scaleType="centerInside" android:padding="@dimen/entry_icon_padding"
-                    android:background="@drawable/bg_cover_circle"
-                    android:tint="?attr/gusiAccent"
-                    android:clipToOutline="true" android:outlineProvider="background"
-                    android:contentDescription="我的歌单" />
-            </LinearLayout>
-
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:gravity="center">
-                <ImageView android:id="@+id/home_entry_recent"
-                    android:layout_width="@dimen/entry_icon" android:layout_height="@dimen/entry_icon"
+            <LinearLayout android:id="@+id/home_entry_recent"
+                android:layout_width="match_parent" android:layout_height="@dimen/home_entry_bar_height"
+                android:layout_marginTop="@dimen/home_entry_gap"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:paddingStart="@dimen/space_200" android:paddingEnd="@dimen/space_150"
+                android:background="@drawable/bg_card"
+                android:clickable="true" android:focusable="true"
+                android:contentDescription="历史播放记录">
+                <ImageView android:id="@+id/home_entry_recent_icon"
+                    android:layout_width="@dimen/home_entry_bar_icon" android:layout_height="@dimen/home_entry_bar_icon"
                     android:src="@drawable/ic_entry_recent"
-                    android:scaleType="centerInside" android:padding="@dimen/entry_icon_padding"
+                    android:scaleType="centerInside" android:padding="@dimen/home_entry_bar_icon_padding"
                     android:background="@drawable/bg_cover_circle"
                     android:tint="?attr/gusiAccent"
-                    android:clipToOutline="true" android:outlineProvider="background"
-                    android:contentDescription="历史播放" />
+                    android:clipToOutline="true" android:outlineProvider="background" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="@dimen/space_150"
+                    android:orientation="vertical">
+                    <TextView android:id="@+id/home_entry_recent_title"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="历史播放记录" android:textColor="@color/text_main"
+                        android:textSize="@dimen/text_row" android:textStyle="bold" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="最近听过的歌曲" android:textColor="@color/muted"
+                        android:textSize="@dimen/text_sub" />
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="›" android:textColor="@color/muted" android:textSize="20sp" />
             </LinearLayout>
 
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:gravity="center">
-                <ImageView android:id="@+id/home_entry_songs"
-                    android:layout_width="@dimen/entry_icon" android:layout_height="@dimen/entry_icon"
+            <LinearLayout android:id="@+id/home_entry_songs"
+                android:layout_width="match_parent" android:layout_height="@dimen/home_entry_bar_height"
+                android:layout_marginTop="@dimen/home_entry_gap"
+                android:orientation="horizontal" android:gravity="center_vertical"
+                android:paddingStart="@dimen/space_200" android:paddingEnd="@dimen/space_150"
+                android:background="@drawable/bg_card"
+                android:clickable="true" android:focusable="true"
+                android:contentDescription="全部歌曲">
+                <ImageView android:id="@+id/home_entry_songs_icon"
+                    android:layout_width="@dimen/home_entry_bar_icon" android:layout_height="@dimen/home_entry_bar_icon"
                     android:src="@drawable/ic_entry_songs"
-                    android:scaleType="centerInside" android:padding="@dimen/entry_icon_padding"
+                    android:scaleType="centerInside" android:padding="@dimen/home_entry_bar_icon_padding"
                     android:background="@drawable/bg_cover_circle"
                     android:tint="?attr/gusiAccent"
-                    android:clipToOutline="true" android:outlineProvider="background"
-                    android:contentDescription="全部歌曲" />
+                    android:clipToOutline="true" android:outlineProvider="background" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:layout_marginStart="@dimen/space_150"
+                    android:orientation="vertical">
+                    <TextView android:id="@+id/home_entry_songs_title"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="全部歌曲" android:textColor="@color/text_main"
+                        android:textSize="@dimen/text_row" android:textStyle="bold" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:text="本地曲库全部曲目" android:textColor="@color/muted"
+                        android:textSize="@dimen/text_sub" />
+                </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="›" android:textColor="@color/muted" android:textSize="20sp" />
             </LinearLayout>
         </LinearLayout>
 

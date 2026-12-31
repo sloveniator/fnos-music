@@ -9,18 +9,19 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import com.gusi.music.local.R
+import com.gusi.music.local.playback.AudioFx
 import kotlin.math.abs
 import kotlin.math.max
 
-/** 音效面板的实时频谱/均衡曲线可视化：网格坐标 + 5 段增益柱 + 青绿发光曲线。 */
+/** 音效面板的实时频谱/均衡曲线可视化：网格坐标 + 12 段增益柱 + 青绿发光曲线。 */
 class FxVisualizer @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
 
-    private var bands = IntArray(5)
-    private var freqs = intArrayOf(60, 230, 910, 3600, 14000)
+    private var bands = IntArray(AudioFx.BAND_COUNT)
+    private var freqs = AudioFx.BAND_HZ.copyOf()
     private var minDb = -1500
     private var maxDb = 1500
     private var enabled = false
@@ -85,7 +86,7 @@ class FxVisualizer @JvmOverloads constructor(
         axisPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText("${minDb / 10} dB", w - padX, 20f, axisPaint)
 
-        val n = bands.size.coerceAtMost(8).coerceAtLeast(1)
+        val n = bands.size.coerceAtMost(AudioFx.BAND_COUNT).coerceAtLeast(1)
         val step = plotW / n
         val points = FloatArray(n * 2)
         for (i in 0 until n) {
@@ -105,10 +106,12 @@ class FxVisualizer @JvmOverloads constructor(
             canvas.drawRoundRect(cx - barW / 2, minOf(top, bottom), cx + barW / 2, maxOf(top, bottom) + 2f,
                 6f, 6f, barPaint)
 
-            axisPaint.textAlign = Paint.Align.CENTER
-            axisPaint.alpha = 210
-            val hz = freqs.getOrElse(i) { 0 }
-            canvas.drawText(if (hz >= 1000) "${hz / 1000}k" else "$hz", cx, h - 10f, axisPaint)
+            if (n <= 8 || i % 2 == 0 || i == n - 1) {
+                axisPaint.textAlign = Paint.Align.CENTER
+                axisPaint.alpha = 210
+                val hz = freqs.getOrElse(i) { 0 }
+                canvas.drawText(if (hz >= 1000) "${hz / 1000}k" else "$hz", cx, h - 10f, axisPaint)
+            }
         }
 
         curvePaint.alpha = if (enabled) 255 else 70

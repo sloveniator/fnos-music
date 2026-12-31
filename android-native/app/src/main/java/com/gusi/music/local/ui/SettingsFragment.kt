@@ -16,6 +16,7 @@ import androidx.core.widget.TextViewCompat
 import androidx.fragment.app.Fragment
 import com.gusi.music.local.App
 import com.gusi.music.local.R
+import com.gusi.music.local.cloud.AppUpdater
 import com.gusi.music.local.databinding.FragmentSettingsBinding
 import com.gusi.music.local.online.FmEngine
 import com.gusi.music.local.online.OnlineRepository
@@ -244,6 +245,115 @@ class SettingsFragment : Fragment(), Refreshable {
         })
     }
 
+    /** 账号概览卡片：身份行 + 三列等宽统计 + 登录管理入口，替代文字堆叠的信息行。 */
+    private fun accountOverviewCard(
+        displayName: String,
+        signedIn: Boolean,
+        liked: Int,
+        disliked: Int,
+        tags: Int,
+        onOpen: () -> Unit,
+    ): LinearLayout {
+        val card = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = resources.getDimensionPixelSize(R.dimen.space_200) }
+            setPadding(12, 12, 12, 12)
+        }
+        card.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(2, 0, 0, 10)
+            addView(iconBadge(R.drawable.ic_set_account, R.color.accent, violet = true))
+            addView(TextView(context).apply {
+                text = "账号与个性化"
+                setTextColor(color(R.color.text_main))
+                textSize = TEXT_SECTION
+                TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_section))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+        })
+        card.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = rowParams(card)
+            setPadding(8, 10, 8, 10)
+            setBackgroundResource(R.drawable.bg_setting_static)
+            addView(iconBadge(R.drawable.ic_set_account, if (signedIn) R.color.accent else R.color.muted, violet = signedIn))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(context).apply {
+                    text = displayName
+                    textSize = TEXT_ROW
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(color(R.color.text_main))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                addView(TextView(context).apply {
+                    text = if (signedIn) "按账号独立保存偏好" else "偏好仅保存在本机"
+                    textSize = TEXT_SUB
+                    TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_sub))
+                    setTextColor(color(R.color.muted))
+                    setPadding(0, dp(2), 0, 0)
+                })
+            })
+            addView(TextView(context).apply {
+                text = if (signedIn) "已登录" else "本地访客"
+                textSize = TEXT_SUB
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Skin.resolve(context, if (signedIn) R.color.accent else R.color.muted))
+                setBackgroundResource(R.drawable.bg_chip)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(8) }
+            })
+        })
+        card.addView(LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = rowParams(card)
+            setPadding(dp(4), dp(12), dp(4), dp(12))
+            setBackgroundResource(R.drawable.bg_setting_row)
+            val stats = listOf("喜欢" to liked, "不喜欢" to disliked, "偏好标签" to tags)
+            stats.forEachIndexed { index, (label, value) ->
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(TextView(context).apply {
+                        text = value.toString()
+                        textSize = TEXT_PAGE
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(if (index == 0) Skin.resolve(context, R.color.accent) else color(R.color.text_main))
+                    })
+                    addView(TextView(context).apply {
+                        text = label
+                        textSize = TEXT_SUB
+                        setTextColor(color(R.color.muted))
+                        setPadding(0, dp(2), 0, 0)
+                    })
+                })
+                if (index < stats.size - 1) {
+                    addView(android.view.View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(1), dp(28)).apply {
+                            marginStart = dp(4)
+                            marginEnd = dp(4)
+                        }
+                        setBackgroundColor(color(R.color.line))
+                    })
+                }
+            }
+        })
+        actionRow(card, R.drawable.ic_set_account, "账号登录与偏好管理",
+            "管理账号、标签与个性化推送", violet = true, onClick = onOpen)
+        return card
+    }
+
     /** 皮肤色块单选：浅/深色由系统决定，这里只切换强调色系并即时重建当前界面。 */
     private fun skinRow(box: LinearLayout) {
         val current = Skin.current()
@@ -319,16 +429,17 @@ class SettingsFragment : Fragment(), Refreshable {
                 setPadding(0, 2, 0, 0)
             })
         })
-        val accountSection = section(R.drawable.ic_set_account, "账号与个性化", violet = true)
         val aid = App.db.activeAccountId()
-        infoRow(accountSection, R.drawable.ic_set_account, "当前账号",
-            (App.db.activeAccount()?.displayName ?: "本地访客") +
-                " · 喜欢 ${App.db.likedIds(aid).size} / 不喜欢 ${App.db.dislikedIds(aid).size} / 偏好标签 ${App.db.tagWeights(aid).size}")
-        actionRow(accountSection, R.drawable.ic_set_account, "账号登录与偏好管理",
-            "按账号保存喜欢 / 不喜欢与歌曲标签，联动随机播放和为你推荐", violet = true) {
+        val active = App.db.activeAccount()
+        b.settingsRoot.addView(accountOverviewCard(
+            displayName = active?.displayName ?: "本地访客",
+            signedIn = active != null,
+            liked = App.db.likedIds(aid).size,
+            disliked = App.db.dislikedIds(aid).size,
+            tags = App.db.tagWeights(aid).size,
+        ) {
             startActivity(Intent(requireContext(), AccountActivity::class.java))
-        }
-        b.settingsRoot.addView(accountSection)
+        })
 
         val look = section(R.drawable.ic_set_palette, "外观与皮肤")
         infoRow(look, R.drawable.ic_set_info, "浅色 / 深色", "跟随系统自动切换")
@@ -395,7 +506,7 @@ class SettingsFragment : Fragment(), Refreshable {
         }
         b.settingsRoot.addView(maint)
 
-        // 关于独立成卡，点击仅显示当前版本号
+        // 关于独立成卡：显示当前版本，并提供手动检查/安装更新
         val about = LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_card)
@@ -407,9 +518,14 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.37")
+                .setMessage("古四音乐 v1.0.43")
                 .setPositiveButton("确定", null)
                 .show()
+        }
+        actionRow(about, R.drawable.ic_set_info, "检查更新", "自动识别云端新版本并下载安装包") {
+            if (!AppUpdater.installReady(requireContext())) {
+                AppUpdater.checkAsync(requireContext()) { msg -> Ui.toast(requireContext(), msg) }
+            }
         }
         b.settingsRoot.addView(about)
     }

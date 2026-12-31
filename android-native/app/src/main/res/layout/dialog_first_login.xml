@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 首次打开登录提醒：使用应用自有卡片与语义色，避免 Material3 Dark 对话框在浅色模式下反差不足 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:padding="@dimen/space_300"
+    android:background="@drawable/bg_card">
+
+    <ImageView android:layout_width="28dp" android:layout_height="28dp"
+        android:src="@drawable/ic_brand_mark" android:tint="?attr/gusiAccent"
+        android:contentDescription="古四音乐" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_150" android:text="登录古四音乐"
+        android:textColor="@color/text_main" android:textSize="20sp" android:textStyle="bold" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_100"
+        android:text="登录后，喜欢的歌曲、不喜欢记录与歌曲标签会按账号保存在本机，随机播放也会更贴合你的口味。现在只需输入用户名和密码即可注册或登录。"
+        android:textColor="@color/muted" android:textSize="13sp" android:lineSpacingExtra="4dp" />
+    <TextView android:id="@+id/first_login_go" android:layout_width="match_parent"
+        android:layout_height="48dp" android:layout_marginTop="@dimen/space_300"
+        android:gravity="center" android:text="登录 / 注册" android:textSize="15sp"
+        android:textStyle="bold" android:textColor="@color/on_accent"
+        android:background="@drawable/bg_fx_button_on" />
+    <TextView android:id="@+id/first_login_skip" android:layout_width="match_parent"
+        android:layout_height="46dp" android:layout_marginTop="@dimen/space_100"
+        android:gravity="center" android:text="先以访客体验" android:textSize="13sp"
+        android:textColor="@color/text_main" android:background="@drawable/bg_setting_action" />
+</LinearLayout>

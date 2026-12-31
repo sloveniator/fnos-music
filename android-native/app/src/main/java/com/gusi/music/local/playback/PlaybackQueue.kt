@@ -3,7 +3,7 @@ package com.gusi.music.local.playback
 import com.gusi.music.local.model.PlayMode
 import kotlin.random.Random
 
-/** 纯逻辑播放队列：顺序 / 单曲循环 / 随机；随机模式按账号偏好权重抽样，无权重时退化为均匀随机。 */
+/** 纯逻辑播放队列：顺序 / 列表循环 / 单曲循环 / 随机；随机模式按账号偏好权重抽样，无权重时退化为均匀随机。 */
 class PlaybackQueue(
     private val order: MutableList<Long> = mutableListOf(),
     var index: Int = -1,

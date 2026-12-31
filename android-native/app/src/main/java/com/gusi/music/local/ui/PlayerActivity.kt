@@ -75,6 +75,7 @@ class PlayerActivity : AppCompatActivity() {
             val s = PlaybackManager.snapshot()
             val next = s.mode.next()
             PlaybackManager.setMode(next)
+            Motion.springTap(b.playerMode)
             Ui.toast(this, next.label)
         }
         b.playerFav.setOnClickListener {
@@ -178,10 +179,14 @@ class PlayerActivity : AppCompatActivity() {
         b.playerDislike.contentDescription = if (disliked) "取消不喜欢" else "不喜欢"
         b.playerMode.setImageResource(
             when (s.mode) {
-                PlayMode.LOOP_ONE -> android.R.drawable.ic_menu_rotate
-                PlayMode.SHUFFLE -> R.drawable.ic_nav_fm
-                PlayMode.SEQUENTIAL -> R.drawable.ic_nav_playlists
+                PlayMode.SEQUENTIAL -> R.drawable.ic_mode_sequential
+                PlayMode.LOOP_ALL -> R.drawable.ic_mode_loop_all
+                PlayMode.LOOP_ONE -> R.drawable.ic_mode_loop_one
+                PlayMode.SHUFFLE -> R.drawable.ic_mode_shuffle
             }
+        )
+        b.playerMode.imageTintList = android.content.res.ColorStateList.valueOf(
+            Skin.resolve(this, if (s.mode == PlayMode.SEQUENTIAL) R.color.muted else R.color.accent)
         )
         b.playerCur.text = Ui.time(s.positionMs)
         b.playerDur.text = Ui.time(s.durationMs)

@@ -61,9 +61,10 @@ data class LibraryStats(
     val totalBytes: Long = 0,
 )
 
-/** 播放模式，与当前 Web 端「顺序 / 单曲 / 随机」对齐。 */
+/** 播放模式：顺序播放 / 列表循环 / 单曲循环 / 随机播放，四态均配统一风格矢量图标。 */
 enum class PlayMode(val label: String) {
     SEQUENTIAL("顺序播放"),
+    LOOP_ALL("列表循环"),
     LOOP_ONE("单曲循环"),
     SHUFFLE("随机播放");
 

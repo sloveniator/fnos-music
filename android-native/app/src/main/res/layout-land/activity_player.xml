@@ -104,7 +104,7 @@
                 android:layout_width="0dp" android:layout_height="@dimen/player_control"
                 android:layout_weight="1" android:padding="10dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@android:drawable/ic_menu_rotate" android:tint="@color/text_main"
+                android:src="@drawable/ic_mode_sequential" android:tint="@color/text_main"
                 android:contentDescription="播放模式" />
             <ImageButton android:id="@+id/player_prev"
                 android:layout_width="0dp" android:layout_height="@dimen/player_control"

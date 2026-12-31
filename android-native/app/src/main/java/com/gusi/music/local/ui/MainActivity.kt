@@ -145,6 +145,7 @@ class MainActivity : AppCompatActivity(), Refreshable {
         PlaybackManager.addListener(stateListener)
 
         requestPermissionsIfNeeded()
+        maybePromptFirstLogin()
         CrashRecorder.read(this)?.let { report ->
             CrashRecorder.clear(this)
             androidx.appcompat.app.AlertDialog.Builder(this)
@@ -187,6 +188,31 @@ class MainActivity : AppCompatActivity(), Refreshable {
     override fun onDestroy() {
         PlaybackManager.removeListener(stateListener)
         super.onDestroy()
+    }
+
+    /** 首次打开且尚无账号时弹出登录提醒；用户选择后写入标记，不再重复打扰。 */
+    private fun maybePromptFirstLogin() {
+        if (App.db.activeAccount() != null) {
+            App.db.setSetting("first_login_prompt_done", "1")
+            return
+        }
+        if (App.db.getSetting("first_login_prompt_done", "0") == "1") return
+        val view = layoutInflater.inflate(R.layout.dialog_first_login, null)
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setView(view)
+            .setCancelable(false)
+            .create()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        view.findViewById<View>(R.id.first_login_go).setOnClickListener {
+            App.db.setSetting("first_login_prompt_done", "1")
+            dialog.dismiss()
+            startActivity(Intent(this, QuickLoginActivity::class.java))
+        }
+        view.findViewById<View>(R.id.first_login_skip).setOnClickListener {
+            App.db.setSetting("first_login_prompt_done", "1")
+            dialog.dismiss()
+        }
+        dialog.show()
     }
 
     private fun requestPermissionsIfNeeded() {

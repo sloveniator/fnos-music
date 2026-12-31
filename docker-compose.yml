@@ -1,0 +1,24 @@
+services:
+  gusi-music:
+    image: gusi-music:1.0.43
+    container_name: gusi-music
+    restart: unless-stopped
+    ports:
+      - "43000:43000"
+    environment:
+      PORT: "43000"
+      BIND_IP: "0.0.0.0"
+      DATA_PATH: "/data/data"
+      LOG_PATH: "/data/logs"
+      # 管理后台密码从同目录 .env 读取，不写入仓库
+      GS_ADMIN_PASSWORD: "${GS_ADMIN_PASSWORD:?请在 .env 中设置 GS_ADMIN_PASSWORD}"
+      # 容器内音乐库挂载路径（冒号分隔多个目录）
+      GS_ACCESSIBLE_PATHS: "/media"
+      GS_ACCESSIBLE_PATHS_FILE: "/data/accessible-paths.env"
+      GS_WEB_STATIC_DIR: "/app/ui/dist"
+      GS_APP_STATIC_DIR: "/app/ui/app"
+    volumes:
+      # 项目持久化：数据库、账号、歌单、下载任务与日志
+      - /volume1/docker/music:/data
+      # 群晖音乐库只读挂载，供曲库扫描与流媒体播放
+      - /volume5/music:/media:ro

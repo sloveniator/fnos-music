@@ -164,6 +164,10 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   box-shadow: inset 0 0 0 1px var(--accent-ring); font-weight: 600; }
 .nav a.on::before { content: ""; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px;
   border-radius: 0 4px 4px 0; background: linear-gradient(180deg, var(--accent), var(--accent2)); }
+/* 客户端下载直链按钮：常驻侧栏底部导航，突出但不占用主导航高亮态 */
+.nav a.nav-app-download { margin-top: 10px; color: var(--accent); background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-ring); font-weight: 600; }
+.nav a.nav-app-download:hover { background: var(--accent-ring); color: var(--text); }
 .side-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: auto;  /* 歌单区已并入「专辑/歌单」页，这里靠 auto 顶到底部 */
   border-top: 1px solid var(--line-soft); padding: 12px 13px 4px; font-size: 13px; color: var(--muted); }
 /* 播放器出现后给侧栏底部让位，避免遮挡账号 / 管理入口 */
@@ -2573,3 +2577,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .gusi-liquid, .s-hero-art::before { display: none !important; }
 }
 /* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== */
+/* ==== GUSI_V1040_QUOTES_BEGIN ==== */
+.daily-quote {
+  display: flex; align-items: flex-start; gap: var(--space.200, 16px);
+  margin: var(--space.100, 8px) 0 var(--space.250, 20px);
+  padding: var(--space.200, 16px) var(--space.250, 20px);
+  background: var(--card, var(--surface, #fff));
+  border: 1px solid var(--border-clean, rgba(0, 0, 0, .08));
+  border-left: 3px solid var(--accent);
+  border-radius: 14px; box-shadow: var(--elev-clean, none);
+}
+.dq-quote-icon {
+  font-size: 34px; line-height: 1; font-weight: 700;
+  color: var(--accent); opacity: .7; flex: none;
+}
+.dq-body { min-width: 0; flex: 1; }
+.dq-text {
+  margin: 0; color: var(--text); font-size: 15px; font-weight: 500;
+  line-height: 1.65; letter-spacing: .01em;
+}
+.dq-meta {
+  margin: var(--space.075, 6px) 0 0; color: var(--muted-text, var(--muted, #6B7280));
+  font-size: 12px; text-align: right;
+}
+/* ==== GUSI_V1040_QUOTES_END ==== */

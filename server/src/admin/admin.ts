@@ -7,6 +7,8 @@ import { adminCreateUser, adminRemoveUser, adminSetPassword, loadDynamicUsers } 
 import { handleLibraryRequest, handleLibraryAdmin } from './library'
 import { handleWebRequest } from '@/web/api'
 import { handleShareRequest } from '@/share/router'
+import { handleQuotesRequest } from '@/quotes'
+import { handleAppReleaseRequest } from '@/app-release'
 import {
   findRegisteredUser, updateUserMaxGb, listRegisteredUsers,
   removeRegisteredUser, setRegisteredPassword,
@@ -519,6 +521,32 @@ export const handleAdminRequest = async(req: http.IncomingMessage, res: http.Ser
       try {
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
         res.end(JSON.stringify({ code: -1, msg: err?.message ?? 'internal error' }))
+      } catch {}
+      return true
+    }
+  }
+
+  // 哲学名言公共接口（免登录，网页端与 APP 共用同一事实来源）
+  if (p.startsWith('/api/quotes')) {
+    try {
+      return await handleQuotesRequest(req, res, url)
+    } catch (err: any) {
+      try {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ error: err?.message ?? 'internal error' }))
+      } catch {}
+      return true
+    }
+  }
+
+  // 安卓客户端分发（免登录：/api/app/latest 与 /api/app/download）
+  if (p.startsWith('/api/app/')) {
+    try {
+      if (handleAppReleaseRequest(req, res, url)) return true
+    } catch (err: any) {
+      try {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
+        res.end(JSON.stringify({ error: err?.message ?? 'internal error' }))
       } catch {}
       return true
     }

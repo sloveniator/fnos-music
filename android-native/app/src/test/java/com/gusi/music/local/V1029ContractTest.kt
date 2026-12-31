@@ -61,16 +61,25 @@ class V1029ContractTest {
     @Test
     fun homeSearchMatchesSettingsIconStyle() {
         val home = read("res/layout/fragment_home.xml")
-        val search = home.substring(home.indexOf("@+id/home_search"), home.indexOf("@+id/home_settings"))
-        val settings = home.substring(home.indexOf("@+id/home_settings"), home.indexOf("4 个无外框"))
+        val top = home.substring(home.indexOf("顶部两端对齐"), home.indexOf("4 个入口卡片"))
+        fun buttonBlock(id: String): String {
+            val start = top.indexOf("@+id/$id")
+            assertTrue("缺少按钮 $id", start >= 0)
+            return top.substring(start, top.indexOf("/>", start))
+        }
+        val settings = buttonBlock("home_settings")
+        val search = buttonBlock("home_search")
+        val account = buttonBlock("home_account")
         assertTrue("搜索使用自定义细描边放大镜", search.contains("android:src=\"@drawable/ic_home_search\""))
         assertFalse("不得使用系统粗放大镜", search.contains("ic_menu_search"))
-        assertTrue("搜索与设置同圆形底", search.contains("android:background=\"@drawable/bg_setting_icon\"") &&
-            settings.contains("android:background=\"@drawable/bg_setting_icon\""))
-        assertTrue("搜索与设置同着色与内边距",
-            search.contains("android:tint=\"@color/text_main\"") && settings.contains("android:tint=\"@color/text_main\"") &&
-            search.contains("android:padding=\"@dimen/header_button_padding\"") &&
-            settings.contains("android:padding=\"@dimen/header_button_padding\""))
+        assertTrue("设置使用设置图标", settings.contains("android:src=\"@drawable/ic_nav_settings\""))
+        assertTrue("登录使用账号图标", account.contains("android:src=\"@drawable/ic_set_account\""))
+        for ((name, block) in listOf("搜索" to search, "设置" to settings, "登录" to account)) {
+            assertTrue("$name 同圆形底", block.contains("android:background=\"@drawable/bg_setting_icon\""))
+            assertTrue("$name 同着色与内边距",
+                block.contains("android:tint=\"@color/text_main\"") &&
+                    block.contains("android:padding=\"@dimen/header_button_padding\""))
+        }
         val vector = read("res/drawable/ic_home_search.xml")
         assertTrue("放大镜与设置图标同 24dp viewport", vector.contains("viewportWidth=\"24\""))
         assertTrue("放大镜细描边", vector.contains("android:strokeWidth=\"1.9\""))
@@ -96,11 +105,11 @@ class V1029ContractTest {
     @Test
     fun versionIncrementedTo1029() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue("版本号递增至 1.0.37（code 38）",
-            gradle.contains("versionCode = 38") && gradle.contains("versionName = \"1.0.37\""))
-        assertTrue("关于弹窗同步 1.0.37",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.37\")"))
-        assertTrue("发布脚本同步 1.0.37",
-            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.37-release.apk"))
+        assertTrue("版本号递增至 1.0.42（code 40）",
+            gradle.contains("versionCode = 44") && gradle.contains("versionName = \"1.0.43\""))
+        assertTrue("关于弹窗同步 1.0.42",
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.43\")"))
+        assertTrue("发布脚本同步 1.0.42",
+            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.43-release.apk"))
     }
 }

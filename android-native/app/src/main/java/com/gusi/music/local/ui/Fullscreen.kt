@@ -31,7 +31,12 @@ object Fullscreen {
         }
     }
 
-    /** 纯逻辑：顶部状态栏已隐藏，上留白只取刘海安全高度；下留白取手势条/输入法/底刘海最大值。 */
+    /** 顶部安全留白：仅当顶部打孔横向覆盖 ≥ 视口一半（宽刘海/凹槽）时才做全宽下推；
+     *  中央窄挖孔由两端对齐顶栏与页面自身 page_padding 避让，避免整屏顶部大片空白。 */
+    fun topPaddingFor(cutoutTop: Int, topCutoutWidth: Int, viewportWidth: Int): Int =
+        if (cutoutTop > 0 && viewportWidth > 0 && topCutoutWidth >= viewportWidth / 2) maxOf(0, cutoutTop) else 0
+
+    /** 纯逻辑：顶部状态栏已隐藏，上留白按打孔横向覆盖范围判定；下留白取手势条/输入法/底刘海最大值。 */
     fun paddingFor(
         barsBottom: Int,
         imeBottom: Int,
@@ -39,12 +44,26 @@ object Fullscreen {
         cutoutTop: Int,
         cutoutRight: Int,
         cutoutBottom: Int,
+        topCutoutWidth: Int = Int.MAX_VALUE,
+        viewportWidth: Int = 1,
     ): Padding = Padding(
         left = maxOf(0, cutoutLeft),
-        top = maxOf(0, cutoutTop),
+        top = topPaddingFor(cutoutTop, topCutoutWidth, viewportWidth),
         right = maxOf(0, cutoutRight),
         bottom = bottomPaddingFor(barsBottom, imeBottom, cutoutBottom),
     )
+
+    /** 顶部打孔包围盒的最大横向宽度；窄挖孔只占中央，宽刘海才需要全宽让位。 */
+    private fun topCutoutWidth(insets: WindowInsetsCompat, viewportWidth: Int, left: Int, right: Int): Int {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val rects = insets.toWindowInsets()?.displayCutout?.boundingRects
+            if (!rects.isNullOrEmpty()) {
+                return rects.filter { it.bottom > 0 && it.left < viewportWidth && it.right > 0 }
+                    .maxOfOrNull { it.width() } ?: 0
+            }
+        }
+        return if (maxOf(left, right) > 0) viewportWidth else 0
+    }
 
     /** 底部安全留白：手势条、输入法与底部异形屏取最大值。 */
     fun bottomPaddingFor(barsBottom: Int, imeBottom: Int, cutoutBottom: Int): Int =
@@ -120,7 +139,7 @@ object Fullscreen {
                 val widthPx = if (v.width > 0) v.width else (res.configuration.screenWidthDp * density).roundToInt()
                 val safe = safeHorizontal(bars.left, cutout.left, bars.right, cutout.right)
                 val horizontal = horizontalPadding(widthPx, maxWidthPx, safe.left, safe.right)
-                val top = maxOf(0, cutout.top)
+                val top = topPaddingFor(cutout.top, topCutoutWidth(insets, widthPx, cutout.left, cutout.right), widthPx)
                 val bottom = bottomPaddingFor(bars.bottom, ime.bottom, cutout.bottom)
                 val rootBottom = if (bottomInsetView != null) 0 else bottom
                 val navBottom = if (bottomInsetView != null) baseNavBottom + bottom else 0

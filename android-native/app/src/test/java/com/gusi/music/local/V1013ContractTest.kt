@@ -345,10 +345,11 @@ class V1013ContractTest {
         for (icon in listOf("ic_entry_favorite", "ic_entry_playlists", "ic_entry_recent", "ic_entry_songs")) {
             assertTrue("快捷入口使用纯图标 $icon", home.contains("@drawable/$icon"))
         }
-        assertTrue("顶部一行 4 个圆形纯图标入口，无外框与文字标签",
-            home.contains("android:layout_weight=\"1\"") && home.contains("@dimen/entry_icon") &&
-                home.contains("bg_cover_circle") && !home.contains("home_entry_favorite_sub") &&
-                !home.contains("@string/app_name"))
+        assertTrue("快捷入口为 2×2 大正方形 + 2×1 / 2×1 长条框架，保留圆形图标与共享尺寸令牌",
+            home.contains("com.gusi.music.local.ui.SquareLinearLayout") &&
+                home.contains("android:layout_weight=\"1\"") && home.contains("@dimen/entry_icon") &&
+                home.contains("bg_cover_circle") && home.contains("home_entry_favorite_sub") &&
+                home.contains("@dimen/home_entry_bar_height") && !home.contains("@string/app_name"))
     }
 
     @Test
@@ -533,7 +534,7 @@ class V1013ContractTest {
             !frag.contains("备份与关于") && !frag.contains("导出曲库清单（JSON）") &&
                 !frag.contains("private fun exportJson()") &&
                 frag.contains("actionRow(about, R.drawable.ic_set_info, \"关于\")") &&
-                frag.contains(".setMessage(\"古四音乐 v1.0.37\")") &&
+                frag.contains(".setMessage(\"古四音乐 v1.0.43\")") &&
                 !frag.contains("offline_notice"))
     }
 
@@ -601,7 +602,7 @@ class V1013ContractTest {
         val settings = File(src, "ui/SettingsFragment.kt").readText(Charsets.UTF_8)
         assertTrue("设置页图标按文字字号对齐且统计标注本地曲目",
             settings.contains("BADGE_DP = 24") && settings.contains("ICON_DP = 14") &&
-                settings.contains("首本地曲目") && settings.contains("古四音乐 v1.0.37"))
+                settings.contains("首本地曲目") && settings.contains("古四音乐 v1.0.43"))
         val db = File(src, "db/Database.kt").readText(Charsets.UTF_8)
         assertTrue("曲库统计仅计本地未删除音频，回收站口径独立",
             db.contains("WHERE deleted=0 AND source IN (?,?)") &&
@@ -626,15 +627,18 @@ class V1013ContractTest {
                 File(res, "layout-land/activity_player.xml").readText(Charsets.UTF_8)
                     .let { it.contains("@+id/player_eq") && !it.contains("@+id/player_back") })
         val fx = File(src, "playback/AudioFx.kt").readText(Charsets.UTF_8)
-        assertTrue("音效引擎覆盖常见预设与手动调节并绑定 audioSessionId",
-            listOf("Equalizer(0, sessionId)", "BassBoost(0, sessionId)", "PresetReverb(0, sessionId)",
-                "Virtualizer(0, sessionId)", "重低音", "大厅混响", "演唱会", "3D 环绕", "PRESET_CUSTOM")
+        assertTrue("音效引擎为 12 段固定模式并绑定 audioSessionId",
+            listOf("DynamicsProcessing.Config.Builder", "BAND_COUNT = 12", "getPreEqBandByChannelIndex",
+                "getMbcBandByChannelIndex", "getLimiterByChannelIndex", "BassBoost(0, sessionId)",
+                "PresetReverb(0, sessionId)", "Virtualizer(0, sessionId)", "重低音电子",
+                "古典音乐厅", "沉浸空间", "fun prepare(", "fun activate()", "fun suspend()")
                 .all { fx.contains(it) } &&
                 File(src, "playback/PlaybackService.kt").readText(Charsets.UTF_8)
-                    .let { it.contains("AudioFx.attach(mp.audioSessionId)") && it.contains("AudioFx.detach()") })
-        assertTrue("版本号不低于 1.0.20（v1.0.37 继续递增）",
+                    .let { it.contains("AudioFx.prepare(mp.audioSessionId)") && it.contains("AudioFx.activate()") &&
+                        it.contains("AudioFx.suspend()") && it.contains("fun fadeIn(") })
+        assertTrue("版本号不低于 1.0.20（v1.0.42 继续递增）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 38") && it.contains("versionName = \"1.0.37\"")
+                it.contains("versionCode = 44") && it.contains("versionName = \"1.0.43\"")
             })
     }
 
@@ -650,9 +654,9 @@ class V1013ContractTest {
                 settings.contains("LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(6) }"))
         assertTrue("图案 14dp ≈ 14sp 行标题字号，徽标 24dp 与标题行高接近",
             settings.contains("BADGE_DP = 24") && settings.contains("ICON_DP = 14"))
-        assertTrue("版本号不低于 1.0.21（v1.0.37 继续递增）",
+        assertTrue("版本号不低于 1.0.21（v1.0.42 继续递增）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 38") && it.contains("versionName = \"1.0.37\"")
+                it.contains("versionCode = 44") && it.contains("versionName = \"1.0.43\"")
             })
     }
 }

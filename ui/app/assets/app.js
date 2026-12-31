@@ -935,6 +935,20 @@
     const hour = new Date().getHours()
     v.appendChild(el('h2', 'page', hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'))
 
+    // 每日哲学名言：来自同源 /api/quotes/daily（1000 条名言单一事实来源）
+    try {
+      const dq = await api('/api/quotes/daily')
+      if (dq && dq.text) {
+        const card = el('div', 'daily-quote')
+        card.appendChild(el('div', 'dq-quote-icon', '“'))
+        const body = el('div', 'dq-body')
+        body.appendChild(el('p', 'dq-text', dq.text))
+        body.appendChild(el('p', 'dq-meta', `—— ${dq.author || '佚名'}${dq.source && dq.source !== dq.author ? ' · ' + dq.source : ''}`))
+        card.appendChild(body)
+        v.appendChild(card)
+      }
+    } catch { /* 名言接口暂不可用时不影响首页主体 */ }
+
     // 统计条（专辑 27 张 / 歌手 22 位 / 全部歌曲 32 首 / 我喜欢 0 首）已按需求下线：
     // 专辑·歌手·全部歌曲 在侧边栏，「我喜欢」在「专辑/歌单 → 我的歌单」里，
     // 首屏直接进「为你推荐」更干净。空曲库提示与「去管理后台」引导也已按需求删除（首页只留内容）。

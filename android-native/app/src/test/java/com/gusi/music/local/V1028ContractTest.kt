@@ -16,16 +16,22 @@ class V1028ContractTest {
     private fun layout(name: String): String = File("src/main/res/layout/$name").readText(Charsets.UTF_8)
 
     @Test
-    fun homeTopBarHasLeadingBrandAnchor() {
+    fun homeTopBarHasLeadingSettingsAndTrailingAccount() {
         val home = layout("fragment_home.xml")
-        val top = home.substring(home.indexOf("顶部两端对齐"), home.indexOf("4 个无外框"))
+        val top = home.substring(home.indexOf("顶部两端对齐"), home.indexOf("4 个入口卡片"))
         assertTrue("首页顶栏改为两端分布而非右对齐", top.contains("android:gravity=\"center_vertical\""))
         assertFalse("首页顶栏不得仅右对齐", top.contains("center_vertical|end"))
-        assertTrue("首页左上角品牌徽标", top.contains("@+id/home_brand_mark") && top.contains("@drawable/ic_brand_mark"))
-        assertTrue("首页左上角品牌名", top.contains("@+id/home_brand_text") && top.contains("古四音乐"))
-        assertTrue("品牌名与页面标题同一字号令牌", top.contains("android:textSize=\"@dimen/text_page\""))
-        assertTrue("保留搜索与设置按钮", top.contains("@+id/home_search") && top.contains("@+id/home_settings"))
-        assertTrue("品牌矢量图标存在", File("src/main/res/drawable/ic_brand_mark.xml").exists())
+        val settings = top.indexOf("@+id/home_settings")
+        val quote = top.indexOf("@+id/home_quote_box")
+        val search = top.indexOf("@+id/home_search")
+        val account = top.indexOf("@+id/home_account")
+        assertTrue("左上角为设置入口", settings >= 0 && settings < search)
+        assertTrue("品牌与图标已移除，每日名言在顶栏下方独立全宽卡片", quote >= 0 && quote > account &&
+            !top.contains("home_brand_mark") && !top.contains("home_brand_text") &&
+            !top.contains("古四音乐") && top.contains("@+id/home_quote_text") &&
+            top.contains("@+id/home_quote_author") && top.contains("@dimen/text_home_quote") &&
+            top.contains("bg_home_quote"))
+        assertTrue("右上角原设置位为登录入口", search >= 0 && search < account)
     }
 
     @Test
@@ -84,10 +90,10 @@ class V1028ContractTest {
     @Test
     fun versionIncrementedTo1028() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue("版本号递增至 1.0.37（code 38）",
-            gradle.contains("versionCode = 38") && gradle.contains("versionName = \"1.0.37\""))
-        assertTrue("关于弹窗同步 1.0.37",
+        assertTrue("版本号递增至 1.0.42（code 40）",
+            gradle.contains("versionCode = 44") && gradle.contains("versionName = \"1.0.43\""))
+        assertTrue("关于弹窗同步 1.0.42",
             File("src/main/java/com/gusi/music/local/ui/SettingsFragment.kt").readText(Charsets.UTF_8)
-                .contains(".setMessage(\"古四音乐 v1.0.37\")"))
+                .contains(".setMessage(\"古四音乐 v1.0.43\")"))
     }
 }

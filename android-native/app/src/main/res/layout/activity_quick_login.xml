@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 首次登录引导 / 首页登录入口：只保留用户名、密码与两个明确动作，不混入偏好与存储细节 -->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/bg" android:fillViewport="true" android:clipToPadding="false"
+    android:paddingBottom="@dimen/space_300">
+
+    <LinearLayout android:id="@+id/quick_login_root" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical"
+        android:padding="@dimen/page_padding">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical"
+            android:layout_marginTop="@dimen/space_400">
+            <ImageView android:layout_width="32dp" android:layout_height="32dp"
+                android:src="@drawable/ic_brand_mark" android:tint="?attr/gusiAccent"
+                android:contentDescription="古四音乐" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_100" android:text="古四音乐"
+                android:textColor="@color/text_main" android:textSize="24sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_200" android:text="登录后，你的喜欢、不喜欢与个性化推荐会按账号保存在本机"
+            android:textColor="@color/muted" android:textSize="14sp" android:lineSpacingExtra="4dp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:background="@drawable/bg_card"
+            android:padding="@dimen/space_250" android:layout_marginTop="@dimen/space_300">
+            <TextView android:id="@+id/quick_login_status" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:text="当前：本地访客"
+                android:textColor="?attr/gusiAccent" android:textSize="@dimen/section_title_size"
+                android:textStyle="bold" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_250" android:text="用户名"
+                android:textColor="@color/text_main" android:textSize="13sp" android:textStyle="bold" />
+            <EditText android:id="@+id/quick_username" android:layout_width="match_parent"
+                android:layout_height="48dp" android:layout_marginTop="@dimen/space_050"
+                android:hint="输入用户名" android:inputType="text"
+                android:textColor="@color/text_main" android:textColorHint="@color/muted"
+                android:background="@drawable/bg_setting_tile" android:paddingStart="14dp"
+                android:paddingEnd="14dp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_200" android:text="密码"
+                android:textColor="@color/text_main" android:textSize="13sp" android:textStyle="bold" />
+            <EditText android:id="@+id/quick_password" android:layout_width="match_parent"
+                android:layout_height="48dp" android:layout_marginTop="@dimen/space_050"
+                android:hint="至少 4 位" android:inputType="textPassword"
+                android:textColor="@color/text_main" android:textColorHint="@color/muted"
+                android:background="@drawable/bg_setting_tile" android:paddingStart="14dp"
+                android:paddingEnd="14dp" />
+            <TextView android:id="@+id/quick_login" android:layout_width="match_parent"
+                android:layout_height="50dp" android:layout_marginTop="@dimen/space_300"
+                android:gravity="center" android:text="登录" android:textSize="15sp"
+                android:textStyle="bold" android:textColor="@color/on_accent"
+                android:background="@drawable/bg_fx_button_on" />
+            <TextView android:id="@+id/quick_register" android:layout_width="match_parent"
+                android:layout_height="50dp" android:layout_marginTop="@dimen/space_100"
+                android:gravity="center" android:text="没有账号？注册并登录"
+                android:textSize="14sp" android:textStyle="bold" android:textColor="?attr/gusiAccent"
+                android:background="@drawable/bg_setting_action" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_150" android:gravity="center"
+                android:text="账号信息仅保存在本机，重启后依然有效"
+                android:textColor="@color/muted" android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/quick_skip" android:layout_width="match_parent"
+            android:layout_height="48dp" android:layout_marginTop="@dimen/space_200"
+            android:gravity="center" android:text="暂时不登录，先以访客体验"
+            android:textColor="@color/muted" android:textSize="13sp" />
+
+        <TextView android:id="@+id/quick_account_center" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_050"
+            android:gravity="center" android:text="打开账号与个性化中心"
+            android:textColor="?attr/gusiAccent" android:textSize="12sp" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

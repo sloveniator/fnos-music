@@ -4,7 +4,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.37（code 38）：发布版本同步与同签名覆盖安装契约。 */
+/** v1.0.42（code 40）：发布版本同步与同签名覆盖安装契约。 */
 class V1037ContractTest {
 
     private fun read(path: String): String = File("src/main/$path").readText(Charsets.UTF_8)
@@ -12,16 +12,16 @@ class V1037ContractTest {
     @Test
     fun versionAndReleaseArtifactSynchronized() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue("版本号递增至 1.0.37（code 38）",
-            gradle.contains("versionCode = 38") && gradle.contains("versionName = \"1.0.37\""))
-        assertTrue("关于弹窗同步 1.0.37",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.37\")"))
+        assertTrue("版本号递增至 1.0.42（code 40）",
+            gradle.contains("versionCode = 44") && gradle.contains("versionName = \"1.0.43\""))
+        assertTrue("关于弹窗同步 1.0.42",
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.43\")"))
         val script = File("../tools/build-release-signed.bat").readText(Charsets.UTF_8)
-        assertTrue("发布脚本同步 1.0.37 产物名",
-            script.contains("gusi-music-local-1.0.37-release.apk") &&
-                script.contains("gusi-music-local-1.0.37-aligned.apk"))
-        assertTrue("README 同步 1.0.37 发布说明",
-            File("../README.md").readText(Charsets.UTF_8).contains("out/gusi-music-local-1.0.37-release.apk"))
+        assertTrue("发布脚本同步 1.0.42 产物名",
+            script.contains("gusi-music-local-1.0.43-release.apk") &&
+                script.contains("gusi-music-local-1.0.43-aligned.apk"))
+        assertTrue("README 同步 1.0.42 发布说明",
+            File("../README.md").readText(Charsets.UTF_8).contains("out/gusi-music-local-1.0.43-release.apk"))
     }
 
     @Test
@@ -34,7 +34,7 @@ class V1037ContractTest {
             val text = f.readText(Charsets.UTF_8)
             if (text.contains("versionCode =") && text.contains("versionName =")) {
                 assertTrue("${f.name} 仍包含旧版本号",
-                    !text.contains("versionCode = 37") && !text.contains("versionName = \"1.0.37\""))
+                    !text.contains("versionCode = 37") && !text.contains("versionName = \"1.0.42\""))
             }
         }
     }

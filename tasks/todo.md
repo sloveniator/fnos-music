@@ -4893,3 +4893,290 @@ v1.0.32 为区分「下载管理器」与「下载歌曲」，把单曲下载做
 
 ### DoD
 - 计划项全部有 diff；根因（未入库交付与版本递增发布规则）已按同签名覆盖安装要求落地；单测、签名构建、差异检查输出已记录；版本 1.0.37（code 38）同签名可覆盖安装。
+
+## 第六十七阶段：设置中心账号区重排与首页顶栏设置/登录入口调整（v1.0.38 / code 39）
+
+### 一句话根因
+设置中心账号区沿用了通用 `infoRow + actionRow` 两条等高行，把账号名、喜欢/不喜欢/偏好标签三项统计塞进单行文本并把冗长说明塞进副标题，视觉层级弱且可读性差；首页顶栏沿袭「左品牌 + 右搜索/设置」布局，操作入口未放在用户最常用的左右两端，且旧契约 `V1028`/`V1029` 固化了旧锚点顺序。
+
+### 5 Whys（已确认事实）
+1. 为什么账号区不好看？→ `SettingsFragment.kt:322-331` 仅用一条 `infoRow`（单行 "访客 · 喜欢 N / 不喜欢 N / 偏好标签 N"）加一条长副标题 `actionRow`，数字与标签无分组、主次不分、右对齐后换行截断风险高。
+2. 为什么没有层级？→ 信息块与可点击入口用相同 24dp 徽标与 14sp 字号，且副标题重复解释了账号偏好逻辑，形成文字堆叠。
+3. 为什么首页左上角不是设置？→ `fragment_home.xml:15-24` 左上角被品牌徽标与标题占据，`home_settings` 位于最右，属于 v1.0.28「品牌锚点」决策的历史延续。
+4. 为什么右上角设置位置需要换成登录？→ 账号偏好已成为 v1.0.35 的核心能力，登录入口需要一级可达；用户明确要求原右上角设置位改为登录。
+5. 为什么旧契约会挡住修改？→ `V1028ContractTest.homeTopBarHasLeadingBrandAnchor`、`V1029ContractTest.homeSearchMatchesSettingsIconStyle` 按旧顺序切片断言，须随新需求同步更新语义断言。
+
+### 决策
+- 做：
+  1. `SettingsFragment.kt` 新增专用 `accountOverview(...)`：24dp 圆形账号徽标 + 账号名与状态标识、三列等宽统计卡（喜欢 / 不喜欢 / 偏好标签，数字用大号加粗 + 标签用 `TEXT_SUB`）、整行登录管理入口（精简副标题「管理账号、标签与个性化推送」+ 箭头 + 按压态），沿用 Atlassian 8px 间距与 v1.0.36 清爽层；替换原两行账号区块。
+  2. `fragment_home.xml` 顶栏改为「左上角设置 `home_settings` + 居中品牌锚点 + 搜索 `home_search` + 最右登录 `home_account`（`ic_set_account`）」；`HomeFragment.kt` 接入 `home_account` → `AccountActivity`，`home_settings` 与 `home_search` 保持原行为；统一三按钮圆形底、着色与按压反馈。
+  3. 同步 `V1028ContractTest`、`V1029ContractTest`、`V1013ContractTest` 旧顶栏断言；新增 `V1038ContractTest` 覆盖账号概览卡、三列统计、首页顶栏新顺序与点击接线；版本同步 1.0.38（code 39）。
+  4. 单测、签名构建与模拟器浅/深/换肤回归截图。
+- 不改：网页三入口、服务端、DB schema、账号业务与偏好算法、发布 keystore。
+- 成功标准：设置中心账号区层级清晰、三列统计不拥挤；首页左上设置、右上原设置位为登录且可进入 `AccountActivity`；单测与签名构建通过、SHA-256 不变、同签名可覆盖安装。
+
+### 实现阶段出口（diff）
+- `fragment_home.xml` 顶栏重排为「左上设置 `home_settings` + 品牌锚点 + 搜索 `home_search` + 最右登录 `home_account`」；`HomeFragment.kt` 接线登录 → `AccountActivity` 并统一三按钮 `Motion.springTap`。
+- `SettingsFragment.kt` 新增 `accountOverviewCard(...)`：账号身份卡 + 三列等宽统计（喜欢 / 不喜欢 / 偏好标签，数字用 TEXT_PAGE）+ 精简登录管理入口，替换旧 `infoRow + actionRow` 堆叠。
+- 同步 `V1028ContractTest`、`V1029ContractTest` 旧顶栏顺序断言；新增 `V1038ContractTest`（3 项）；版本递增 1.0.38 / code 39 及脚本/关于弹窗/契约断言。
+
+### 验证阶段出口（命令 + 实际输出）
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `TESTS=185 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `cmd //c "tools\build-release-signed.bat"` → `android-native/out/gusi-music-local-1.0.38-release.apk`（6,165,699 bytes）。
+- 模拟器覆盖安装 Success，`tools/v1038_home_light.png`、`v1038_settings_light.png`、`v1038_settings_dark.png`、`v1038_account_dark.png`、`v1038_login_from_home.png` 回归：左上设置直达设置页、右上登录直达账号页、账号三列统计清晰不拥挤。
+
+### DoD
+- 计划项全部有 diff；根因（账号信息单行拼接与顶栏入口顺序固化）已按根因修复；185 项单测、签名构建与模拟器浅/深色回归输出已记录；同签名可覆盖安装。
+
+## 第六十八阶段：首次登录引导、播放页与模式图标统一、DSP 固定模式重构、网页版 Docker 化部署群晖（v1.0.39 / code 40）
+
+### 一句话根因
+账号能力已落地但「首次打开」没有登录提醒且登录界面混入偏好/标签/存储路径等高级信息；竖屏播放页用固定高度而非弹性权重，空歌词占位 170dp 造成底部留白下沉，四种播放模式复用了系统图标与 FM/歌单图标，视觉语言不统一；DSP 依赖 `android.media.audiofx.Equalizer` 的硬件段数（通常 5 段）、`Virtualizer` 强度有限，且切歌时在 `onPrepared` 内先 `detach()` 再立即创建新效果并启用，造成瞬态破音；网页交付仅有飞牛 FPK，缺少标准 Docker 镜像与群晖可运行编排。
+
+### 5 Whys（已确认事实）
+1. 为什么首次打开没有登录提醒？→ `MainActivity.onCreate()` 仅检查崩溃报告与 `fm_autoplay`，没有任何 `activeAccount() == null` 的首次运行判断。
+2. 为什么登录界面不直白？→ `activity_account.xml` 同时承载登录/注册、已保存账号、个性化开关、标签权重、DB 绝对路径五项内容，首次用户需跨过大量无关概念。
+3. 为什么全屏播放页下沉？→ `res/layout/activity_player.xml` 的封面 FrameLayout 固定 220dp、`player_lyrics` 与 `player_lyrics_empty` 固定 `@dimen/player_lyrics_height`（170dp）且 RecyclerView 上下各 56dp padding，在 `NestedScrollView + fillViewport` 下控制栏之上形成固定空洞、控制栏之下剩余大片空白，且顶部 16dp 内边距叠加 56dp 顶栏使内容整体偏下；横屏版已用 `layout_weight=1` 弹性填充，竖屏版未同步。
+4. 为什么模式按钮渲染不一致？→ `PlayerActivity.render()` 对 `LOOP_ONE` 使用系统 `@android:drawable/ic_menu_rotate`，对 `SHUFFLE` 借用 `ic_nav_fm`、`SEQUENTIAL` 借用 `ic_nav_playlists`，三套来源不同、描边与填充规则不一；`PlayMode` 仅有 3 个值，缺少用户要求的「列表循环」，需新增 `LOOP_ALL` 并配齐 4 枚统一 24dp / 1.9 描边矢量图标。
+5. 为什么 DSP 弱且切歌破音？→
+   - `AudioFx.kt` 固定 `IntArray(5)`，实际 `bandFreqs()` 取 `Equalizer.numberOfBands`（常见 5 段），无法做到 12 段；`Virtualizer`/`PresetReverb` 单独强度弱，且 14 个预设把 EQ、bass、reverb、virtual 拆开让用户 DIY。
+   - `PlaybackService.playById()` 在 `setOnPreparedListener` 里调用 `AudioFx.attach(mp.audioSessionId)`，其内部先 `detach()` 释放上一会话效果，再新建效果并随 `apply(load())` 立即置 `enabled=true`，紧接着 `mp.start()`；`releasePlayer()` 又在 `player.release()` 前 detach。效果器在音频通路刚建立/拆除瞬间开关与参数跳变，缺少音量淡入淡出与限幅，产生切歌爆音。
+6. 为什么网页版不能直接在群晖部署？→ 现有 `packaging/build-fpk.js`、`build/cmd/*` 全部依赖飞牛 `TRIM_*` 变量与 `app.sock` 网关；`server/Dockerfile` 是上游同步服务旧镜像（仅复制 `server` 编译产物、不含 `ui/app`、`ui/dist`、`ui/share`，也不设置 `GS_WEB_STATIC_DIR`/`GS_APP_STATIC_DIR`/`GS_ACCESSIBLE_PATHS_FILE`）。需要新的标准 Docker 交付，沿用服务端已支持的 `GS_*` 环境变量（见 `server/src/constants.ts`、`admin.ts`、`library.ts`）。
+
+### 决策与文件计划
+- 做：
+  1. 首次登录引导：`MainActivity.kt` 首次启动且无活跃账号时弹简洁提醒（「立即登录 / 注册」与「先以访客体验」），用 `first_login_prompt_done` 标记避免重复；新增 `QuickLoginActivity.kt` + `res/layout/activity_quick_login.xml` + manifest 注册，仅用户名、密码、登录、注册并登录、前往账号中心，复用 `Database.registerAccount/loginAccount` 与 `Motion.springTap`；首页右上 `home_account` 改直达 `QuickLoginActivity`，设置中心保留完整 `AccountActivity`。
+  2. 播放页与模式：`Track.kt` 新增 `PlayMode.LOOP_ALL("列表循环")` 并同步 `PlaybackQueue.next()`；`activity_player.xml` 竖屏改为弹性权重布局（顶栏置顶、封面与歌词按权重分配、底部控制栏贴近安全区，保留全部既有 ID 与 5 槽等权）；`res/drawable/ic_mode_sequential.xml`、`ic_mode_loop_all.xml`、`ic_mode_loop_one.xml`、`ic_mode_shuffle.xml` 四枚统一矢量图标；`PlayerActivity.kt` 四模式映射并 `Motion.springTap(b.playerMode)`；同步横屏初始图标。
+  3. DSP 重构：`AudioFx.kt` 重写为固定模式包（原声直通、人声清晰、流行律动、重低音电子、摇滚现场、古典音乐厅、爵士酒馆、沉浸空间、播客有声），每模式含 12 段显式中心频率（50/100/180/300/500/850/1400/2300/3800/6200/10000/15000 Hz）增益曲线 + 低音增强 + 3D 环绕 + 混响场景 + 限幅强度；API 28+ 用 `DynamicsProcessing`（12 段 EQ + limiter）获得真实 12 段与峰值保护，低版本回退系统 `Equalizer`；新增 `prepare(sessionId)`（禁用态建效果并写参数）、`activate()`（播放后启用）、`suspend()`（切歌前提前关闭并释放）；`PlaybackService.kt` 在切歌/释放前淡出音量，起播时 0→1 淡入并延后 `AudioFx.activate()`；`activity_audio_fx.xml` / `AudioFxActivity.kt` 改为「一键模式卡片 + 12 段曲线可视化」，去掉 DIY 滑杆与混响矩阵。
+  4. Docker 交付与群晖部署：新增根目录 `Dockerfile`（node:22-alpine 编译 TS + 生产依赖 + 复制 `ui/app`、`ui/dist`、`ui/share`）、`docker/entrypoint.sh`（由 `GS_ACCESSIBLE_PATHS` 生成 `accessible-paths.env`，默认 `GS_ADMIN_PASSWORD`）、`docker-compose.yml`（端口 43000、项目数据 `/volume1/docker/music`、音乐库 `/volume5/music` 只读挂载为 `/media`）、`docker/README.md`；续留飞牛 FPK 不动以免破坏既有安装；通过 `~/.ssh/nas_wb_admin` 登录群晖 83.229.123.67:360，构建/导入镜像并启动容器，验证 `/`、`/admin/`、`/s/` 与 43000 同步端口。
+  5. 版本同步 1.0.39（code 40）、更新受影响历史契约、新增 `V1039ContractTest`；全量单测 + 签名构建 + 模拟器回归。
+- 不改：服务端业务逻辑与 Web 三入口前端代码、DB schema、发布 keystore、飞牛 FPK 打包器与 `build/cmd`。
+- 成功标准：首次打开弹登录提醒且简洁登录页可注册/登录；首页左上设置、右上登录；竖屏播放页无下沉、4 种播放模式图标风格统一且四态可切换；DSP 固定模式一键生效、12 段 EQ 真实可配置、切歌无瞬态爆音；群晖 Docker 容器运行且 Web 三入口与端口 43000 可用；单测全通过、签名 v2/v3 true、SHA-256 不变、可覆盖安装。
+
+### 实现阶段出口（diff）
+- 首次登录引导：`MainActivity.kt` 新增 `maybePromptFirstLogin()` + `res/layout/dialog_first_login.xml`（主题卡片避免 Material3 Dark 对话框在浅色下反差不足），`first_login_prompt_done` 防重复；新增 `QuickLoginActivity.kt` + `activity_quick_login.xml` + manifest 注册，首页右上 `home_account` 改直达简洁登录页，设置中心保留完整 `AccountActivity`。
+- 播放页与四模式：`activity_player.xml` 竖屏改为 3:2 弹性权重（封面/歌词权重 + `minHeight` + NestedScrollView 兜底），顶栏贴安全区、底部控制栏贴近手势区；`Track.kt` 新增 `LOOP_ALL`；新增 `ic_mode_sequential/loop_all/loop_one/shuffle.xml` 四枚统一 24dp / 1.9 描边矢量图标并替换系统及借用图标；`PlayerActivity.kt` 四态映射 + `Motion.springTap`。
+- DSP 重构：`AudioFx.kt` 重写为 9 个固定模式（原声直通、人声清晰、流行律动、重低音电子、摇滚现场、古典音乐厅、爵士酒馆、沉浸空间、播客有声），每模式打包 12 段显式频率增益（50–15000 Hz）+ BassBoost + Virtualizer + PresetReverb + MBC + Limiter；API 28+ 用 `DynamicsProcessing`（12 段 PreEQ + 4 段 MBC + Limiter），低版本回退 `Equalizer` 重采样；新增 `prepare/activate/suspend` 生命周期；`PlaybackService.kt` 增加切歌/恢复播放音量淡入与效果器禁用态准备、起播启用、释放前关闭。
+- 音效面板：`activity_audio_fx.xml` / `AudioFxActivity.kt` 改为一键模式卡片 + 12 段曲线，`FxVisualizer.kt` 支持 12 段并显示稀疏刻度标签，去除 DIY 滑杆与混响矩阵。
+- Docker 交付：新增根目录 `Dockerfile`（node:22-alpine 多阶段编译 + 三入口 UI）、`.dockerignore`、`docker/entrypoint.sh`、`docker-compose.yml`、`docker/README.md`；保留飞牛 FPK 不动。
+- 同步版本 1.0.39 / code 40，更新 `V1013`/`V1024`/`V1038` 受影响断言，新增 `V1039ContractTest.kt`（5 项）。
+
+### 验证阶段出口（命令 + 实际输出）
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `TESTS=190 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `cmd //c "tools\build-release-signed.bat"` → `BUILD SUCCESSFUL in 2m 53s`；v2/v3 true、单签名者、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`versionCode='40' versionName='1.0.39'`；`SIGNED_APK=out\gusi-music-local-1.0.39-release.apk`。
+- 模拟器覆盖安装 Success：首次弹自定义登录提醒（`v1039_first_prompt.png`）、简洁注册登录页注册 `gusi_test` 成功（`v1039_quick_login.png`/`v1039_after_reg.png`）；竖屏播放页底部无下沉（`v1039_player_light.png`）、四模式图标统一随模式切换；12 段 DSP 面板浅/深色曲线与选中态正确（`v1039_dsp_selected.png`/`v1039_dsp_dark.png`）；`logcat -d -t 2500` 无 `FATAL EXCEPTION` 与 `SQLiteException`。
+- 群晖 Docker：`ssh -i ~/.ssh/nas_wb_admin -p 360 Slceleto@83.229.123.67`；`docker build -t gusi-music:1.0.39 .` → `Successfully built`；`docker-compose up -d` → `gusi-music Up`，端口 `0.0.0.0:43000->43000/tcp`；`/`=200、`/admin/`=200、`/assets/gushi-motion.js`=200、`/s/assets/share.css`=200、`/admin/login`=200，`X-Admin-Token` 读 `/admin/api/library/system-dirs` 返回 `["/media"]`，容器内 `node -v`=v22.24.0、`/data/accessible-paths.env`=`TRIM_DATA_ACCESSIBLE_PATHS='/media'`。
+
+### DoD
+- 计划项全部有 diff 或已记录实际落地方式；6 个根因均按事实链修复而非补丁；190 项单测、签名构建、模拟器回归与群晖 Docker 端到端验收输出已记录；版本 1.0.39（code 40）同签名可覆盖安装；管理密码存于群晖 `/volume1/docker/music/.env`（chmod 600）未入库。
+
+## 第六十九阶段：首页品牌位改每日哲学名言、1000 条名言网页端数据源与统一域名（v1.0.40 / code 41）
+
+### 一句话根因
+首页顶栏的品牌徽标与「古四音乐」文字是写死在 `fragment_home.xml` 的静态装饰，没有可远程更新的内容位；网页端只有音乐/管理 API，缺少可复用的公共内容接口与名言数据集；APP 侧也未建立统一的服务域名常量，后续账号登录、云端备份与设置分散写 URL 会产生多源漂移。
+
+### 决策记录（做什么 / 不做什么 / 成功标准）
+- 已确认事实：`https://music.slceleto.eu.org` 为 43000 的反代域名且当前返回 200；服务端 HTTP 分发入口为 `server/src/admin/admin.ts:handleAdminRequest`；首页顶栏品牌区为 `home_brand_mark` + `home_brand_text`。
+- 做：
+  1. 用可复现抓取脚本从公开中文哲学语料（hitokoto 哲学分类、四书/道德经/庄子/传习录等典籍、公开名言集）抓取、繁简归一、去重、筛选并产出恰好 1000 条带作者/出处/流派标签的 `data/quotes.json`。
+  2. 服务端新增无需登录的公共接口：`GET /api/quotes/daily`（按 Asia/Shanghai 日期确定性选一句）、`GET /api/quotes/random`、`GET /api/quotes?page=&limit=&school=&q=`、`GET /api/quotes/meta`；Docker 镜像复制 `data/quotes.json` 并设 `GS_QUOTES_FILE`。
+  3. 网页端首页显示当日名言（顶栏/首页卡片），数据来自同源 `/api/quotes/daily`；侧边栏品牌保持不变，避免整站失去品牌识别。
+  4. APP 首页去掉 `home_brand_mark` 与 `home_brand_text`，改为 `home_quote_text` + `home_quote_author` 内容位；新增 `CloudApi` 统一 `BASE_URL = "https://music.slceleto.eu.org"`，按日期缓存当日名言，离线回退最近缓存；该 `BASE_URL` 作为后续账号登录、云端记录备份与云端设置的唯一入口常量。
+  5. 版本递增 1.0.40 / code 41；同步发布脚本、关于弹窗、历史契约断言，新增 `V1040ContractTest`；重构建群晖 Docker 镜像并在反代域名验证。
+- 不做：不实现云端账号登录/备份的业务接口（仅预留统一域名入口）；不改既有音乐/下载/目录授权/账号逻辑；不改发布 keystore；不改动飞牛 FPK 打包器。
+- 成功标准：`data/quotes.json` 恰好 1000 条且去重、字段齐全；`https://music.slceleto.eu.org/api/quotes/daily` 等接口 200 且当日确定性一致；网页首页显示当日名言；APP 首页无「古四音乐」品牌与图标、显示远程拉取的当日名言；单测与签名构建通过、SHA-256 不变、同签名可覆盖安装。
+
+### 5 Whys（已确认事实）
+1. 为什么品牌位不能显示名言？→ `fragment_home.xml` 用 `ImageView + TextView` 写死品牌，没有内容位或远程数据源。
+2. 为什么 APP 不能本地随机？→ 名言需要 1000 条规模且可后续云端更新，写死在 APK 会与网页端数据分叉，用户明确要求「放在网页端，后期 APP 通过拉取网页端的相关信息获得名言」。
+3. 为什么需要服务端公共接口而不是静态 JSON？→ 每日确定性选择依赖服务端日期（Asia/Shanghai），且后续可按作者/流派扩展查询，静态文件无法提供一致语义。
+4. 为什么要统一域名常量？→ 后续账号登录、云端备份、设置均走 `music.slceleto.eu.org`，分散 URL 会造成证书/路径/环境漂移。
+
+### 文件计划
+- [x] `tools/scrape-quotes.mjs`、`tools/package.json`（新增）：公开语料抓取、繁简归一、去重、质量过滤、生成 `data/quotes.json`（1000 条）与校验输出。
+- [x] `data/quotes.json`（新增）：1000 条哲学名言单一事实来源。
+- [x] `server/src/quotes/index.ts`（新增）：名言加载、每日确定性选择与查询。
+- [x] `server/src/admin/admin.ts`：接入 `/api/quotes/*` 公共路由（在管理鉴权之前）。
+- [x] `Dockerfile`：复制 `data/quotes.json`、设 `GS_QUOTES_FILE=/app/data/quotes.json`。
+- [x] `ui/app/assets/app.js`、`ui/app/assets/app.css`：网页首页显示当日名言卡片。
+- [x] `android-native/.../ui/CloudApi.kt`（新增）：统一域名常量与名言接口、日期缓存。
+- [x] `android-native/.../res/layout/fragment_home.xml`、`ui/HomeFragment.kt`：移除品牌位、显示当日名言。
+- [x] `build.gradle.kts`、发布脚本、`README.md`、`SettingsFragment.kt`、受影响契约与新增 `V1040ContractTest.kt`：版本 1.0.40 / code 41 与断言同步。
+- 不改：音乐播放/下载/曲库/现有账号业务、发布 keystore、飞牛 FPK 打包器。
+
+### DoD
+- 计划项全部有 diff 或「不需要修改」记录；1000 条名言与每日接口在反代域名实测通过；APP 首页品牌位替换且远程拉取成功；单测、签名构建、模拟器与群晖 Docker 回归输出已记录；版本 1.0.40（code 41）同签名可覆盖安装。
+
+### 实现阶段出口（diff）
+- `tools/scrape-quotes.mjs`、`tools/quote-tools/package.json`、`data/quotes.json`（新增）：从 hitokoto 哲学分类、典籍精选、论语/孟子/大学/中庸、公开名言集经 CDN 抓取，`opencc-js` 繁简归一、质量与敏感内容过滤、去重、按流派与作者配额均衡，产出恰好 1000 条（`q0001~q1000`，173 位作者、8 个流派）。
+- `server/src/quotes/index.ts`（新增）+ `server/src/admin/admin.ts`：免登录公共接口 `/api/quotes/daily`（东八区确定性 FNV-1a）、`/api/quotes/random`、`/api/quotes?page=&limit=&school=&q=`、`/api/quotes/meta`、`/api/quotes/<id>`；置于鉴权 `/api/` 之前。
+- `Dockerfile` / `docker-compose.yml` / `docker/README.md`：复制 `data/quotes.json`，设置 `GS_QUOTES_FILE=/app/data/quotes.json`，镜像标签 `gusi-music:1.0.40`。
+- `ui/app/assets/app.js` / `app.css`：网页首页读取同源 `/api/quotes/daily` 并显示当日名言卡片（侧边栏品牌保留）。
+- `android-native/.../cloud/CloudApi.kt`（新增）：`BASE_URL = "https://music.slceleto.eu.org"`，统一后续账号登录/云端备份/设置入口；`dailyQuote()` 拉取网页端名言。
+- `fragment_home.xml` / `HomeFragment.kt`：移除 `home_brand_mark`、`home_brand_text`，中部改为 `home_quote_text` + `home_quote_author` 居中内容位，SharedPreferences 按日期缓存并支持点击重试。
+- 版本同步 1.0.40（code 41）：`build.gradle.kts`、发布脚本、README、关于弹窗、V1013~V1039 断言；更新 `V1028`/`V1038` 旧品牌断言，新增 `V1040ContractTest`（5 项）。
+
+### 验证阶段出口（命令 + 实际输出）
+- `node tools/scrape-quotes.mjs` → `SOURCE COUNTS: hitokoto-k:247, classics-curated:222, lunyu:1024, mengzi:2087, four-books:358, saying:277 RAW=4215`；`AFTER DEDUPE: 2769`；`COUNT=1000 UNIQUE=1000 FIELDS_OK=true`。
+- `npm run build --prefix server` → 退出码 0；名言模块本地验证 `META.count=1000`、`dailyQuote('2026-12-31')` 两次一致。
+- 群晖：`gusi-music:1.0.40` 构建并 `compose up -d`；反代域名 `https://music.slceleto.eu.org/api/quotes/meta` → `count:1000, authors:173`；`/api/quotes/daily` 两次均返回 `q0265 冯骥才「大风可以吹起一张白纸，却无法吹走一只蝴蝶，因为生命的力量在于不顺从」date=2026-12-31`；`/api/quotes/random`、`/api/quotes?limit=2&school=道家`、`/`、`/admin/`、`/s/assets/share.css` 均 200。
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL`；`TESTS=195 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `cmd //c "tools\build-release-signed.bat"` → `versionCode='41' versionName='1.0.40'`，v2/v3 true、单签名者，SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`SIGNED_APK=out\gusi-music-local-1.0.40-release.apk`。
+- 模拟器覆盖安装 `Success`，首页 UI 树与 `tools/v1040_home_final.png` 显示居中当日名言与「—— 冯骥才」，无「古四音乐」品牌文字/图标；logcat 无 `FATAL EXCEPTION` 与 `SQLiteException`。
+- `git -c core.whitespace=cr-at-eol diff --check` → `DIFF_CHECK_OK`。
+
+### DoD
+- 计划项全部有 diff；根因（静态品牌位、缺少网页端名言单一事实来源、云端 URL 分散风险）已按事实链修复；1000 条名言、每日确定性接口、网页首页卡片、APP 远程拉取与统一域名常量均在反代域名和模拟器实测通过；195 项单测、签名构建与同签名覆盖安装通过。
+
+## 第七十阶段：首页顶部框架重构（大字体名言卡 + 2×2 大正方形 / 2×1 / 2×1 快捷入口）（v1.0.41 / code 42）
+
+### 一句话根因
+首页顶部把每日名言夹在 3 个 40dp 图标按钮之间（实测可用宽仅 206dp、字号 11sp），既横向拥挤又用 56dp 顶栏撑出大块空白；4 个快捷入口仍是 42dp 无框圆形纯图标，缺少带标签的层级化框架，导致顶部整体空旷、入口辨识度弱。
+
+### 决策记录（做什么 / 不做什么 / 成功标准）
+- 已确认事实（模拟器 1080×2340 实测 bounds）：
+  - `home_settings [42,199][147,304]`、`home_quote_box [168,188][786,314]`（宽 618px=206dp，字号 11sp）、`home_search [807,199][912,304]`、`home_account [933,199][1038,304]`；`container` 起于 y=136（系统顶部安全区 45dp）。
+  - 4 个入口均为 `[x,351][x+126,477]`（42dp 圆形），无文字与卡片框架；`最近播放` 标题起于 y=524。
+- 做：
+  1. 顶栏拆成「紧凑图标行（48dp：左设置、右搜索与登录）+ 全宽每日名言卡」：名言卡占满 328dp，正文 15sp（`text_home_quote`）、作者 12sp，背景柔和卡片 + 左侧强调竖条，消除横向挤压并用内容填掉顶部空白。
+  2. 新增可复用 `SquareLinearLayout`（按实测宽度强制 1:1），用于「我的喜欢」「我的歌单」两个大正方形入口卡（图标 + 标题 + 副标题/计数副信息）；「历史播放记录」「全部歌曲」改为全宽长扁卡片（左图标 + 标题 + 右箭头），上下叠放，形成 2×2、2×1、2×1 格局。
+  3. 保留 4 个入口原有 `home_entry_*` ID 与点击跳转逻辑；所有尺寸资源化并兼顾横屏/平板/最小屏宽。
+  4. 版本递增 1.0.41 / code 42；同步发布脚本、README、关于弹窗、历史契约版本断言；更新与旧「4 圆形纯图标 / 名言夹在顶栏中间」结构冲突的旧契约断言，新增 `V1041ContractTest`。
+- 不做：不改名言数据源与网页端接口（`/api/quotes/*`）、不实现云端账号/备份业务、不改音乐播放/DSP/下载逻辑、不改发布 keystore、不改网页端首页。
+- 成功标准：名言卡全宽且 15sp 不挤压；两个大正方形卡片在任何常见屏宽下严格 1:1；两个长条卡片全宽且高度明显小于正方形卡；顶部空白被内容占据；4 个入口点击功能不变；单测与签名构建通过、SHA-256 不变、同签名可覆盖安装；模拟器截图与 uiautomator bounds 实测通过。
+
+### 5 Whys（已确认事实）
+1. 为什么名言显得挤？→ 它与左右 3 个 40dp 按钮同处一行，实测仅 206dp 宽、11sp 字号。
+2. 为什么顶部显得大片空白？→ 系统顶部安全区 45dp + page_padding 16dp + 56dp 顶栏，而顶栏内只有 2~3 行小字，没有被有效内容填满。
+3. 为什么 4 个入口显得弱？→ 42dp 圆形纯图标无外框、无文字标签，既无面积层级也无信息层级。
+4. 为什么需要 1:1 正方形容器而不是写死高度？→ 两列卡片宽度随屏宽/横屏/平板变化，写死 dp 会退化为长方形，必须按实测宽度强制等比。
+5. 为什么要保留 `home_entry_*` ID？→ 4 个入口的跳转契约与历史测试依赖这些 ID，保持 ID 与行为不变可避免功能回归。
+
+### 文件计划
+- [x] `android-native/.../ui/SquareLinearLayout.kt`（新增）：按宽度强制 1:1 的线性布局容器。
+- [x] `android-native/app/src/main/res/layout/fragment_home.xml`：顶栏图标行 + 全宽名言卡 + 2×2 大正方形入口 + 2×1 / 2×1 长条入口。
+- [x] `android-native/app/src/main/res/values/dimens.xml`：新增 `text_home_quote`、`home_quote_card_pad`、`home_entry_bar_height`、`home_entry_gap` 等令牌。
+- [x] `android-native/app/src/main/java/com/gusi/music/local/ui/HomeFragment.kt`：绑定新容器 ID 并保留点击与弹簧按压效果。
+- [x] 受影响历史契约（`V1013ContractTest`/`FullscreenAdaptationTest`/`V1028`/`V1029`/`V1038`/`V1040`）与新增 `V1041ContractTest.kt`：同步新结构断言与版本 1.0.41 / code 42。
+- [x] `build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、`SettingsFragment.kt`：版本同步。
+- 不改：网页端 `ui/`、服务端 `server/`、名言数据 `data/quotes.json`、发布 keystore、播放/DSP/下载模块。
+
+### DoD
+- 计划项全部有 diff 或「不需要修改」记录；根因（名言横向挤压 + 顶部无框架承载 + 入口缺少面积/信息层级）已按事实链修复；单测、签名构建、模拟器截图与 bounds 实测、同签名覆盖安装输出已记录；版本 1.0.41（code 42）签名 SHA-256 不变。
+
+### 实现阶段出口（diff）
+- `ui/SquareLinearLayout.kt`（新增）：按实测宽度强制 1:1 的正方形卡片容器，保证两列入口在任意屏宽/平板/横屏下严格正方形。
+- `res/drawable/bg_home_quote.xml`（新增）+ `res/values/dimens.xml`：柔和名言卡背景与 `text_home_quote=15sp`、`text_home_quote_author=12sp`、`home_entry_gap=10dp`、`home_entry_bar_height=58dp`、`home_entry_bar_icon=36dp` 等令牌。
+- `res/layout/fragment_home.xml`：顶栏收为 48dp 紧凑图标行（设置左、搜索与登录右），下方新增全宽每日名言卡（强调竖条 + 15sp 正文 + 12sp 作者）；4 个入口改为「我的喜欢 / 我的歌单」两个 `SquareLinearLayout` 大正方形 + 「历史播放记录 / 全部歌曲」两个 `match_parent × 58dp` 长条，构成 2×2、2×1、2×1 格局，保留 `home_entry_*` ID 与圆形图标令牌。
+- `ui/HomeFragment.kt`：更新类说明，4 个卡片入口接入 `Motion.springTap`，点击跳转逻辑保持不变。
+- 版本同步 1.0.41（code 42）：`build.gradle.kts`、发布脚本、README、关于弹窗、V1013~V1040 断言；更新与旧「4 圆形纯图标 / 名言夹在顶栏中间」冲突的旧结构断言（`V1013`/`V1028`/`V1029`/`V1038`/`V1040`），新增 `V1041ContractTest`（4 项）。
+- 不需要修改：`CloudApi.kt`、`/api/quotes/*`、网页端 `ui/`、服务端 `server/`、`data/quotes.json`、发布 keystore、播放/DSP/下载模块（与本次布局根因无关）。
+
+### 验证阶段出口（命令 + 实际输出）
+- XML 校验与 `git -c core.whitespace=cr-at-eol diff --check` → `XML_OK` ×3、`DIFF_CHECK_OK`。
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL`；`TESTS=199 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `cmd //c "tools\build-release-signed.bat"` → `versionCode='42' versionName='1.0.41'`、v2/v3 true、单签名者、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`SIGNED_APK=out\gusi-music-local-1.0.41-release.apk`。
+- 模拟器同签名覆盖安装 `Success`，uiautomator bounds 实测：`home_quote_box [42,325][1038,583]`（332×86dp 全宽）、`home_quote_text [119,362][1001,482]`（294dp 宽、15sp）、`home_entry_favorite [42,615][527,1100]` 与 `home_entry_playlists [553,615][1038,1100]`（均 485×485px 严格 1:1）、`home_entry_recent [42,1126][1038,1278]` 与 `home_entry_songs [42,1304][1038,1456]`（均 996×152px 全宽长条）；截图 `tools/v1041_home.png`。
+- 点击回归：我的喜欢→「音乐库」、我的歌单→「音乐库」、历史播放记录→「最近播放 / 本地曲库 · 6 首」、全部歌曲→「全部歌曲 / 多选」，logcat 无 `FATAL EXCEPTION` 与 `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff 或「不需要修改」记录；根因（名言受按钮夹击且字号过小、顶部无框架承载内容、入口缺少面积与信息层级）已按实测事实修复；199 项单测、签名构建、同签名覆盖安装、模拟器截图/bounds 与点击回归均通过；版本 1.0.41（code 42）签名 SHA-256 不变。
+
+## 第七十一阶段：按打孔横向覆盖范围计算顶部安全区，顶栏贴近屏幕上沿（v1.0.42 / code 43）
+
+### 一句话根因
+全屏壳层 `Fullscreen.apply` 把中央窄挖孔的高度 136px（45dp）当成整屏顶部 padding，导致远离挖孔的首页设置/搜索/登录按钮被整体下推 45dp，顶部出现大片无意义留白。
+
+### 决策记录（做什么 / 不做什么 / 成功标准）
+- 已确认事实（`dumpsys display` + uiautomator 实测）：
+  - 模拟器 1080×2400、density 420，声明中央挖孔 `DisplayCutout{insets=Rect(0,136-0,0)}`，`boundingRect=[Rect(480,0-625,136)]`（宽 145px ≈ 13.4% 屏宽，高 136px = 45dp），`statusBars visible=false`。
+  - content root 因而 `setPadding(0, 136px, 0, 0)`，`activity_main` 根布局从 y=136 起；首页 `home_settings [42,188][147,293]`、`home_search [807,188][912,304]` 均远离中央挖孔 x=480..625；名言卡在顶栏下方（调整后 y=325..583，远低于 136px）。
+  - 唯一给 content root 设置顶部 padding 的代码是 `Fullscreen.kt:123/131` 的 `val top = maxOf(0, cutout.top)`。
+- 做：
+  1. `Fullscreen.apply` 依据顶部打孔包围盒的实际横向宽度决定是否全宽下推：仅当顶部打孔覆盖 ≥ 视口宽度一半（宽刘海/凹槽）时保留 `cutout.top`；中央窄挖孔不设全宽顶部 padding，由各页面自身 `page_padding` 提供「稍微留一点空白」。
+  2. 核查居中标题页面在窄挖孔下的避让：`activity_player.xml` 顶栏「正在播放」居中，需确保不与 x=480..625/y=0..136 重叠；其余页面标题在左侧，天然避开。
+  3. 版本递增 1.0.42 / code 43；同步发布脚本、README、关于弹窗、历史契约版本断言，新增 `V1042ContractTest`。
+- 不做：不修改首页名言卡/2×2 网格尺寸与交互；不改网页端与服务端；不移除 `windowLayoutInDisplayCutoutMode=shortEdges`（横屏刘海仍需）；不改发布 keystore。
+- 成功标准：首页设置/搜索/登录行紧贴顶部仅留约 16~20dp 空白且不与挖孔重叠；宽刘海场景仍保留全宽让位；播放页居中标题不落入挖孔；单测、签名构建、模拟器各页截图/bounds 实测通过；SHA-256 不变。
+
+### 5 Whys（已确认事实）
+1. 为什么顶部留白还是特别多？→ content root 有 136px（45dp）顶部 padding。
+2. 为什么会有这 136px？→ `Fullscreen.apply` 把 `cutout.top` 直接作为全宽 `paddingTop`。
+3. 为什么这 136px 对首页无必要？→ 挖孔仅在中央 x=480..625，而顶栏按钮在 x=42..147 与 807..1038，名言卡在 y>136，均不与挖孔相交。
+4. 为什么不能直接把 `top` 全局写死为 0？→ 宽刘海/凹槽设备仍需要全宽顶部避让，且播放页居中「正在播放」可能与窄挖孔相交，需按几何事实判定而非硬编码。
+5. 为什么不能只在首页清零 padding？→ 那会破坏 `Fullscreen` 的幂等/防重入契约，属于绕过而非根因修复；应修正壳层安全区计算本身。
+
+### 文件计划
+- [x] `android-native/.../ui/Fullscreen.kt`：新增按顶部打孔包围盒横向宽度判定的纯逻辑与 inset 读取，替换 `top = maxOf(0, cutout.top)`。
+- [x] `android-native/app/src/main/res/layout/activity_player.xml`（如实测居中标题与窄挖孔相交）：让「正在播放」避开顶部中央挖孔。
+- [x] 版本同步 1.0.42 / code 43：`build.gradle.kts`、发布脚本、README、`SettingsFragment.kt`、历史契约版本断言，新增 `V1042ContractTest.kt`。
+- 不改：`fragment_home.xml`、`HomeFragment.kt`、网页端/服务端、发布 keystore、播放/DSP 业务逻辑。
+
+### DoD
+- 计划项全部有 diff 或「不需要修改」记录；根因（全宽套用窄挖孔高度）已按几何事实修复；单测与签名构建通过、SHA-256 不变、同签名可覆盖安装；模拟器首页及各主要页面 bounds/截图实测无遮挡。
+
+### 实现阶段出口（diff）
+- `ui/Fullscreen.kt`：新增纯逻辑 `topPaddingFor(cutoutTop, topCutoutWidth, viewportWidth)` 与 `topCutoutWidth(...)`；`applyPadding` 改为按顶部打孔包围盒横向宽度判定（≥视口一半的宽刘海才全宽下推，中央窄挖孔不设全宽顶部 padding）；`paddingFor` 委托同一逻辑并保留默认参数兼容既有测试。
+- `res/values/dimens.xml` 新增 `player_top_bar_height=66dp`；`res/layout/activity_player.xml` 顶栏改用该高度，居中「正在播放」以 `layout_gravity="bottom|center_horizontal"` 贴底显示，完整避开中央窄挖孔且不裁切。
+- 版本同步 1.0.42（code 43）：`build.gradle.kts`、发布脚本、README、关于弹窗、历史契约断言；新增 `V1042ContractTest`（2 项）。
+- 不需要修改：`fragment_home.xml`、`HomeFragment.kt`、`SquareLinearLayout.kt`、网页端/服务端、发布 keystore、播放/DSP 业务逻辑。
+
+### 验证阶段出口（命令 + 实际输出）
+- `dumpsys display` 确认窄挖孔 `Rect(480,0-625,136)`（宽 145px/1080px=13.4%），`statusBars visible=false`；修复前 content root paddingTop=136px、`activity_main` 从 y=136 起。
+- `./gradlew testDebugUnitTest --no-daemon --console=plain` → `BUILD SUCCESSFUL`；`TESTS=201 FAILURES=0 ERRORS=0 SKIPPED=0`。
+- `cmd //c "tools\build-release-signed.bat"` → `versionCode='43' versionName='1.0.42'`、v2/v3 true、单签名者、SHA-256 `3e15bd674ecb942888b1dccd854e3a79ddaff4526cd29182142faba1d78f21bb` 不变；`SIGNED_APK=out\gusi-music-local-1.0.42-release.apk`。
+- 模拟器同签名覆盖安装 `Success`，uiautomator 实测：`container [0,0]`、`home_settings [42,52][147,157]`、`home_search [807,52][912,157]`、`home_account [933,52][1038,157]`（距屏顶约 20dp，横向远离挖孔），`home_quote_box [42,189][1038,447]`（完全在挖孔 y<136 下方）；播放页「正在播放」`[168,140][786,194]`（y_top=140>136，完整避开挖孔）；截图 `tools/v1042_final_home.png`、`tools/v1042_final_player.png`；logcat 无 `FATAL EXCEPTION` 与 `SQLiteException`。
+
+### DoD
+- 计划项全部有 diff 或「不需要修改」记录；根因（窄挖孔高度被全屏套用为整屏顶部 padding）已按打孔包围盒几何事实修复；201 项单测、签名构建、同签名覆盖安装与首页/播放页 bounds 实测通过；版本 1.0.42（code 43）签名 SHA-256 不变。
+
+## 第七十二阶段：网页端直链下载客户端 + APP 自动识别/自动下载/拉起安装 + 全链路同步（v1.0.43 / code 44）
+
+### 一句话根因
+服务端没有公开的版本清单与 APK 分发路由、Docker 镜像未内置签名 APK，网页端缺下载入口、Android 端缺版本比对与安装链路，因此网页无法直链下载客户端、APP 也无法自行识别并升级。
+
+### 决策记录（用户已确认：做什么 / 不做什么 / 成功标准）
+- 已确认事实：
+  - `server/src/admin/admin.ts:515-552` 路由顺序为 `/web/*` → 免登录 `/api/quotes` → 鉴权 `/api/*`；新增免登录 `/api/app/*` 必须放在鉴权 `/api/` 之前。
+  - `.dockerignore` 含 `android-native` 与 `*.apk`，若不显式放行，APK 无法进入 Docker 构建上下文。
+  - `CloudApi.BASE_URL = "https://music.slceleto.eu.org"` 反代群晖 43000，是 APP 与网页端唯一云端域名。
+  - Android 当前 `versionCode=43 / versionName=1.0.42`，`AndroidManifest.xml` 无 `REQUEST_INSTALL_PACKAGES` 与 FileProvider，`androidx.core:core-ktx:1.15.0` 已存在。
+  - 群晖 SSH：`83.229.123.67:360` 用户 `Slceleto`、密钥 `~/.ssh/nas_wb_admin`，项目目录 `/volume1/docker/music`，容器内以 `sudo -S /usr/local/bin/docker` 操作。
+- 做：
+  1. 服务端新增免登录 `/api/app/latest`（版本清单 JSON）与 `/api/app/download`（APK 流式下载，白名单文件名、正确 Content-Type/Disposition）；Dockerfile 内置签名 APK 与版本清单。
+  2. 网页端侧栏增加「下载安卓客户端」直链按钮，点击直接下载 APK；不做独立下载页。
+  3. Android 新增 `AppUpdater`：启动后台自动请求 `/api/app/latest`，版本更高时自动下载 APK 到 cache 并发通知，点击通过 FileProvider 拉起系统安装器；设置页提供手动「检查更新」。
+  4. 版本递增 1.0.43 / code 44；同步发布脚本、README、关于弹窗、历史契约断言，新增 `V1043ContractTest`。
+  5. 推送 GitHub；SSH 同步群晖并重建启动 `gusi-music:1.0.43`；签名打包 APK 并同步到群晖托管（不创建 GitHub Release）。
+- 不做：不做独立客户端下载页；不做静默安装（普通签名不可行）；不传 APK 到 GitHub Releases；不改上一轮仅出规格的容量口径代码；不改发布 keystore。
+- 成功标准：网页按钮直链下载 200 且 SHA-256 与签名包一致；APP 自动识别新版并下载、通知拉起安装，无新版/断网不影响启动；单测全通过、签名 SHA-256 不变、同签名可覆盖安装；GitHub 推送成功、群晖 Docker `gusi-music:1.0.43` 与反代域名验收通过。
+
+### 5 Whys（已确认事实）
+1. 为什么网页不能下载客户端？→ 没有 APK 静态托管与下载路由。
+2. 为什么镜像里没有 APK？→ `Dockerfile` 只复制了 `ui/*` 与 `data/quotes.json`，且 `.dockerignore` 忽略 `*.apk`。
+3. 为什么 APP 不能自动升级？→ 没有版本清单接口，也没有本地版本号比对、下载与安装器调用代码。
+4. 为什么不能把下载地址硬编码在业务页？→ 已确立 `CloudApi.BASE_URL` 为唯一云端域名，URL 漂移会破坏后续账号/备份统一入口。
+5. 为什么普通签名不能静默安装？→ Android 仅对系统签名/root 授权静默安装，第三方应用只能请求 `REQUEST_INSTALL_PACKAGES` 并拉起系统安装器确认。
+
+### 文件计划
+- [ ] `server/src/app-release/index.ts`（新增）：`/api/app/latest` 与 `/api/app/download` 免登录处理，版本清单与 APK 白名单流式分发。
+- [ ] `server/src/admin/admin.ts`：在 `/api/quotes` 之后、鉴权 `/api/` 之前挂载 `handleAppReleaseRequest`。
+- [ ] `release/latest.json`（新增）+ `release/gusi-music-latest.apk`（由发布流程复制）：版本清单与最新签名 APK。
+- [ ] `.dockerignore`：显式放行 `release/gusi-music-latest.apk` 与 `release/latest.json`。
+- [ ] `Dockerfile`：`COPY release/...` 到 `/app/apk/`，设置 `GS_APP_RELEASE_DIR=/app/apk`。
+- [ ] `docker-compose.yml` / `docker/README.md`：版本升级到 `1.0.43` 并补充客户端下载接口说明。
+- [ ] `ui/app/index.html`（及必要 CSS）：侧栏「下载安卓客户端」直链按钮指向 `/api/app/download`。
+- [ ] `android-native/app/src/main/AndroidManifest.xml`：`REQUEST_INSTALL_PACKAGES` 权限与 FileProvider 声明。
+- [ ] `android-native/app/src/main/res/xml/file_paths.xml`（新增）：cache 目录 APK 共享路径。
+- [ ] `android-native/app/src/main/java/com/gusi/music/local/cloud/AppUpdater.kt`（新增）：版本比对、自动下载、通知与安装器拉起；`CloudApi` 扩展版本清单读取。
+- [ ] `android-native/app/src/main/java/com/gusi/music/local/App.kt`：启动后台自动检查更新。
+- [ ] `android-native/app/src/main/java/com/gusi/music/local/ui/SettingsFragment.kt`：关于弹窗版本更新与「检查更新」入口。
+- [ ] `build.gradle.kts`、`tools/build-release-signed.bat`、`README.md`、历史契约版本断言、`V1043ContractTest.kt`（新增）：版本 1.0.43 / code 44 与契约覆盖。
+- 不改：发布 keystore、播放/DSP/名言/容量规格相关业务代码、FPK 打包器、GitHub Release 配置。
+
+### 验证阶段出口（待填实际命令与输出）
+- `npm run build --prefix server`
+- `./gradlew testDebugUnitTest --no-daemon --console=plain`
+- `cmd //c "tools\build-release-signed.bat"` 并核对 v2/v3、单签名者与 SHA-256 不变
+- 群晖 `https://music.slceleto.eu.org/api/app/latest`、`/api/app/download` 与网页首页、管理后台验收
+- GitHub 推送结果

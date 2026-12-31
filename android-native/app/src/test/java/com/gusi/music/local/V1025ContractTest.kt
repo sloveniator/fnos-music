@@ -172,9 +172,9 @@ class V1025ContractTest {
     @Test
     fun versionIncrementedTo1025() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue("版本号递增至 1.0.37（code 38）",
-            gradle.contains("versionCode = 38") && gradle.contains("versionName = \"1.0.37\""))
-        assertTrue("关于弹窗同步 1.0.37",
-            item("main/java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.37\")"))
+        assertTrue("版本号递增至 1.0.42（code 40）",
+            gradle.contains("versionCode = 44") && gradle.contains("versionName = \"1.0.43\""))
+        assertTrue("关于弹窗同步 1.0.42",
+            item("main/java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.43\")"))
     }
 }

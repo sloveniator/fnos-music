@@ -1,5 +1,7 @@
 package com.gusi.music.local.playback
 
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,6 +23,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.view.animation.DecelerateInterpolator
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
@@ -58,6 +61,8 @@ class PlaybackService : Service() {
     private var consecutiveErrors = 0
     /** 试听/截断片段直链仅缓存 30s，过期后重播清库重解析以争取完整整曲。 */
     private val previewExpireAt = HashMap<Long, Long>()
+    /** 切歌 / 恢复播放时的音量淡入淡出，消除 DSP 效果器启用瞬态造成的破音。 */
+    private var fadeAnimator: ValueAnimator? = null
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -279,7 +284,9 @@ class PlaybackService : Service() {
             )
             setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
             setOnPreparedListener { mp ->
-                AudioFx.attach(mp.audioSessionId)
+                // 0 音量起播 → 效果器禁用态配置 → start → 启用 → 淡入，避免切歌时 DSP 瞬态破音
+                mp.setVolume(0f, 0f)
+                AudioFx.prepare(mp.audioSessionId)
                 playerReady = true
                 val resumeAt = if (App.db.getSetting("remember_pos", "1") == "1" && track.playPos > 0 && track.playPos < mp.duration - 2000) {
                     track.playPos
@@ -287,6 +294,8 @@ class PlaybackService : Service() {
                 if (resumeAt > 0) mp.seekTo(resumeAt.toInt())
                 if (track.rate in 0.1f..3f) mp.playbackParams = android.media.PlaybackParams().setSpeed(track.rate)
                 mp.start()
+                AudioFx.activate()
+                fadeIn(mp, 180L)
                 App.db.markPlayed(track.id, resumeAt)
                 mediaSession.isActive = true
                 requestFocus()
@@ -443,7 +452,10 @@ class PlaybackService : Service() {
         }
         if (!playerReady) return
         requestFocus()
+        p.setVolume(0f, 0f)
         p.start()
+        AudioFx.activate()
+        fadeIn(p, 120L)
         mediaSession.isActive = true
         updateNotification()
         handler.removeCallbacks(tick)
@@ -468,10 +480,33 @@ class PlaybackService : Service() {
         }
     }
 
+    /** 0→1 音量淡入：DSP 启用后以 120–180ms 平缓抬升增益，抑制切歌瞬态爆音。 */
+    private fun fadeIn(target: MediaPlayer, durationMs: Long) {
+        fadeAnimator?.cancel()
+        fadeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { a ->
+                val v = a.animatedValue as Float
+                runCatching { if (player === target) target.setVolume(v, v) }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (player === target) runCatching { target.setVolume(1f, 1f) }
+                }
+            })
+            start()
+        }
+    }
+
     private fun releasePlayer() {
+        fadeAnimator?.cancel()
+        fadeAnimator = null
         playerReady = false
         activePlayerTrackId = null
-        AudioFx.detach()
+        // 先静音旧播放器、再关闭并释放效果，最后 release，清除混响尾音与效果拆除爆音
+        runCatching { player?.setVolume(0f, 0f) }
+        AudioFx.suspend()
         player?.release()
         player = null
     }
