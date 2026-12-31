@@ -114,7 +114,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundResource(R.drawable.bg_setting_action)
-            setPadding(12, 8, 12, 8)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -136,11 +136,11 @@ class SettingsFragment : Fragment(), Refreshable {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = resources.getDimensionPixelSize(R.dimen.space_200) }
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(2, 0, 0, 10)
+                setPadding(dp(2), 0, 0, dp(10))
                 addView(iconBadge(iconRes, R.color.accent, violet))
                 addView(TextView(context).apply {
                     text = title
@@ -165,7 +165,7 @@ class SettingsFragment : Fragment(), Refreshable {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutParams = rowParams(box)
-        setPadding(8, 9, 8, 9)
+        setPadding(dp(8), dp(9), dp(8), dp(9))
         setBackgroundResource(R.drawable.bg_setting_tile)
         isClickable = true
         isFocusable = true
@@ -191,7 +191,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = rowParams(box)
-            setPadding(8, 9, 10, 9)
+            setPadding(dp(8), dp(9), dp(10), dp(9))
             setBackgroundResource(R.drawable.bg_setting_row)
             addView(iconBadge(iconRes, R.color.text_main))
             addView(titleBlock(label, sub))
@@ -199,7 +199,7 @@ class SettingsFragment : Fragment(), Refreshable {
                 text = if (checked) "开" else "关"
                 textSize = TEXT_SUB
                 setTextColor(Skin.resolve(requireContext(), if (checked) R.color.accent else R.color.muted))
-                setPadding(0, 0, 8, 0)
+                setPadding(0, 0, dp(8), 0)
             })
             addView(SwitchCompat(context).apply {
                 isChecked = checked
@@ -219,7 +219,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = rowParams(box)
-            setPadding(8, 8, 10, 8)
+            setPadding(dp(8), dp(8), dp(10), dp(8))
             setBackgroundResource(R.drawable.bg_setting_static)
             addView(iconBadge(iconRes, R.color.muted))
             addView(TextView(context).apply {
@@ -260,12 +260,12 @@ class SettingsFragment : Fragment(), Refreshable {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = resources.getDimensionPixelSize(R.dimen.space_200) }
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
         card.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(2, 0, 0, 10)
+            setPadding(dp(2), 0, 0, dp(10))
             addView(iconBadge(R.drawable.ic_set_account, R.color.accent, violet = true))
             addView(TextView(context).apply {
                 text = "账号与个性化"
@@ -279,7 +279,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = rowParams(card)
-            setPadding(8, 10, 8, 10)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
             setBackgroundResource(R.drawable.bg_setting_static)
             addView(iconBadge(R.drawable.ic_set_account, if (signedIn) R.color.accent else R.color.muted, violet = signedIn))
             addView(LinearLayout(context).apply {
@@ -427,7 +427,7 @@ class SettingsFragment : Fragment(), Refreshable {
 
         b.settingsRoot.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(2, 0, 0, 14)
+            setPadding(dp(2), 0, 0, dp(14))
             addView(TextView(context).apply {
                 text = "设置"
                 setTextColor(color(R.color.text_main))
@@ -440,7 +440,7 @@ class SettingsFragment : Fragment(), Refreshable {
                 textSize = TEXT_SUB
                 TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_sub))
                 setTextColor(color(R.color.muted))
-                setPadding(0, 2, 0, 0)
+                setPadding(0, dp(2), 0, 0)
             })
         })
         val aid = App.db.activeAccountId()
@@ -527,7 +527,7 @@ class SettingsFragment : Fragment(), Refreshable {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 16 }
-            setPadding(12, 12, 12, 12)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
@@ -559,7 +559,7 @@ class SettingsFragment : Fragment(), Refreshable {
         box.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 0, 4, 0)
+            setPadding(dp(4), 0, dp(4), 0)
             addView(TextView(context).apply {
                 text = "内置 $builtinCount 源 · 第三方 ${jsSources.size} 源 · 上次 $time"
                 textSize = TEXT_SUB
@@ -570,7 +570,7 @@ class SettingsFragment : Fragment(), Refreshable {
         box.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 0, 4, 0)
+            setPadding(dp(4), 0, dp(4), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 8 }
@@ -597,7 +597,7 @@ class SettingsFragment : Fragment(), Refreshable {
             text = last
             textSize = TEXT_SUB
             setTextColor(color(R.color.muted))
-            setPadding(4, 0, 4, 0)
+            setPadding(dp(4), 0, dp(4), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 8 }
@@ -635,7 +635,7 @@ class SettingsFragment : Fragment(), Refreshable {
         val ctx = requireContext()
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 16, 32, 8)
+            setPadding(dp(32), dp(16), dp(32), dp(8))
         }
         fun field(hint: String, value: String, inputType: Int = android.text.InputType.TYPE_CLASS_TEXT): android.widget.EditText =
             android.widget.EditText(ctx).apply {

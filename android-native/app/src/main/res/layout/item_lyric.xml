@@ -2,6 +2,6 @@
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/lyric_text"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:gravity="center" android:paddingTop="10dp" android:paddingBottom="10dp"
+    android:gravity="center" android:paddingTop="@dimen/space_125" android:paddingBottom="@dimen/space_125"
     android:textColor="@color/muted" android:textSize="@dimen/text_section"
     android:maxLines="2" android:ellipsize="end" />

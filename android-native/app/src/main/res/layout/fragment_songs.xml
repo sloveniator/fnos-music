@@ -6,36 +6,36 @@
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/header_height"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="@dimen/page_padding" android:paddingEnd="8dp">
+        android:paddingStart="@dimen/page_padding" android:paddingEnd="@dimen/space_100">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:minWidth="0dp"
             android:text="@string/tab_songs" android:maxLines="1" android:ellipsize="end"
             android:textColor="@color/text_main" android:textSize="@dimen/text_page" android:textStyle="bold" />
         <TextView android:id="@+id/songs_select"
             android:layout_width="wrap_content" android:layout_height="36dp"
-            android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
+            android:gravity="center" android:paddingStart="@dimen/space_125" android:paddingEnd="@dimen/space_125"
             android:text="多选" android:textSize="@dimen/text_caption" android:textColor="@color/text_main"
             android:background="@drawable/bg_fx_chip"
             android:clickable="true" android:focusable="true" />
         <ImageButton android:id="@+id/songs_sort"
             android:layout_width="40dp" android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_sort_by_size" android:padding="10dp"
+            android:src="@android:drawable/ic_menu_sort_by_size" android:padding="@dimen/space_125"
             android:tint="@color/muted" android:contentDescription="排序" />
         <ImageButton android:id="@+id/songs_search"
             android:layout_width="40dp" android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_search" android:padding="10dp"
+            android:src="@android:drawable/ic_menu_search" android:padding="@dimen/space_125"
             android:tint="@color/muted" android:contentDescription="搜索" />
     </LinearLayout>
 
     <LinearLayout android:id="@+id/songs_select_bar" android:layout_width="match_parent"
         android:layout_height="48dp" android:orientation="horizontal"
-        android:gravity="center_vertical" android:paddingStart="8dp" android:paddingEnd="12dp"
+        android:gravity="center_vertical" android:paddingStart="@dimen/space_100" android:paddingEnd="@dimen/space_150"
         android:background="@color/bg_elevated" android:visibility="gone">
         <TextView android:id="@+id/songs_select_cancel"
             android:layout_width="wrap_content" android:layout_height="40dp"
-            android:gravity="center" android:paddingStart="6dp" android:paddingEnd="10dp"
+            android:gravity="center" android:paddingStart="@dimen/space_075" android:paddingEnd="@dimen/space_125"
             android:text="取消" android:textSize="@dimen/text_row" android:textColor="@color/muted"
             android:clickable="true" android:focusable="true" />
         <TextView android:id="@+id/songs_select_count"
@@ -44,7 +44,7 @@
             android:text="已选 0 首" android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_row" />
         <TextView android:id="@+id/songs_select_all"
             android:layout_width="wrap_content" android:layout_height="36dp"
-            android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
+            android:gravity="center" android:paddingStart="@dimen/space_125" android:paddingEnd="@dimen/space_125"
             android:text="全选" android:textSize="@dimen/text_caption" android:textColor="@color/text_main"
             android:background="@drawable/bg_fx_chip"
             android:clickable="true" android:focusable="true" />
@@ -64,7 +64,7 @@
         android:background="@color/bg_elevated">
         <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:paddingStart="6dp" android:paddingEnd="6dp">
+            android:paddingStart="@dimen/space_075" android:paddingEnd="@dimen/space_075">
             <TextView android:id="@+id/songs_batch_download" style="@style/BatchBarButton" android:text="下载" />
             <TextView android:id="@+id/songs_batch_favorite" style="@style/BatchBarButton" android:text="喜欢" />
             <TextView android:id="@+id/songs_batch_playlist" style="@style/BatchBarButton" android:text="加入歌单" />
@@ -76,5 +76,5 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/songs_list"
         android:layout_width="match_parent" android:layout_height="0dp"
-        android:layout_weight="1" android:clipToPadding="false" android:paddingBottom="12dp" />
+        android:layout_weight="1" android:clipToPadding="false" android:paddingBottom="@dimen/space_150" />
 </LinearLayout>

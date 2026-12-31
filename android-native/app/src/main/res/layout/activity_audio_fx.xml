@@ -16,35 +16,35 @@
                     android:text="AUDIO ENGINE · 12-BAND DSP" android:textColor="?attr/gusiAccent"
                     android:textSize="@dimen/text_sub" android:textStyle="bold" android:letterSpacing="0.10" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp" android:text="音效模式"
+                    android:layout_marginTop="@dimen/space_025" android:text="音效模式"
                     android:textColor="@color/text_main" android:textSize="@dimen/text_headline" android:textStyle="bold" />
             </LinearLayout>
             <LinearLayout android:id="@+id/fx_status" android:layout_width="wrap_content"
                 android:layout_height="36dp" android:orientation="horizontal"
-                android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="12dp"
+                android:gravity="center_vertical" android:paddingStart="@dimen/space_150" android:paddingEnd="@dimen/space_150"
                 android:background="@drawable/bg_fx_chip_on">
                 <View android:layout_width="8dp" android:layout_height="8dp"
                     android:background="@drawable/bg_fx_dot" />
                 <TextView android:id="@+id/fx_status_text" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:layout_marginStart="8dp"
+                    android:layout_height="wrap_content" android:layout_marginStart="@dimen/space_100"
                     android:text="DSP ON" android:textColor="?attr/gusiAccent"
                     android:textSize="@dimen/text_caption" android:textStyle="bold" />
             </LinearLayout>
             <ImageButton android:id="@+id/fx_close" android:layout_width="44dp" android:layout_height="44dp"
-                android:layout_marginStart="8dp" android:background="@drawable/bg_fx_button"
+                android:layout_marginStart="@dimen/space_100" android:background="@drawable/bg_fx_button"
                 android:src="@drawable/ic_fx_close" android:contentDescription="关闭"
-                android:scaleType="fitCenter" android:padding="12dp" />
+                android:scaleType="fitCenter" android:padding="@dimen/space_150" />
         </LinearLayout>
 
         <!-- 12 段均衡曲线可视化 -->
         <com.gusi.music.local.ui.FxVisualizer android:id="@+id/fx_visualizer"
             android:layout_width="match_parent" android:layout_height="168dp"
-            android:layout_marginTop="16dp" android:background="@drawable/bg_fx_card" />
+            android:layout_marginTop="@dimen/space_200" android:background="@drawable/bg_fx_card" />
 
         <!-- 总开关 -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="14dp" android:orientation="horizontal"
-            android:gravity="center_vertical" android:padding="16dp"
+            android:layout_marginTop="@dimen/space_175" android:orientation="horizontal"
+            android:gravity="center_vertical" android:padding="@dimen/space_200"
             android:background="@drawable/bg_fx_card">
             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:orientation="vertical">
@@ -52,7 +52,7 @@
                     android:text="音效引擎" android:textColor="@color/text_main"
                     android:textSize="@dimen/text_section" android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp" android:text="12 段均衡 · 声场 · 混响 · 限幅一体生效"
+                    android:layout_marginTop="@dimen/space_025" android:text="12 段均衡 · 声场 · 混响 · 限幅一体生效"
                     android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
             </LinearLayout>
             <Switch android:id="@+id/fx_switch" android:layout_width="wrap_content"
@@ -61,22 +61,22 @@
 
         <!-- 一键模式卡片 -->
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:text="一键音效模式  /  SOUND MODES"
+            android:layout_marginTop="@dimen/space_250" android:text="一键音效模式  /  SOUND MODES"
             android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_caption" android:textStyle="bold" />
         <LinearLayout android:id="@+id/fx_modes" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_125"
             android:orientation="vertical" />
 
         <TextView android:id="@+id/fx_spatial_note" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="14dp"
+            android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_175"
             android:text="每种模式已打包 12 段 EQ、声场展宽、混响与峰值限幅；切歌自动淡入淡出避免破音。耳机聆听「沉浸空间」效果最佳。"
             android:textColor="@color/muted" android:textSize="@dimen/text_sub" android:lineSpacingExtra="3dp" />
 
         <!-- 底部操作 -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="20dp" android:orientation="horizontal">
+            android:layout_marginTop="@dimen/space_250" android:orientation="horizontal">
             <Button android:id="@+id/fx_reset" android:layout_width="0dp" android:layout_height="48dp"
-                android:layout_weight="1" android:layout_marginEnd="8dp" android:text="恢复原声"
+                android:layout_weight="1" android:layout_marginEnd="@dimen/space_100" android:text="恢复原声"
                 android:textColor="@color/muted" android:textSize="@dimen/text_body"
                 android:background="@drawable/bg_fx_button" />
             <Button android:id="@+id/fx_done" android:layout_width="0dp" android:layout_height="48dp"

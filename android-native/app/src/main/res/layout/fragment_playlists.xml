@@ -135,7 +135,7 @@
             <LinearLayout android:id="@+id/pl_online_header" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:orientation="horizontal"
                 android:gravity="center_vertical" android:visibility="gone"
-                android:layout_marginTop="6dp">
+                android:layout_marginTop="@dimen/space_075">
                 <TextView android:id="@+id/pl_online_title" android:layout_width="0dp"
                     android:layout_height="wrap_content" android:layout_weight="1"
                     android:text="我喜欢的歌单" android:textColor="@color/text_main"
@@ -172,7 +172,7 @@
                 <ImageButton android:id="@+id/pl_create"
                     android:layout_width="32dp" android:layout_height="32dp"
                     android:background="@drawable/bg_setting_icon"
-                    android:src="@android:drawable/ic_menu_add" android:padding="10dp"
+                    android:src="@android:drawable/ic_menu_add" android:padding="@dimen/space_125"
                     android:tint="@color/text_main"
                     android:contentDescription="新建歌单" />
             </LinearLayout>

@@ -38,8 +38,8 @@
                 android:layout_height="48dp" android:layout_marginTop="@dimen/space_050"
                 android:hint="输入用户名" android:inputType="text"
                 android:textColor="@color/text_main" android:textColorHint="@color/muted"
-                android:background="@drawable/bg_setting_tile" android:paddingStart="14dp"
-                android:paddingEnd="14dp" />
+                android:background="@drawable/bg_setting_tile" android:paddingStart="@dimen/space_175"
+                android:paddingEnd="@dimen/space_175" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_200" android:text="密码"
                 android:textColor="@color/text_main" android:textSize="@dimen/text_row" android:textStyle="bold" />
@@ -47,8 +47,8 @@
                 android:layout_height="48dp" android:layout_marginTop="@dimen/space_050"
                 android:hint="至少 4 位" android:inputType="textPassword"
                 android:textColor="@color/text_main" android:textColorHint="@color/muted"
-                android:background="@drawable/bg_setting_tile" android:paddingStart="14dp"
-                android:paddingEnd="14dp" />
+                android:background="@drawable/bg_setting_tile" android:paddingStart="@dimen/space_175"
+                android:paddingEnd="@dimen/space_175" />
             <TextView android:id="@+id/quick_login" android:layout_width="match_parent"
                 android:layout_height="50dp" android:layout_marginTop="@dimen/space_300"
                 android:gravity="center" android:text="登录" android:textSize="@dimen/text_section"

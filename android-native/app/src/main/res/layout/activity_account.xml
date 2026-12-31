@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@color/bg" android:clipToPadding="false" android:paddingBottom="24dp">
+    android:background="@color/bg" android:clipToPadding="false" android:paddingBottom="@dimen/space_300">
 
     <LinearLayout android:id="@+id/account_root" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:orientation="vertical"
@@ -43,12 +43,12 @@
                 android:layout_width="match_parent" android:layout_height="48dp"
                 android:hint="用户名" android:inputType="text"
                 android:textColor="@color/text_main" android:textColorHint="@color/muted"
-                android:background="@drawable/bg_setting_tile" android:paddingStart="12dp" android:paddingEnd="12dp" />
+                android:background="@drawable/bg_setting_tile" android:paddingStart="@dimen/space_150" android:paddingEnd="@dimen/space_150" />
             <EditText android:id="@+id/account_password"
                 android:layout_width="match_parent" android:layout_height="48dp"
                 android:hint="密码（至少 4 位）" android:inputType="textPassword"
                 android:textColor="@color/text_main" android:textColorHint="@color/muted"
-                android:background="@drawable/bg_setting_tile" android:paddingStart="12dp" android:paddingEnd="12dp"
+                android:background="@drawable/bg_setting_tile" android:paddingStart="@dimen/space_150" android:paddingEnd="@dimen/space_150"
                 android:layout_marginTop="@dimen/space_100" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:layout_marginTop="@dimen/space_150">

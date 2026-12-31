@@ -17,22 +17,22 @@
     </LinearLayout>
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:layout_marginTop="8dp">
+        android:orientation="horizontal" android:layout_marginTop="@dimen/space_100">
         <com.google.android.material.button.MaterialButton android:id="@+id/wd_scrape"
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="刮削并索引远程文件夹" android:textSize="@dimen/text_caption" android:layout_marginEnd="6dp" />
+            android:text="刮削并索引远程文件夹" android:textSize="@dimen/text_caption" android:layout_marginEnd="@dimen/space_075" />
         <com.google.android.material.button.MaterialButton android:id="@+id/wd_refresh"
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="仅刷新索引" android:textSize="@dimen/text_caption"
             app:backgroundTint="@color/card2" xmlns:app="http://schemas.android.com/apk/res-auto"
-            android:layout_marginStart="6dp" />
+            android:layout_marginStart="@dimen/space_075" />
     </LinearLayout>
 
     <TextView android:id="@+id/wd_status" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:text="点击「刮削并索引」读取远程目录"
-        android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="8dp" />
+        android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="@dimen/space_100" />
 
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/wd_list"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
-        android:layout_marginTop="10dp" />
+        android:layout_marginTop="@dimen/space_125" />
 </LinearLayout>

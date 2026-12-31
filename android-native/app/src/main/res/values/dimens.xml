@@ -101,4 +101,7 @@
     <dimen name="text_headline">22sp</dimen>
     <dimen name="touch_min">48dp</dimen>
     <dimen name="skin_swatch">34dp</dimen>
+    <dimen name="space_125">10dp</dimen>
+    <dimen name="space_175">14dp</dimen>
+    <dimen name="space_225">18dp</dimen>
 </resources>

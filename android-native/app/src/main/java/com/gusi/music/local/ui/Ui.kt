@@ -51,7 +51,8 @@ object Ui {
             setTextColor(context.getColor(R.color.text_main))
             setHintTextColor(context.getColor(R.color.muted))
             val pad = context.resources.getDimensionPixelSize(R.dimen.dialog_padding)
-            setPadding(pad, 20, pad, 20)
+            val padV = context.resources.getDimensionPixelSize(R.dimen.space_250)
+            setPadding(pad, padV, pad, padV)
         }
         AlertDialog.Builder(context)
             .setTitle(title)

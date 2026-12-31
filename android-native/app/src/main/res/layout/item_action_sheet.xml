@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="48dp"
-    android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="18dp"
+    android:gravity="center_vertical" android:paddingStart="@dimen/space_225" android:paddingEnd="@dimen/space_225"
     android:textColor="@color/text_main" android:textSize="@dimen/text_body"
     android:background="?attr/selectableItemBackground" />

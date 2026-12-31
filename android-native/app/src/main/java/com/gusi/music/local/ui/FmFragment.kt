@@ -234,9 +234,11 @@ class FmFragment : Fragment(), Refreshable {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val v = LinearLayout(parent.context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(28, 22, 28, 22)
+                val padH = (28 * parent.resources.displayMetrics.density + 0.5f).toInt()
+                val padV = (22 * parent.resources.displayMetrics.density + 0.5f).toInt()
+                setPadding(padH, padV, padH, padV)
                 layoutParams = RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = 10
+                    bottomMargin = (10 * parent.resources.displayMetrics.density + 0.5f).toInt()
                 }
                 background = parent.context.getDrawable(R.drawable.bg_card)
             }
@@ -244,7 +246,7 @@ class FmFragment : Fragment(), Refreshable {
                 textSize = resources.getDimension(R.dimen.text_section) / resources.displayMetrics.scaledDensity; setTextColor(parent.context.getColor(R.color.text_main)); setTypeface(null, android.graphics.Typeface.BOLD)
             }
             val desc = TextView(parent.context).apply {
-                textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity; setTextColor(parent.context.getColor(R.color.muted)); setPadding(0, 4, 0, 0); maxLines = 2
+                textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity; setTextColor(parent.context.getColor(R.color.muted)); setPadding(0, (4 * resources.displayMetrics.density + 0.5f).toInt(), 0, 0); maxLines = 2
             }
             v.addView(title); v.addView(desc)
             return VH(v, title, desc)

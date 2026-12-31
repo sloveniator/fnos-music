@@ -2,7 +2,7 @@
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:clipToPadding="false" android:paddingBottom="24dp">
+    android:clipToPadding="false" android:paddingBottom="@dimen/space_300">
 
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -32,7 +32,7 @@
                 android:src="@drawable/ic_set_account"
                 android:padding="@dimen/header_button_padding"
                 android:tint="@color/text_main"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="@dimen/space_100"
                 android:contentDescription="登录" />
         </LinearLayout>
 
@@ -182,13 +182,13 @@
         <TextView android:id="@+id/home_empty" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="曲库为空：在「设置 → 导入指定文件夹」选择本地音乐目录，或直接进入「在线音乐」收听"
             android:textColor="@color/muted" android:textSize="@dimen/text_row"
-            android:padding="18dp" android:layout_marginTop="16dp"
+            android:padding="@dimen/space_225" android:layout_marginTop="@dimen/space_200"
             android:background="@drawable/bg_card" android:visibility="gone" />
 
         <!-- 最近播放 -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:layout_marginTop="@dimen/section_gap" android:layout_marginBottom="8dp">
+            android:layout_marginTop="@dimen/section_gap" android:layout_marginBottom="@dimen/space_100">
             <TextView android:id="@+id/home_recent_title" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1"
                 android:text="@string/recent_played" android:textColor="@color/text_main"
@@ -204,7 +204,7 @@
         <!-- 为你推荐 -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:layout_marginTop="@dimen/section_gap" android:layout_marginBottom="8dp">
+            android:layout_marginTop="@dimen/section_gap" android:layout_marginBottom="@dimen/space_100">
             <TextView android:id="@+id/home_random_title" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1"
                 android:text="为你推荐" android:textColor="@color/text_main"
@@ -220,7 +220,7 @@
         <!-- 在线精选歌单 -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical"
-            android:layout_marginTop="@dimen/section_gap" android:layout_marginBottom="8dp">
+            android:layout_marginTop="@dimen/section_gap" android:layout_marginBottom="@dimen/space_100">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
                 android:text="在线精选歌单" android:textColor="@color/text_main"
                 android:textSize="@dimen/section_title_size" android:textStyle="bold" />

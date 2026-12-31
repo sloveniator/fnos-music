@@ -9,11 +9,11 @@
         <ImageButton android:id="@+id/search_back"
             android:layout_width="40dp" android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_revert" android:padding="10dp"
+            android:src="@android:drawable/ic_menu_revert" android:padding="@dimen/space_125"
             android:tint="@color/muted" android:contentDescription="返回" />
         <EditText android:id="@+id/search_input"
             android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1"
-            android:background="@drawable/bg_card" android:paddingStart="14dp" android:paddingEnd="14dp"
+            android:background="@drawable/bg_card" android:paddingStart="@dimen/space_175" android:paddingEnd="@dimen/space_175"
             android:hint="搜索歌名 / 歌手 / 专辑 / 目录"
             android:textColor="@color/text_main" android:textColorHint="@color/muted"
             android:singleLine="true" android:imeOptions="actionSearch" />

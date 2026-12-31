@@ -3,8 +3,8 @@
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:minHeight="@dimen/row_height"
     android:orientation="horizontal" android:gravity="center_vertical"
-    android:paddingStart="10dp" android:paddingEnd="6dp"
-    android:paddingTop="6dp" android:paddingBottom="6dp"
+    android:paddingStart="@dimen/space_125" android:paddingEnd="@dimen/space_075"
+    android:paddingTop="@dimen/space_075" android:paddingBottom="@dimen/space_075"
     android:background="?attr/selectableItemBackground">
 
     <!-- 固定槽位：普通态圆形封面 / 选择态复选框，切换模式不发生横向跳动 -->
@@ -27,14 +27,14 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:minWidth="0dp"
         android:orientation="vertical" android:paddingStart="@dimen/song_text_gap"
-        android:paddingEnd="8dp">
+        android:paddingEnd="@dimen/space_100">
         <TextView android:id="@+id/song_title" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:textColor="@color/text_main"
             android:textSize="@dimen/text_row" android:maxLines="1" android:ellipsize="end" />
         <TextView android:id="@+id/song_sub" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:textColor="@color/muted"
             android:textSize="@dimen/text_sub" android:maxLines="1" android:ellipsize="end"
-            android:layout_marginTop="2dp" />
+            android:layout_marginTop="@dimen/space_025" />
     </LinearLayout>
 
     <TextView android:id="@+id/song_dur" android:layout_width="@dimen/song_dur_width"
@@ -44,7 +44,7 @@
 
     <ImageButton android:id="@+id/song_more"
         android:layout_width="@dimen/song_more_size" android:layout_height="@dimen/song_more_size"
-        android:layout_marginStart="4dp" android:padding="10dp"
+        android:layout_marginStart="@dimen/space_050" android:padding="@dimen/space_125"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:src="@drawable/ic_more_dots" android:tint="@color/muted"
         android:contentDescription="更多" />

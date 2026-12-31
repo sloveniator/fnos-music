@@ -28,6 +28,8 @@ import kotlin.concurrent.thread
 /** 在线数据源管理：内置平台逐源启停与检测、第三方音源单一列表（导入/更新/启停/删除）、诊断维护。 */
 class SourceManagerActivity : AppCompatActivity() {
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
     private lateinit var b: ActivitySourceManagerBinding
     private var catalog = emptyList<SourceUpdater.RemoteItem>()
     private val probeResults = HashMap<String, String>()
@@ -233,7 +235,7 @@ class SourceManagerActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setBackgroundResource(R.drawable.bg_setting_row)
-                setPadding(12, 10, 12, 10)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = 8 }
@@ -251,7 +253,7 @@ class SourceManagerActivity : AppCompatActivity() {
                             ?: local?.url.orEmpty()
                         textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity
                         setTextColor(getColor(R.color.muted))
-                        setPadding(0, 3, 0, 0)
+                        setPadding(0, dp(3), 0, 0)
                         maxLines = 1
                     })
                     addView(TextView(context).apply {
@@ -262,7 +264,7 @@ class SourceManagerActivity : AppCompatActivity() {
                             local == null -> R.color.accent2
                             else -> R.color.accent
                         }))
-                        setPadding(0, 2, 0, 0)
+                        setPadding(0, dp(2), 0, 0)
                     })
                 })
                 if (local != null) {
@@ -331,7 +333,7 @@ class SourceManagerActivity : AppCompatActivity() {
         this.text = text
         textSize = resources.getDimension(R.dimen.text_row) / resources.displayMetrics.scaledDensity
         setTextColor(getColor(R.color.muted))
-        setPadding(4, 10, 4, 10)
+        setPadding(dp(4), dp(10), dp(4), dp(10))
     }
 
     /** 精简文字胶囊按钮，与列表信息明确区分且不占过多横向空间。 */
@@ -345,7 +347,7 @@ class SourceManagerActivity : AppCompatActivity() {
             ).apply { marginStart = 8 }
             setTextColor(Skin.resolve(context, R.color.accent))
             setBackgroundResource(R.drawable.bg_setting_action)
-            setPadding(10, 5, 10, 5)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -374,7 +376,7 @@ class SourceManagerActivity : AppCompatActivity() {
                     text = sub
                     textSize = resources.getDimension(R.dimen.text_caption) / resources.displayMetrics.scaledDensity
                     setTextColor(getColor(R.color.muted))
-                    setPadding(0, 4, 0, 0)
+                    setPadding(0, dp(4), 0, 0)
                 })
             })
             addView(Switch(context).apply {

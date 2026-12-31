@@ -17,7 +17,7 @@ class AudioFxActivity : AppCompatActivity() {
     private var cfg = AudioFx.load()
     private val modeCards = mutableListOf<Pair<String, LinearLayout>>()
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Skin.apply(this)

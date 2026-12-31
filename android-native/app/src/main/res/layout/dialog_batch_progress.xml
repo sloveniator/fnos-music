@@ -2,8 +2,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:background="@color/bg"
-    android:paddingStart="18dp" android:paddingEnd="18dp"
-    android:paddingTop="16dp" android:paddingBottom="14dp">
+    android:paddingStart="@dimen/space_225" android:paddingEnd="@dimen/space_225"
+    android:paddingTop="@dimen/space_200" android:paddingBottom="@dimen/space_175">
 
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="批量下载" android:textColor="@color/text_main"
@@ -11,30 +11,30 @@
     <TextView android:id="@+id/batch_progress_summary"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="准备中…" android:textColor="?attr/gusiAccent"
-        android:textSize="@dimen/text_caption" android:layout_marginTop="4dp" />
+        android:textSize="@dimen/text_caption" android:layout_marginTop="@dimen/space_050" />
 
     <ProgressBar android:id="@+id/batch_progress_bar"
         style="@android:style/Widget.Material.ProgressBar.Horizontal"
         android:layout_width="match_parent" android:layout_height="8dp"
-        android:layout_marginTop="10dp" android:max="100" android:progress="0"
+        android:layout_marginTop="@dimen/space_125" android:max="100" android:progress="0"
         android:progressTint="?attr/gusiAccent" />
 
     <TextView android:id="@+id/batch_progress_current"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:text="" android:textColor="@color/muted" android:textSize="@dimen/text_sub"
-        android:maxLines="1" android:ellipsize="end" android:layout_marginTop="6dp" />
+        android:maxLines="1" android:ellipsize="end" android:layout_marginTop="@dimen/space_075" />
 
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/batch_progress_list"
         android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:minHeight="120dp"
-        android:layout_marginTop="10dp" android:clipToPadding="false" />
+        android:layout_marginTop="@dimen/space_125" android:clipToPadding="false" />
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="end"
-        android:layout_marginTop="10dp">
+        android:layout_marginTop="@dimen/space_125">
         <TextView android:id="@+id/batch_progress_retry"
             android:layout_width="wrap_content" android:layout_height="44dp"
-            android:paddingStart="16dp" android:paddingEnd="16dp"
+            android:paddingStart="@dimen/space_200" android:paddingEnd="@dimen/space_200"
             android:gravity="center" android:text="重试失败项"
             android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_row"
             android:background="@drawable/bg_fx_chip_on"
@@ -42,8 +42,8 @@
             android:clickable="true" android:focusable="true" />
         <TextView android:id="@+id/batch_progress_close"
             android:layout_width="wrap_content" android:layout_height="44dp"
-            android:paddingStart="18dp" android:paddingEnd="18dp"
-            android:layout_marginStart="8dp"
+            android:paddingStart="@dimen/space_225" android:paddingEnd="@dimen/space_225"
+            android:layout_marginStart="@dimen/space_100"
             android:gravity="center" android:text="关闭"
             android:textColor="@color/text_main" android:textSize="@dimen/text_row"
             android:background="@drawable/bg_fx_button"
