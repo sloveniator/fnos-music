@@ -5293,3 +5293,30 @@ v1.0.32 为区分「下载管理器」与「下载歌曲」，把单曲下载做
 
 ### DoD
 - 计划项全部有 diff 或明确不改；网页端与 Android 端均使用同一 SVG 母版导出的新 logo，小尺寸（48/32/24px）与各遮罩形态可辨；210 项单测、签名构建、模拟器、群晖线上验收全部通过；同签名 SHA-256 不变；GitHub 提交推送。
+
+## 第七十五阶段：收尾提交 GitHub、同步群晖与新版 APP 交付复核（v1.0.44 / code 45）
+
+### 一句话根因
+v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c255` 并已推送到 `origin/android-native`，群晖线上即该版本；工作区仅剩 logo 评审预览图与画布笔记未入库，同时需复核远端、镜像、APK 下载完整性是否仍一致（首轮整包下载断流）。
+
+### 决策记录
+- 已确认事实：
+  - `git rev-parse HEAD` 与 `git ls-remote origin refs/heads/android-native` 同为 `9d3c255a3df69a0ac8b49fa876175157192fe58f`，工作区无生产文件改动。
+  - 线上 `https://music.slceleto.eu.org/api/app/latest` 返回 versionCode 45 / 1.0.44 / 6916779B / `e0a162ce…`，与 `release/gusi-music-latest.apk` 本地 SHA-256 一致。
+  - `android-native/app/build.gradle.kts` 为 1.0.44 / 45；签名包与 `release/` 产物均已存在并入库。
+- 做：
+  1. 将 `tools/logo-v1045/` 下预览图与画布笔记、根目录评审画布提交入库并推送 GitHub。
+  2. 复核群晖容器镜像/运行状态、线上静态资源与 APK 整包下载哈希。
+  3. 若源与包一致则不重打同版本 APK（避免同 versionCode 不同字节破坏已升级设备的自动更新语义）。
+- 不做：不递增版本号（无新代码变更）；不重新签名同版本包；不改任何生产代码。
+
+### 文件计划
+- [ ] `tools/logo-v1045/*.png`、`tools/logo-v1045/sheet.miora`、`拉取GitHub项目进行安卓开发.miora`：仅归档评审产物。
+- 不改：所有生产代码、图标、版本号、发布 APK 与清单。
+
+### 验证阶段出口（待填实际命令与输出）
+- `git push origin android-native` 后本地与远端 SHA 一致。
+- SSH 群晖核对容器镜像 `gusi-music:1.0.44` 与端口映射；线上 `/api/app/latest`、`/api/app/download` 整包哈希、关键静态资源哈希、`/`、`/admin/`、`/api/quotes/daily` 状态码。
+
+### DoD
+- 工作区干净且远端与本地一致；群晖运行 1.0.44 且下载整包哈希与签名包一致；无需重打同版本 APK 的理由已记录。
