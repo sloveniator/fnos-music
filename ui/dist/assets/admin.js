@@ -1496,6 +1496,50 @@ const loadRegistry = async (refresh) => {
 
 $('#btn-reg-refresh').addEventListener('click', () => loadRegistry(true))
 
+// ⤓ 一键导入全部：把公开仓库里所有未装（或可升级/有变）的第三方音源一次性下载入库并启用，
+// 不需要在「高级选项」里逐个勾选；已完成/已是最新的跳过，不重复下载。
+$('#btn-reg-import-all')?.addEventListener('click', async () => {
+  const btn = $('#btn-reg-import-all')
+  if (!btn || btn.disabled || regState.loading) return
+  btn.disabled = true
+  const oldTxt = btn.textContent
+  btn.textContent = '导入中…'
+  try {
+    if (!regState.list.length) await loadRegistry(true)
+    const localKeys = new Set((sourceState.userSources || []).map((s) => s.id))
+    const keys = (regState.list || []).filter((s) => !localKeys.has(s.key) || s.state === 'upgrade' || s.state === 'changed').map((s) => s.key)
+    if (!keys.length) {
+      toast('全部音源都已安装，无需导入')
+      $('#reg-note').textContent = '✅ 全部第三方音源已安装，无需导入'
+      return
+    }
+    if (!confirm(`将一键下载并导入全部 ${keys.length} 个第三方音源（新入库的源会自动启用），继续？`)) return
+    $('#reg-note').textContent = `⤓ 正在一键导入全部 ${keys.length} 个音源（下载 → 入库 → 后台预热）…`
+    const r = await api('/admin/api/library/source-registries/apply', {
+      method: 'POST',
+      body: { keys, enable: true, refresh: false },
+    })
+    const sum = r.data.summary || {}
+    const fails = (r.data.results || []).filter((x) => x.action === 'fail')
+    const summary = `入库/升级 ${sum.done || 0} · 跳过 ${sum.skipped || 0}${sum.failed ? ' · 失败 ' + sum.failed : ''}`
+    toast('一键导入完成：' + summary, 4200)
+    $('#reg-note').textContent = '✅ 一键导入全部完成：' + summary + ' · ' + new Date().toLocaleString('zh-CN')
+    if (fails.length) {
+      openModal('部分音源导入失败', '<ul class="fail-list">' + fails.map((f) => `<li><b>${esc(f.key)}</b>：${esc(f.error || '未知错误')}</li>`).join('') + '</ul><div class="btns"><button class="btn" data-close>知道了</button></div>')
+    }
+    await loadUserSources()
+    await loadRegistry(false)
+    await loadAutoUpdateState()
+  } catch (err) {
+    $('#reg-note').innerHTML = '<span style="color:var(--danger)">❌ ' + esc(err.message) + '</span>'
+    toast('一键导入失败: ' + err.message, 4200)
+  } finally {
+    btn.disabled = false
+    btn.textContent = oldTxt
+    updateRegApply()
+  }
+})
+
 // ⚡ 一键更新：调用后端 auto-update/run，自动完成 刷新清单→升级已装→导入候选并启用→探活筛选→删除失效源。
 // 该接口含逐源探活（每源最多 12s、并发 4），全程可能 10~40 秒，按钮置灰防重复点击。
 $('#btn-reg-auto').addEventListener('click', async () => {

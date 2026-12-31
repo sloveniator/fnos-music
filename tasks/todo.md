@@ -5388,3 +5388,53 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 矮视口（1280×560）与常规桌面（1280×860、1024×768）下侧栏账号脚与按钮均位于底栏上方、不再被遮挡；侧栏可用品牌行 `«` 按钮收成 72px 图标栏并用 `»` 展开，状态持久化、刷新后保持；移动端底栏与抽屉行为不变；本地验收 25/25、单测 210/210 通过，群晖线上资源哈希一致、`gusi-v26` 生效。
+
+## 第七十八阶段：网页端加载态/账号菜单/喜欢位置/音效 + 后台一键导入全部 + 账号改名 Slceleto
+
+### 一句话根因
+1）歌单广场加载态只用空灰块 `.sk-card` 占位，无卡片质感、无层次/动效，首屏未出歌单时观感粗糙。
+2）左上「设置」导航用了放射状太阳图标，与浅/深色皮肤切换图标相似，语义不明。
+3）退出登录有两个独立按钮（侧栏账号脚 + 设置页账户区），而账号区没有可点击的头像菜单。
+4）底栏喜欢 `#np-love` 与播放页 `#lf-love` 分别贴在曲目信息旁/右上角，未与播放控制（单曲循环）归组；网页端无音效（均衡器）能力。
+5）后台「音源与代理」只有 `⚡ 一键更新`（自动筛选前 6 个启用）与「导入/升级所选」（需逐个勾选），缺「一键导入全部第三方数据源」。
+6）线上网页账号注册名为小写 `slceleto`，主人要求首字母大写 `Slceleto`；账号名同时是 SQLite 多表 `user_name` 与用户目录名的键，需一并迁移。
+
+### 决策记录
+- 做：
+  1. 重设计 `skeletonGrid`：卡片级骨架（磨砂封面 + 居中音符/虚线环呼吸动效 + 斜向扫光 + 三条渐短信息条 + 逐卡延迟）；歌单广场加载时标题行显示旋转指示与「正在加载平台歌单…」。
+  2. 设置导航换标准齿轮（Feather settings）图标。
+  3. 侧栏账号脚改为头像+用户名按钮 `#user-chip`；点击/右击弹出 `#user-menu`（设置、退出登录），删除侧栏 `#logout` 与设置页退出按钮；折叠态只留头像。
+  4. 喜欢按钮移入控制区且位于模式键（顺序/单曲/随机）左侧：底栏 `.ctrls` 与全屏 `.lf-btns` 同规则；下载按钮仍在原处。
+  5. 新增 Web Audio 5 段均衡器音效：预设（原声/流行/摇滚/爵士/古典/人声/低音增强/电子）+ 各频段 -12~+12dB 微调 + 开关，持久化 `localStorage.gusi_sfx`；首次用户手势时再创建 `AudioContext`，避免无手势把音频静音；`#btn-sfx`（底栏右侧）与 `#lf-sfx`（全屏控制条）共用 `#sfx-panel`。
+  6. 后台新增 `#btn-reg-import-all`「⤓ 一键导入全部」：拉取仓库清单后对全部未装/可升级源调用 `source-registries/apply`（`enable:true`），完成后刷新表格与自动更新状态。
+  7. 线上把 `slceleto` 改名为 `Slceleto`：停容器 → 备份 DB → SQLite 事务更新 `accounts` 及所有 `user_name` 关联表、`tenant_libraries.settings.dirs` → 重命名 `data/users/slceleto_9c388f`（按新 MD5）、`data/libraries/slceleto`、`data/library/slceleto` → 启动容器 → 验证新名可登录、旧名失效。
+- 不做：不改 Android 版本号/不重打 APK；不改其它账号；不改音源解析/播放逻辑；不做服务端代码改动（后台导入复用已有接口）。
+
+### 文件计划
+- [x] `ui/app/index.html`：设置齿轮图标；侧栏账号脚改头像按钮 + 移除 `#logout`；底栏/全屏喜欢移位；新增音效按钮、`#sfx-panel`、`#user-menu`。
+- [x] `ui/app/assets/app.css`：末尾新增 `GUSI_V1046` 段（骨架屏重设计、账号头像与菜单、音效面板、加载态标题指示、全屏动作区布局）。
+- [x] `ui/app/assets/app.js`：`skeletonGrid` 重绘、`renderPlaza` 加载文案；用户菜单逻辑；音效模块与初始化；移除旧 `#logout` 绑定。
+- [x] `ui/app/sw.js`：缓存版本 `gusi-v26 → gusi-v27`。
+- [x] `ui/dist/index.html` / `ui/dist/assets/admin.js`：一键导入全部按钮与逻辑。
+- [x] `tools/preview-v1046.mjs`（新增）：本地验收（骨架截图/加载文案、头像菜单/退出、设置图标、喜欢位置、音效面板与本地持久化、移动端布局、后台按钮存在）。
+- [x] `android-native/app/src/test/java/com/gusi/music/local/V1046ContractTest.kt`（新增）：网页资源契约。
+- [x] 线上群晖：账号改名迁移 + 同步静态资源并重建镜像。
+
+
+### 实现阶段出口（diff）
+- `ui/app/index.html`：设置导航换齿轮 SVG；侧栏账号脚改 `button#user-chip`（`#user-av` + `#who`）并移除 `#logout`；`#np-love` 移入 `.ctrls` 且位于 `#btn-mode` 前；`#lf-love` 移入 `.lf-btns` 且位于 `#lf-mode` 前，`#lf-download` 留在 `.lf-acts`；新增 `#btn-sfx`/`#lf-sfx`/`#sfx-panel`/`#user-menu`。
+- `ui/app/assets/app.css` 末尾新增 `GUSI_V1046` 段：`.sk-grid` 卡片骨架（磨砂封面、`.sk-note` 音符+虚线环呼吸、`sk-sweep` 扫光、三条渐短信息条、逐卡延迟、暗色/减弱动效适配）；`.res-info.is-loading` 旋转指示；`.user-chip/.uc-av/.user-menu` 菜单；`.sfx-panel` 预设网格+5 频段滑杆+开关；`≤720/480/360px` 压缩全屏控制条（新增喜欢/音效后不溢出）。
+- `ui/app/assets/app.js`：`skeletonGrid` 重绘、`renderPlaza` 加载文案；`avatarInitial/closeUserMenu/openUserMenu/setupUserMenu` 与 `enterApp` 头像首字母；删除设置页退出按钮；新增 `SFX_PRESETS/SFX_BANDS/audioFx`（5 段 BiquadFilter、8 预设、`gusi_sfx` 持久化、首次手势接入、`window.__audioFx` 探针）并接入 `player.init`。
+- `ui/app/sw.js`：`gusi-v26 → gusi-v27`。
+- `ui/dist/index.html` / `ui/dist/assets/admin.js`：`#btn-reg-import-all`「⤓ 一键导入全部」+ 调用 `source-registries/apply`（`enable:true`）并刷新表格/自动更新状态。
+- `tools/preview-v1046.mjs` + 截图 `tools/v1046-*.png`；`V1046ContractTest.kt`；`V1045ContractTest.kt` 的 SW 断言更新为 `gusi-v27`。Android 生产代码、版本号（1.0.44/code 45）、APK 未改。
+
+### 验证阶段出口（命令 + 实际输出）
+- 网页端验收：`node tools/preview-v1046.mjs` → `SUMMARY pass=35 fail=0`。要点：设置导航 `gear=true, sunRays=false`、无 `#logout`、头像 `U`/`uiuser`；菜单 `U uiuser 设置 退出登录`，点击/右击/Esc/点外部均可控且菜单完整落在视口；设置页退出按钮 0 个；底栏喜欢 `x=486` 在模式 `x=546` 左侧，全屏喜欢 `x=346` 在模式 `x=416` 左侧，下载仍在 `.np`/`.lf-acts`；音效面板 8 预设/5 滑杆，选「摇滚」后 `ctx=true, filters=5, filterGains=[4,2,-1,2.5,4]`、`gusi_sfx` 持久化、按钮高亮，拖频段进入「自定义均衡」、恢复原声归零；骨架屏 8 卡、每卡 3 条信息条、标题「酷我音乐 · 正在加载平台歌单…」、无横向溢出；390×844 底栏 `[8,730,374,104]`、6 个控制键全部在栏内、喜欢在模式左侧、全屏 7 控件不溢出、音效面板 `x=10 w=370 bottom=720`。
+- 截图核对：`v1046-skeleton-light/dark.png`（卡片骨架+音符+扫光层次）、`v1046-account-menu.png`（头像+菜单）、`v1046-sfx-panel.png`（预设/频段/开关）、`v1046-mobile*.png`（窄屏控制行与面板）。
+- 契约与单测：`./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → `BUILD SUCCESSFUL`，40 个测试类 214 项全过（含新增 `V1046ContractTest` 4 项）。
+- 账号改名（群晖）：停容器 → 备份 `/volume1/docker/music/backup-account-rename-20261231`（gusi.db/-wal/-shm）→ SQLite 事务更新 `accounts`、`user_list_state`、`tenant_libraries`（settings 目录同步 `/data/data/library/Slceleto`）、`listen_events` 等全部 `user_name` → 目录 `users/slceleto_9c388f → Slceleto_2b7067`、`libraries/slceleto → Slceleto`、`library/slceleto → Slceleto` → 启动容器。线上 `POST /web/login`：`Slceleto` 200 返回 token，`slceleto` 401；`/web/me` 返回 `Slceleto`；`/web/api/love-ids` 200、`/web/api/quota` 200（1GB 名义）、`/web/api/downloads/dir` 200（`/data/data/library/Slceleto`）。
+- 群晖部署：同步 6 个静态文件（本地/线上 SHA-256 前 12 位一致：首页 `2f4b5efd722d`、`sw.js` `9a208be815fc`、`app.css` `f28cb7118f72`、`app.js` `0fb704ef8558`、`/admin/` `f7b3101d880d`、`admin.js` `956a342275ea`）；`docker build -t gusi-music:1.0.44 . && docker compose up -d --force-recreate` 成功；线上 `/sw.js` 为 `gusi-v27`，`app.css` 含 `GUSI_V1046_BEGIN`，首页含 `user-chip`/`btn-sfx`，`/admin/` 含 `btn-reg-import-all`；`/`、`/admin/`、`/api/app/latest`、`/api/quotes/daily` 均 200。
+
+### DoD
+- 歌单未出时呈现卡片级骨架与加载指示；设置导航为齿轮；左侧/右侧无独立退出按钮，点击或右击头像菜单可退出；喜欢键位于模式键左侧（底栏与全屏一致）；网页端可用 8 预设 + 5 频段音效并持久化；后台可一键导入全部第三方音源；线上账号改名 `Slceleto` 且旧名失效、数据与目录完整迁移；本地验收 35/35、单测 214/214、线上资源哈希一致。

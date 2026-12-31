@@ -305,7 +305,10 @@
   async function enterApp() {
     $('#login').hidden = true
     $('#shell').hidden = false
-    $('#who').textContent = me.name
+    const name = String((me && me.name) || '')
+    const who = $('#who'); if (who) who.textContent = name
+    const av = $('#user-av'); if (av) av.textContent = avatarInitial(name)
+    closeUserMenu()
     applyAdminEntry()
     await Promise.all([loadUserState(), refreshPlaylists()])
     route()
@@ -366,10 +369,74 @@
     player.stopAll()
     showLogin()
   }
-  $('#logout').onclick = async () => {
+  $('#logout') && ($('#logout').onclick = async () => {
     try { await api('/logout', { method: 'POST' }) } catch {}
     logout()
+  })
+
+  // ---------------- 账号头像菜单（退出登录统一收进菜单） ----------------
+  function avatarInitial(name) {
+    const s = String(name || '').trim()
+    if (!s) return '·'
+    const ch = [...s][0]
+    return /[a-z]/i.test(ch) ? ch.toUpperCase() : ch
   }
+  function closeUserMenu() {
+    const menu = $('#user-menu')
+    if (!menu || menu.hidden) return
+    menu.hidden = true
+    const chip = $('#user-chip')
+    if (chip) chip.setAttribute('aria-expanded', 'false')
+  }
+  function openUserMenu(e) {
+    const menu = $('#user-menu')
+    const chip = $('#user-chip')
+    if (!menu || !chip) return
+    if (e) { e.preventDefault(); e.stopPropagation() }
+    const name = String((me && me.name) || '')
+    const av = $('#um-av'); if (av) av.textContent = avatarInitial(name)
+    const nm = $('#um-name'); if (nm) nm.textContent = name || '未登录'
+    menu.hidden = false
+    const r = chip.getBoundingClientRect()
+    const mw = menu.offsetWidth || 200
+    const mh = menu.offsetHeight || 120
+    let left = Math.min(r.left, window.innerWidth - mw - 8)
+    left = Math.max(8, left)
+    // 优先在头像上方展开；上方空间不足时改为下方
+    let bottom = window.innerHeight - r.top + 8
+    if (r.top - mh - 14 < 8) bottom = Math.max(8, window.innerHeight - r.bottom - 8)
+    menu.style.left = left + 'px'
+    menu.style.bottom = bottom + 'px'
+    menu.style.top = 'auto'
+    chip.setAttribute('aria-expanded', 'true')
+  }
+  function setupUserMenu() {
+    const chip = $('#user-chip')
+    const menu = $('#user-menu')
+    if (!chip || !menu) return
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (menu.hidden) openUserMenu(e)
+      else closeUserMenu()
+    })
+    chip.addEventListener('contextmenu', openUserMenu)
+    const settingsBtn = $('#um-settings')
+    if (settingsBtn) settingsBtn.onclick = () => { closeUserMenu(); if (location.hash === '#/settings') route(); else location.hash = '#/settings' }
+    const logoutBtn = $('#um-logout')
+    if (logoutBtn) logoutBtn.onclick = async () => {
+      closeUserMenu()
+      try { await api('/logout', { method: 'POST' }) } catch {}
+      logout()
+    }
+    document.addEventListener('pointerdown', (e) => {
+      if (menu.hidden) return
+      const t = e.target
+      if (menu.contains(t) || chip.contains(t)) return
+      closeUserMenu()
+    })
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeUserMenu() })
+  }
+  setupUserMenu()
 
   // ---------------- 侧栏 / 路由 ----------------
   const TITLES = { home: '首页', tracks: '全部歌曲', albums: '歌单', artists: '歌手', search: '搜索', online: '在线音乐', fm: 'FM 电台', downloads: '下载中心', playlists: '我的歌单', settings: '设置' }
@@ -470,12 +537,20 @@
     return wrap
   }
   function skeletonGrid(n) {
-    const wrap = el('div', 'grid')
+    const wrap = el('div', 'grid sk-grid')
     for (let i = 0; i < n; i++) {
       const c = el('div', 'card sk-card')
-      c.appendChild(el('div', 'sk-cov'))
-      c.appendChild(el('div', 'sk-line'))
-      c.appendChild(el('div', 'sk-line short'))
+      c.style.setProperty('--sk-i', String(i))
+      const cov = el('div', 'sk-cov')
+      const note = el('span', 'sk-note')
+      note.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18.5V5.5L21 3.2v13"/><circle cx="6.5" cy="18.5" r="2.8"/><circle cx="18.5" cy="16.2" r="2.8"/></svg>'
+      cov.appendChild(note)
+      c.appendChild(cov)
+      const meta = el('div', 'sk-meta')
+      meta.appendChild(el('div', 'sk-line'))
+      meta.appendChild(el('div', 'sk-line short'))
+      meta.appendChild(el('div', 'sk-line tiny'))
+      c.appendChild(meta)
       wrap.appendChild(c)
     }
     return wrap
@@ -2596,6 +2671,9 @@ kuwo.cn/playlist_detail/280301309</pre>
     let busy = false
     const paint = () => {
       result.innerHTML = ''
+      const loading = busy && !st.list.length
+      info.classList.toggle('is-loading', loading)
+      info.textContent = (src.name || source) + ' · ' + (loading ? '正在加载平台歌单…' : (st.hint || '平台歌单'))
       if (st.list.length) return paintPlaylistCards(source, st.list, result)
       if (busy) return result.appendChild(skeletonGrid(8))
       result.appendChild(el('div', 'empty', canOpenPlaylist(source)
@@ -4167,15 +4245,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       acctGrid.appendChild(el('span', 'set-v', ''))
       acctGrid.lastChild.appendChild(adminLink)
     }
-    acctGrid.appendChild(el('span', 'set-k', '退出登录'))
-    const logoutBtn = el('button', 'btn danger-btn')
-    logoutBtn.textContent = '退出登录'
-    logoutBtn.onclick = async () => {
-      try { await api('/logout', { method: 'POST' }) } catch {}
-      logout()
-    }
-    acctGrid.appendChild(el('span', 'set-v', ''))
-    acctGrid.lastChild.appendChild(logoutBtn)
+    // 退出登录入口已统一收进侧栏头像菜单（#user-menu），这里不再单独放退出按钮
     acctSec.appendChild(acctGrid)
     v.appendChild(acctSec)
 
@@ -4215,6 +4285,209 @@ kuwo.cn/playlist_detail/280301309</pre>
       b.classList.toggle('on', mode !== 'order')
       b.title = labels[mode] || '播放模式'
     }
+  }
+
+  // ---------------- 音效（Web Audio 5 段均衡器） ----------------
+  // 预设与各频段增益；数值为 dB，滑杆范围 -12 ~ +12。
+  const SFX_PRESETS = [
+    { id: 'flat', name: '原声', gains: [0, 0, 0, 0, 0] },
+    { id: 'pop', name: '流行', gains: [2, 1, 2, 3, 2] },
+    { id: 'rock', name: '摇滚', gains: [4, 2, -1, 2.5, 4] },
+    { id: 'jazz', name: '爵士', gains: [3, 1.5, 0, 2, 2.5] },
+    { id: 'classical', name: '古典', gains: [3.5, 1, -0.5, 2, 3.5] },
+    { id: 'vocal', name: '人声', gains: [-1, 1.5, 3.5, 4, 1.5] },
+    { id: 'bass', name: '低音增强', gains: [6, 3.5, 0, 1, 2] },
+    { id: 'electronic', name: '电子', gains: [4, 1.5, -1, 2, 5] },
+  ]
+  const SFX_BANDS = [
+    { hz: 60, label: '低频 60Hz', type: 'lowshelf' },
+    { hz: 230, label: '中低 230Hz', type: 'peaking' },
+    { hz: 910, label: '中频 910Hz', type: 'peaking' },
+    { hz: 3600, label: '中高 3.6kHz', type: 'peaking' },
+    { hz: 14000, label: '高频 14kHz', type: 'highshelf' },
+  ]
+  const SFX_KEY = 'gusi_sfx'
+  const audioFx = {
+    ctx: null,
+    filters: [],
+    enabled: false,
+    preset: 'flat',
+    gains: [0, 0, 0, 0, 0],
+    failed: false,
+    load() {
+      try {
+        const j = JSON.parse(localStorage.getItem(SFX_KEY) || 'null')
+        if (!j || typeof j !== 'object') return
+        this.enabled = !!j.enabled
+        this.preset = SFX_PRESETS.some(p => p.id === j.preset) ? j.preset : (j.preset === 'custom' ? 'custom' : 'flat')
+        if (Array.isArray(j.gains) && j.gains.length === SFX_BANDS.length) {
+          this.gains = j.gains.map(v => Math.max(-12, Math.min(12, Number(v) || 0)))
+        } else {
+          const p = SFX_PRESETS.find(x => x.id === this.preset) || SFX_PRESETS[0]
+          this.gains = p.gains.slice()
+        }
+      } catch {}
+    },
+    save() {
+      try { localStorage.setItem(SFX_KEY, JSON.stringify({ enabled: this.enabled, preset: this.preset, gains: this.gains })) } catch {}
+    },
+    /** 首次需要时才接入 Web Audio：createMediaElementSource 后音频只经 AudioContext 出声，
+        没有用户手势就创建会让播放静音，所以只在点击/按键里调用。 */
+    ensure() {
+      if (this.ctx) return true
+      const AC = window.AudioContext || window.webkitAudioContext
+      if (!AC || !player.audio) { this.failed = true; return false }
+      try {
+        const ctx = new AC()
+        const src = ctx.createMediaElementSource(player.audio)
+        let prev = src
+        this.filters = SFX_BANDS.map((b) => {
+          const f = ctx.createBiquadFilter()
+          f.type = b.type
+          f.frequency.value = b.hz
+          if (f.Q && b.type === 'peaking') f.Q.value = 1.1
+          f.gain.value = 0
+          prev.connect(f)
+          prev = f
+          return f
+        })
+        prev.connect(ctx.destination)
+        this.ctx = ctx
+        this.failed = false
+        return true
+      } catch (e) {
+        console.warn('[音效] 初始化失败，保持原声', e)
+        this.ctx = null
+        this.filters = []
+        this.failed = true
+        return false
+      }
+    },
+    resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}) },
+    apply() {
+      if (!this.ensure()) { paintSfxPanel(); return }
+      const on = this.enabled && !this.failed
+      this.filters.forEach((f, i) => { f.gain.value = on ? (this.gains[i] || 0) : 0 })
+      this.resume()
+    },
+    applyPreset(id) {
+      const p = SFX_PRESETS.find(x => x.id === id) || SFX_PRESETS[0]
+      this.preset = p.id
+      this.gains = p.gains.slice()
+      this.enabled = p.id !== 'flat'
+      this.save()
+      this.apply()
+      paintSfxPanel()
+    },
+    setGain(i, v) {
+      this.gains[i] = Number(v) || 0
+      this.preset = 'custom'
+      this.enabled = true
+      this.save()
+      this.apply()
+      paintSfxPanel()
+    },
+    setEnabled(on) {
+      this.enabled = !!on
+      this.save()
+      this.apply()
+      paintSfxPanel()
+    },
+  }
+  // E2E 探针：与 window.__player 同风格，供自动化验收读取音效状态
+  window.__audioFx = audioFx
+  function sfxStateText() {
+    if (audioFx.failed) return '当前浏览器不支持音效'
+    if (!audioFx.enabled) return '已关闭 · 原声'
+    if (audioFx.preset === 'custom') return '自定义均衡'
+    const p = SFX_PRESETS.find(x => x.id === audioFx.preset) || SFX_PRESETS[0]
+    return p.name
+  }
+  function paintSfxPanel() {
+    const panel = document.getElementById('sfx-panel')
+    if (!panel) return
+    const on = audioFx.enabled && !audioFx.failed
+    panel.classList.toggle('is-off', !on)
+    const sw = document.getElementById('sfx-on')
+    if (sw) sw.checked = audioFx.enabled
+    const state = document.getElementById('sfx-state')
+    if (state) state.textContent = sfxStateText()
+    document.querySelectorAll('#sfx-presets .sfx-preset').forEach((b) => {
+      b.classList.toggle('on', audioFx.enabled && b.dataset.id === audioFx.preset)
+    })
+    document.querySelectorAll('#sfx-bands input[type=range]').forEach((inp, i) => {
+      const v = audioFx.gains[i] || 0
+      inp.value = String(v)
+      const out = inp.closest('.sfx-band') && inp.closest('.sfx-band').querySelector('output')
+      if (out) out.textContent = (v > 0 ? '+' : '') + Math.round(v) + 'dB'
+    })
+    const active = audioFx.enabled && audioFx.preset !== 'flat'
+    for (const id of ['btn-sfx', 'lf-sfx']) {
+      const b = document.getElementById(id)
+      if (!b) continue
+      b.classList.toggle('on', active)
+      b.title = active ? '音效：' + sfxStateText() : '音效'
+    }
+  }
+  function toggleSfxPanel(force) {
+    const panel = document.getElementById('sfx-panel')
+    if (!panel) return
+    const show = force != null ? !!force : panel.hidden
+    if (show) {
+      // 首次打开时若已保存为开启，借这次点击接入 Web Audio
+      if (audioFx.enabled) audioFx.apply()
+      paintSfxPanel()
+    }
+    panel.hidden = !show
+  }
+  function initSfxUi() {
+    audioFx.load()
+    const presetBox = document.getElementById('sfx-presets')
+    if (presetBox && !presetBox.childElementCount) {
+      for (const p of SFX_PRESETS) {
+        const b = el('button', 'sfx-preset', p.name)
+        b.type = 'button'
+        b.dataset.id = p.id
+        b.onclick = () => audioFx.applyPreset(p.id)
+        presetBox.appendChild(b)
+      }
+    }
+    const bandBox = document.getElementById('sfx-bands')
+    if (bandBox && !bandBox.childElementCount) {
+      SFX_BANDS.forEach((b, i) => {
+        const row = el('div', 'sfx-band')
+        row.appendChild(el('label', '', b.label))
+        const inp = el('input')
+        inp.type = 'range'; inp.min = '-12'; inp.max = '12'; inp.step = '1'; inp.value = '0'
+        inp.setAttribute('aria-label', b.label)
+        inp.addEventListener('input', () => audioFx.setGain(i, inp.value))
+        row.appendChild(inp)
+        row.appendChild(el('output', '', '0dB'))
+        bandBox.appendChild(row)
+      })
+    }
+    const sw = document.getElementById('sfx-on')
+    if (sw) sw.onchange = () => audioFx.setEnabled(sw.checked)
+    const reset = document.getElementById('sfx-reset')
+    if (reset) reset.onclick = () => audioFx.applyPreset('flat')
+    for (const id of ['btn-sfx', 'lf-sfx']) {
+      const b = document.getElementById(id)
+      if (!b) continue
+      b.onclick = (e) => { e.stopPropagation(); toggleSfxPanel() }
+    }
+    const panel = document.getElementById('sfx-panel')
+    if (panel) panel.addEventListener('click', (e) => e.stopPropagation())
+    document.addEventListener('pointerdown', (e) => {
+      if (!panel || panel.hidden) return
+      const t = e.target
+      if (panel.contains(t)) return
+      if (t.closest && (t.closest('#btn-sfx') || t.closest('#lf-sfx'))) return
+      panel.hidden = true
+    })
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && panel && !panel.hidden) panel.hidden = true
+    })
+    paintSfxPanel()
   }
 
   // 音量滑块/静音图标跨控件双写（底栏 #vol 与歌词全屏 #lf-vol）
@@ -4461,6 +4734,17 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.audio.volume = (parseInt(localStorage.getItem('gusi-vol') ?? '80', 10)) / 100
       $('#vol').value = Math.round(this.audio.volume * 100)
       this.audio.addEventListener('timeupdate', () => this.tick())
+      // 音效：AudioContext 可能被浏览器挂起，播放时再尝试恢复；保存为开启的音效等首次用户手势接入
+      this.audio.addEventListener('play', () => audioFx.resume())
+      if (audioFx.enabled) {
+        const arm = () => {
+          audioFx.apply()
+          window.removeEventListener('pointerdown', arm, true)
+          window.removeEventListener('keydown', arm, true)
+        }
+        window.addEventListener('pointerdown', arm, true)
+        window.addEventListener('keydown', arm, true)
+      }
       this.audio.addEventListener('ended', () => { console.warn('[FM-DIAG] ended', { idx: this.index, dur: this.audio.duration, cur: this.audio.currentTime, qLen: this.queue.length }); this._reportEvent('complete'); this.next(true) })
       this.audio.addEventListener('pause', () => this.setPlayIcon(false))
       this.audio.addEventListener('playing', () => { console.warn('[FM-DIAG] playing', { idx: this.index }); this.setPlayIcon(true); this.applyFmRate(); this.onPlayOk() })
@@ -5058,6 +5342,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       })
     },
   }
+  initSfxUi()
   player.init()
 
   // ---------------- 歌词 ----------------
