@@ -71,11 +71,19 @@
       .alpha(dark ? 0.60 : 0.34).css()
     var ring = base.alpha(dark ? 0.36 : 0.26).css()
 
+    // v1.0.53：辅助色（skin-aux）与氛围色（skin-amb）由主色 OKLCH 派生，形成系统化配色：
+    //   aux —— 与主色同色相、略提亮提高饱和（用于图标/描边/波形次高光）；
+    //   amb —— 极低饱和、高明度的氛围淡彩（用于 body 极光与卡片点缀）。
+    var aux = global.chroma.oklch(clamp(L + (dark ? 0.16 : 0.12), 0.58, 0.82), clamp(sat * 1.25, 0.10, 0.26), (H + 8) % 360)
+    var amb = global.chroma.oklch(dark ? clamp(L * 0.42, 0.16, 0.30) : clamp(L + 0.30, 0.86, 0.95), clamp(sat * 0.34, 0.03, 0.10), H)
+    var ambGlow = amb.alpha(dark ? 0.20 : 0.16).css()
+
     var out = {
       accent: base.hex(),
       accentL: +L.toFixed(3), accentC: +C.toFixed(3), accentH: Math.round(H),
       dark: dark,
       aurora1: a1.hex(), aurora2: a2.hex(), aurora3: a3.hex(), deep: deep.hex(),
+      aux: aux.hex(), amb: amb.hex(),
       onAccent: onAccentHex,
       contrastWhite: +cWhite.toFixed(2), contrastInk: +cInk.toFixed(2),
       onAccentContrast: +Math.max(cWhite, cInk).toFixed(2),
@@ -93,6 +101,10 @@
     set('--g-glow', out.glow)
     set('--g-shadow-tint', out.shadowTint)
     set('--g-ring', out.ring)
+    // v1.0.53：辅助色 / 氛围色令牌（chroma 系统化配色，随皮肤主色派生）
+    set('--skin-aux', out.aux)
+    set('--skin-amb', out.amb)
+    set('--skin-amb-glow', ambGlow)
 
     refreshShaderColors()
     return out

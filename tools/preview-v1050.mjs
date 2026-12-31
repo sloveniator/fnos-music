@@ -236,11 +236,11 @@ try {
       palette: g.palette, mode: g.mode,
       auroraVars: [cs.getPropertyValue('--g-aurora-1').trim(), cs.getPropertyValue('--g-aurora-2').trim(), cs.getPropertyValue('--g-aurora-3').trim()],
       onAccent: cs.getPropertyValue('--g-on-accent').trim(), accent,
-      quote: { bg: qs.backgroundImage.slice(0, 40), blur: qs.backdropFilter, radius: qs.borderRadius, h: Math.round(qr.height), iconBg: qis.backgroundImage.slice(0, 30) },
+      quote: { bg: qs.backgroundImage.slice(0, 40), bgColor: qs.backgroundColor, blur: qs.backdropFilter, radius: qs.borderRadius, h: Math.round(qr.height), iconBg: qis.backgroundImage.slice(0, 30) },
       sidebar: { bg: ss.backgroundImage.slice(0, 40), blur: ss.backdropFilter },
-      navOn: { color: ns.color, bg: ns.backgroundImage.slice(0, 40), shadow: ns.boxShadow.slice(0, 40) },
+      navOn: { color: ns.color, bg: ns.backgroundImage.slice(0, 40), bgColor: ns.backgroundColor, shadow: ns.boxShadow.slice(0, 40) },
       dl: { after: dla.backgroundImage.slice(0, 40) },
-      card: { bg: cds.backgroundImage.slice(0, 40), radius: cds.borderRadius, shadow: cds.boxShadow.slice(0, 40), blur: cds.backdropFilter },
+      card: { bg: cds.backgroundImage.slice(0, 40), bgColor: cds.backgroundColor, radius: cds.borderRadius, shadow: cds.boxShadow.slice(0, 40), blur: cds.backdropFilter },
       player: { blur: ps.backdropFilter, bg: ps.backgroundImage.slice(0, 40) },
       overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     }
@@ -248,11 +248,11 @@ try {
   console.log('HOME=' + JSON.stringify(home))
   check('chroma 从 --accent 派生极光三色并写入 :root', home.palette && home.palette.accent.toUpperCase() === home.accent && home.auroraVars.every(v => /^#/.test(v)) && new Set(home.auroraVars).size === 3, JSON.stringify(home.auroraVars))
   check('主色上的文字颜色经对比度校验（>=4.5:1）', home.palette.onAccentContrast >= 4.5 && home.palette.contrastWhite >= 4.5, JSON.stringify({ on: home.palette.onAccent, c: home.palette.onAccentContrast }))
-  check('每日名言为玻璃卡 + 渐变图标块', /gradient/.test(home.quote.bg) && /blur/.test(home.quote.blur) && /gradient/.test(home.quote.iconBg) && home.quote.h > 60, JSON.stringify(home.quote))
+  check('每日名言为玻璃卡 + 渐变图标块', home.quote.bgColor !== 'rgba(0, 0, 0, 0)' && /blur/.test(home.quote.blur) && /gradient/.test(home.quote.iconBg) && home.quote.h > 60, JSON.stringify(home.quote))
   check('侧栏为玻璃材质（渐变 + 背景模糊）', /gradient/.test(home.sidebar.bg) && /blur/.test(home.sidebar.blur), JSON.stringify(home.sidebar))
   check('选中导航为实心品牌软胶囊且文字用 --g-on-accent', home.navOn.color === 'rgb(255, 255, 255)' && home.onAccent.toLowerCase() === '#ffffff', JSON.stringify(home.navOn))
   check('侧栏下载卡带流光描边（conic-gradient 伪元素）', /conic-gradient/.test(home.dl.after), home.dl.after)
-  check('卡片为玻璃表面（渐变 + 描边 + 柔和投影）', /gradient/.test(home.card.bg) && home.card.shadow !== 'none' && parseFloat(home.card.radius) >= 14 && parseFloat(home.card.radius) <= 22, JSON.stringify(home.card))
+  check('卡片为玻璃表面（磨玻璃 + 描边 + 柔和投影）', home.card.bgColor !== 'rgba(0, 0, 0, 0)' && /blur/.test(home.card.blur) && home.card.shadow !== 'none' && parseFloat(home.card.radius) >= 14 && parseFloat(home.card.radius) <= 22, JSON.stringify(home.card))
   check('底栏改厚玻璃（blur 30px）', /blur\(30px\)/.test(home.player.blur), home.player.blur)
   check('首页无横向溢出', home.overflowX === false)
 
@@ -321,7 +321,7 @@ try {
     return { accent: cs.getPropertyValue('--accent').trim().toUpperCase(), aurora: cs.getPropertyValue('--g-aurora-1').trim(), pal: g.palette.accent, skin: document.documentElement.dataset.skin }
   })()`)
   console.log('ROSE=' + JSON.stringify(rose))
-  check('切换皮肤（玫瑰）后极光令牌随主色重新派生', rose.skin === 'rose' && rose.accent === '#FF83AC' && rose.pal.toUpperCase() === '#FF83AC' && rose.aurora !== home.auroraVars[0], JSON.stringify(rose))
+  check('切换皮肤（玫瑰）后极光令牌随主色重新派生', rose.skin === 'rose' && rose.accent === '#FF8FB1' && rose.pal.toUpperCase() === '#FF8FB1' && rose.aurora !== home.auroraVars[0], JSON.stringify(rose))
   await cdp.eval("document.querySelectorAll('#view .skin-swatch')[1].click(); true")
   await sleep(300)
 
@@ -337,10 +337,10 @@ try {
     const secs = [...document.querySelectorAll('#view .set-section')]
     const first = secs[0], fs = getComputedStyle(first), fr = first.getBoundingClientRect()
     const kbSec = document.querySelector('#view .kb-line').closest('.set-section'), kr = kbSec.getBoundingClientRect()
-    return { n: secs.length, bg: fs.backgroundImage.slice(0, 40), blur: fs.backdropFilter, radius: fs.borderRadius, h: Math.round(fr.height), kbH: Math.round(kr.height), overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth }
+    return { n: secs.length, bg: fs.backgroundImage.slice(0, 40), bgColor: fs.backgroundColor, blur: fs.backdropFilter, radius: fs.borderRadius, h: Math.round(fr.height), kbH: Math.round(kr.height), overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth }
   })()`)
   console.log('SETTINGS=' + JSON.stringify(set))
-  check('设置分区为玻璃卡片且快捷键区高度仍 <= 140px', set.n >= 4 && /gradient/.test(set.bg) && /blur/.test(set.blur) && set.radius === '20px' && set.kbH <= 140 && set.overflowX === false, JSON.stringify(set))
+  check('设置分区为玻璃卡片且快捷键区高度仍 <= 140px', set.n >= 4 && set.bgColor !== 'rgba(0, 0, 0, 0)' && /blur/.test(set.blur) && set.radius === '20px' && set.kbH <= 140 && set.overflowX === false, JSON.stringify(set))
   await cdp.shot('v1050-settings-light.png')
 
   // FM 页（浅色）玻璃卡
@@ -363,10 +363,10 @@ try {
     const feats = [...document.querySelectorAll('.fm-feature-grid .fm-card')], normals = [...document.querySelectorAll('.fm-grid .fm-card')]
     const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)] }
     const fs = getComputedStyle(feats[0]), ns = getComputedStyle(normals[0])
-    return { feat: feats.map(r), normal: normals.map(r), featBg: fs.backgroundImage.slice(0, 50), featShadow: fs.boxShadow.slice(0, 40), normalBg: ns.backgroundImage.slice(0, 40), border: fs.borderColor, overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth }
+    return { feat: feats.map(r), normal: normals.map(r), featBg: fs.backgroundImage.slice(0, 50), featBgColor: fs.backgroundColor, featBlur: fs.backdropFilter, featShadow: fs.boxShadow.slice(0, 40), normalBg: ns.backgroundImage.slice(0, 40), normalBgColor: ns.backgroundColor, normalBlur: ns.backdropFilter, border: fs.borderColor, overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth }
   })()`)
   console.log('FM=' + JSON.stringify(fm))
-  check('FM 大卡 / 场景卡尺寸不变（220×124 / 144×96）且均为玻璃材质', fm.feat.every(s => s[0] === 220 && s[1] === 124) && fm.normal.every(s => s[0] === 144 && s[1] === 96) && /gradient/.test(fm.featBg) && /gradient/.test(fm.normalBg) && fm.overflowX === false, JSON.stringify({ f: fm.feat, n: fm.normal }))
+  check('FM 大卡 / 场景卡尺寸不变（220×124 / 144×96）且均为玻璃材质', fm.feat.every(s => s[0] === 220 && s[1] === 124) && fm.normal.every(s => s[0] === 144 && s[1] === 96) && /blur/.test(fm.featBlur) && (fm.featBgColor !== 'rgba(0, 0, 0, 0)' || /gradient/.test(fm.featBg)) && fm.normalBgColor !== 'rgba(0, 0, 0, 0)' && /blur/.test(fm.normalBlur) && fm.overflowX === false, JSON.stringify({ f: fm.feat, n: fm.normal }))
   await cdp.shot('v1050-fm-light.png')
 
   // 减少动效：极光静止为静态帧但仍可见；转盘 JS 旋转不受影响

@@ -21,10 +21,10 @@
   // 皮肤（v1.0.30）：仅覆盖品牌主色，浅/深色仍由 prefers-color-scheme 自动决定
   const SKINS = [
     { id: 'teal', name: '青绿', swatch: '#00695C', dot: '#12B5A4' },
-    { id: 'blue', name: '谷歌蓝', swatch: '#1A73E8', dot: '#2F86FF' },
-    { id: 'indigo', name: '靛紫', swatch: '#3949AB', dot: '#5B6CFF' },
-    { id: 'rose', name: '玫瑰', swatch: '#B3265A', dot: '#FF5C8A' },
-    { id: 'amber', name: '琥珀', swatch: '#8A4B00', dot: '#F5A524' },
+    { id: 'blue', name: '海洋蓝', swatch: '#1A73E8', dot: '#2F86FF' },
+    { id: 'indigo', name: '暮靛紫', swatch: '#3949AB', dot: '#5B6CFF' },
+    { id: 'rose', name: '蔷薇粉', swatch: '#B3265A', dot: '#FF5C8A' },
+    { id: 'amber', name: '琥珀金', swatch: '#8A4B00', dot: '#F5A524' },
   ]
   // 默认主题：谷歌蓝（v1.0.44）。旧版本把默认 teal 写进了 gusi_skin，无法区分是否用户主动选择，
   // 因此升级后首次读取时把「未设置或 teal」一次性迁移到 Google Blue，此后完全尊重用户的选择。
@@ -4036,7 +4036,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     // 外观与皮肤
     const skinSec = el('section', 'set-section')
     skinSec.appendChild(el('h3', 'set-sec-h', '外观与皮肤'))
-    skinSec.appendChild(el('p', 'set-hint', '浅色与深色随系统自动切换；皮肤只改变主色调。'))
+    skinSec.appendChild(el('p', 'set-hint', '浅色与深色随系统自动切换；每套皮肤有独立的主色、辅助色与背景氛围，结构一致。'))
     const swatches = el('div', 'skin-swatches')
     const currentSkin = localStorage.getItem('gusi_skin') || DEFAULT_SKIN
     SKINS.forEach(s => {

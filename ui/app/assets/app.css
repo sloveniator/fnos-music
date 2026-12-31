@@ -3938,3 +3938,211 @@ h2.page { font-weight: 700; letter-spacing: -.01em; }
   #player .icon-btn.play, .lf-btns .icon-btn.play { transition: none; }
 }
 /* ==== GUSI_V1052_JELLY_UNIFY_END ==== */
+
+/* ==== GUSI_V1053_HIG_REFACTOR_BEGIN ==== */
+/* v1.0.53 完整视觉重构：Apple HIG Layout 语义 + 统一磨玻璃层级 + 5 套差异化皮肤
+   ---------------------------------------------------------------------------
+   目标（对齐主人三点诉求）：
+   1) 以 Apple HIG Layout 为参考：清晰层级、合理留白、一致对齐、响应式、克制的高级感；
+   2) 去模板化（Taste Skill）：统一的磨玻璃层级、明确边框/阴影/模糊强度/文字对比度；
+   3) chroma.js 系统化配色：5 套皮肤各有主色/辅助色/背景氛围，但结构/间距/玻璃/交互一致。
+   关键修正：全屏播放页的「波形进度条」与「触控按钮」此前一个是深色渐变玻璃、一个是
+   乳白磨砂胶囊，画风割裂；本段把它们统一到「同一套磨玻璃、同一视觉层级、双排并列」。 */
+
+/* ---------- 1) 磨玻璃层级令牌（统一 4 级） ----------
+   L1 玻璃容器（面板/卡片）· L2 玻璃控件（按钮/输入）· L3 浮层（菜单/弹窗）· L4 遮罩 */
+:root {
+  --g-blur-l1: 26px;  --g-blur-l2: 16px;  --g-blur-l3: 30px;
+  --g-sat: 1.7;
+  --glass-a1: .66; --glass-a2: .52; --glass-a3: .76;   /* 背景 alpha（浅色） */
+  --glass-line-a: .10;                                    /* 边框 alpha */
+  --g-lift-1: 0 1px 0 rgba(255,255,255,.55) inset, 0 10px 30px -16px rgba(15,23,42,.32);
+  --g-lift-2: 0 1px 0 rgba(255,255,255,.45) inset, 0 6px 18px -10px rgba(15,23,42,.24);
+  --g-lift-3: 0 1px 0 rgba(255,255,255,.5) inset, 0 24px 60px -20px rgba(15,23,42,.45);
+  /* 全屏播放页统一玻璃（进度条与触控按钮共用同一材质） */
+  --lf-glass-bg: color-mix(in srgb, var(--g-glass-strong) 92%, var(--g-aurora-2) 6%);
+  --lf-glass-line: color-mix(in srgb, var(--g-glass-line) 100%, var(--g-aurora-2) 18%);
+  --lf-glass-spec: var(--g-spec);
+  --lf-glass-shadow: 0 20px 44px -18px color-mix(in srgb, var(--g-deep) 66%, transparent), 0 4px 12px -6px color-mix(in srgb, var(--g-deep) 50%, transparent), 0 1px 0 var(--g-spec) inset;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --glass-a1: .50; --glass-a2: .38; --glass-a3: .62;
+    --glass-line-a: .12;
+    --g-lift-1: 0 1px 0 rgba(255,255,255,.16) inset, 0 12px 32px -16px rgba(0,0,0,.6);
+    --g-lift-2: 0 1px 0 rgba(255,255,255,.12) inset, 0 6px 18px -10px rgba(0,0,0,.5);
+    --g-lift-3: 0 1px 0 rgba(255,255,255,.14) inset, 0 24px 60px -20px rgba(0,0,0,.7);
+    --lf-glass-bg: color-mix(in srgb, var(--g-glass-strong) 88%, var(--g-aurora-2) 8%);
+    --lf-glass-line: color-mix(in srgb, var(--g-glass-line) 100%, var(--g-aurora-2) 22%);
+    --lf-glass-spec: var(--g-spec);
+    --lf-glass-shadow: 0 22px 48px -18px rgba(0,0,0,.68), 0 4px 12px -6px rgba(0,0,0,.5), 0 1px 0 var(--g-spec) inset;
+  }
+}
+
+/* ---------- 2) 全屏播放页：进度条与触控按钮统一为同一磨玻璃、双排并列 ---------- */
+/* 把底部两块控件包进一个统一的玻璃 Dock：进度在上排、传输在下排，材质/边框/投影完全一致 */
+.lf-ctrls {
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  padding: 0 clamp(12px, 3vw, 40px) calc(var(--safe-bottom) + 18px);
+  background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+/* 进度卡与传输胶囊：同一套磨玻璃 */
+.lf-card,
+.lf-btns {
+  background: var(--lf-glass-bg);
+  border: 1px solid var(--lf-glass-line);
+  border-top-color: var(--lf-glass-spec);
+  -webkit-backdrop-filter: blur(var(--g-blur-l2)) saturate(var(--g-sat));
+  backdrop-filter: blur(var(--g-blur-l2)) saturate(var(--g-sat));
+  box-shadow: var(--lf-glass-shadow);
+}
+/* 进度卡与传输胶囊：同一宽度（双排并列、左右对齐一致），只统一材质 */
+.lf-card {
+  width: min(620px, 100%); align-self: center;
+  padding: 12px 18px 10px; border-radius: 22px;
+}
+/* 传输胶囊：同材质同层级、同宽并列（不再是独立白胶囊，按钮在行内居中） */
+.lf-btns {
+  width: min(620px, 100%); align-self: center; justify-content: center; margin: 0;
+  padding: 8px 18px; border-radius: 22px; gap: 8px;
+  color: var(--text);
+}
+.lf-btns .icon-btn { color: var(--muted); }
+.lf-btns .icon-btn:hover { color: var(--text); background: var(--fill); box-shadow: inset 0 1px 0 var(--g-spec); }
+.lf-btns .icon-btn.on { color: var(--accent); }
+.lf-btns .lf-sep { background: linear-gradient(180deg, transparent, var(--glass-line-a) 0, var(--line), transparent); }
+.lf-btns .vol-wrap input { accent-color: var(--accent); }
+/* 播放键：品牌色实心（沿用 v1052 果冻主按钮，落在统一玻璃 Dock 上） */
+.lf-btns .icon-btn.play {
+  color: var(--g-on-accent);
+  background: var(--accent);
+  border: none;
+  box-shadow: var(--g-jelly-brand-shadow), inset 0 1.5px 0 var(--g-jelly-hi), inset 0 -3px 7px color-mix(in srgb, var(--accent) 60%, #000 8%);
+}
+/* 波形进度填充/播放头统一用品牌色，底槽用玻璃内槽 */
+#lf-seek { background-color: var(--track-bg); }
+#lf-seek-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 58%, #fff), var(--accent)); }
+#lf-seek .seek-knob { background: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 42%, transparent), 0 0 14px rgba(255,255,255,.8); }
+.lf-dock-title { color: var(--text); }
+.lf-dock-eq i { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 50%, #fff), var(--accent)); }
+.lf-card .time { color: var(--muted); }
+
+/* 桌面端双排并列：进度排上、传输排下，左右对齐到同一宽度（HIG 一致对齐） */
+@media (min-width: 901px) {
+  .lf-ctrls { align-items: center; }
+  .lf-card, .lf-btns { align-self: center; }
+  .lf-btns { transform: none; }
+  .lf-btns .icon-btn { width: 46px; height: 46px; }
+  .lf-btns .icon-btn.play { width: 60px; height: 60px; }
+  .lf-btns .icon-btn.play svg { width: 25px; height: 25px; }
+}
+
+/* ---------- 3) 5 套皮肤：主色 + 辅助色 + 背景氛围（chroma 派生 + 静态令牌） ---------- */
+/* 每套皮肤在主色之外，额外定义辅助色 --skin-aux 与氛围色 --skin-amb（用于 body 极光/卡片点缀），
+   保持组件结构、间距、玻璃质感、交互反馈完全一致，仅色彩身份不同。 */
+:root[data-skin="blue"] {
+  --accent: #1A73E8; --accent2: #8AB4F8;
+  --skin-aux: #5B8DEF; --skin-amb: #C7DBFF;
+  --skin-amb-glow: rgba(26, 115, 232, .16);
+}
+:root[data-skin="indigo"] {
+  --accent: #3949AB; --accent2: #A5B4FC;
+  --skin-aux: #7C6BF0; --skin-amb: #DAD4FF;
+  --skin-amb-glow: rgba(124, 107, 240, .16);
+}
+:root[data-skin="rose"] {
+  --accent: #B3265A; --accent2: #FF8FB1;
+  --skin-aux: #E85D8A; --skin-amb: #FFD6E3;
+  --skin-amb-glow: rgba(232, 93, 138, .16);
+}
+:root[data-skin="amber"] {
+  --accent: #8A4B00; --accent2: #FFC46B;
+  --skin-aux: #C9822E; --skin-amb: #FFE4C2;
+  --skin-amb-glow: rgba(201, 130, 46, .16);
+}
+/* teal（默认，无 data-skin） */
+:root {
+  --accent: #00796B; --accent2: #26A69A;
+  --skin-aux: #12B5A4; --skin-amb: #C9F2EA;
+  --skin-amb-glow: rgba(0, 121, 107, .14);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --accent: #6DC5B0; --accent2: #57A997; --skin-aux: #4DB6AC; --skin-amb: #12343A; --skin-amb-glow: rgba(109, 197, 176, .18); }
+  :root[data-skin="blue"] { --accent: #8AB4F8; --accent2: #669DF6; --skin-aux: #AECBFA; --skin-amb: #0E1F3D; --skin-amb-glow: rgba(138, 180, 248, .20); }
+  :root[data-skin="indigo"] { --accent: #A5B4FC; --accent2: #7993FC; --skin-aux: #BECCFF; --skin-amb: #171B3A; --skin-amb-glow: rgba(165, 180, 252, .20); }
+  :root[data-skin="rose"] { --accent: #FF8FB1; --accent2: #F2638E; --skin-aux: #FFB2C3; --skin-amb: #3A1220; --skin-amb-glow: rgba(255, 143, 177, .20); }
+  :root[data-skin="amber"] { --accent: #FFC46B; --accent2: #F0A96E; --skin-aux: #F2C8A2; --skin-amb: #33200C; --skin-amb-glow: rgba(255, 196, 107, .20); }
+}
+
+/* body 极光氛围随皮肤氛围色变化（原 V1050 用 --g-glow，这里叠加 --skin-amb） */
+body {
+  background:
+    radial-gradient(1200px 560px at 80% -16%, var(--skin-amb-glow), transparent 62%),
+    radial-gradient(920px 540px at -12% 8%, color-mix(in srgb, var(--skin-aux) 16%, transparent), transparent 62%),
+    radial-gradient(800px 460px at 54% 114%, color-mix(in srgb, var(--skin-aux) 12%, transparent), transparent 68%),
+    linear-gradient(180deg, color-mix(in srgb, var(--skin-amb) 12%, var(--bg)) 0%, var(--bg) 360px);
+  background-attachment: fixed;
+}
+
+/* ---------- 4) 统一玻璃材质：卡片/浮层/设置项/输入框对齐同一层级 ---------- */
+.card, .fy-card, .fm-card, .set-card, .dl-card, .coll-hero, .bcard,
+.set-section, .daily-quote, .search-box input, .dl-hero-bar, .login-card input,
+.dialog-box, .menu, .modal-card, .toast, .queue, .sfx-panel, .user-menu, .help-card, .kb-card {
+  border-color: color-mix(in srgb, var(--line) 100%, transparent);
+  box-shadow: var(--g-lift-2);
+}
+/* 玻璃卡片统一：1px 描边 + 顶部内高光 + 柔和投影（去蓝白渐变厚 glow，保留克制质感） */
+.card, .fy-card, .fm-card, .set-card, .dl-card, .coll-hero, .bcard, .set-section, .daily-quote {
+  background: color-mix(in srgb, var(--g-panel-strong) 100%, transparent);
+  -webkit-backdrop-filter: blur(var(--g-blur-l1)) saturate(var(--g-sat));
+  backdrop-filter: blur(var(--g-blur-l1)) saturate(var(--g-sat));
+  border: 1px solid var(--g-glass-line);
+  box-shadow: 0 1px 0 var(--g-spec) inset, 0 8px 24px -16px var(--g-shadow-tint);
+}
+
+/* 浮层/弹窗统一 L3 玻璃 */
+.menu, .modal-card, .dialog-box, .queue, .sfx-panel, .user-menu, .help-card, .kb-card, .toast {
+  background: color-mix(in srgb, var(--g-glass-strong) 100%, transparent);
+  -webkit-backdrop-filter: blur(var(--g-blur-l3)) saturate(var(--g-sat));
+  backdrop-filter: blur(var(--g-blur-l3)) saturate(var(--g-sat));
+  border: 1px solid var(--g-glass-line);
+  box-shadow: var(--g-lift-3);
+}
+
+/* 侧栏：统一 L1 玻璃（保留几何，统一材质层级） */
+.sidebar {
+  background: linear-gradient(180deg, var(--g-glass-strong), var(--g-glass) 62%, color-mix(in srgb, var(--g-glass) 82%, var(--skin-aux) 5%));
+  -webkit-backdrop-filter: blur(var(--g-blur-l1)) saturate(var(--g-sat));
+  backdrop-filter: blur(var(--g-blur-l1)) saturate(var(--g-sat));
+  border-right: 1px solid var(--g-glass-line);
+}
+
+/* 底栏：统一 L2 玻璃 dock */
+.player {
+  background: color-mix(in srgb, var(--g-glass-strong) 100%, transparent);
+  -webkit-backdrop-filter: blur(var(--g-blur-l3)) saturate(var(--g-sat));
+  backdrop-filter: blur(var(--g-blur-l3)) saturate(var(--g-sat));
+  border-top: 1px solid var(--g-glass-line);
+  box-shadow: 0 1px 0 var(--g-spec) inset, 0 -18px 40px -30px var(--g-shadow-tint);
+}
+
+/* ---------- 5) 导航选中态 / 设置按钮 / 开关 / 色卡：克制的实心品牌 + 玻璃描边 ---------- */
+.nav a.on {
+  color: var(--g-on-accent);
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--g-spec) 40%, transparent);
+  box-shadow: var(--g-jelly-brand-shadow), inset 0 1px 0 var(--g-jelly-hi);
+}
+.btn.primary, .login-card button, .dlg-btns .primary {
+  color: var(--g-on-accent);
+  background: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--g-spec) 34%, transparent);
+  box-shadow: var(--g-jelly-brand-shadow), inset 0 1px 0 var(--g-jelly-hi);
+}
+.skin-swatch.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--g-panel-strong)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent), inset 0 1px 0 var(--g-spec); }
+.set-toggle input:checked ~ .set-toggle-track { background: var(--accent); box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 1px 0 var(--g-jelly-hi); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lf-dock-eq i { animation: none; }
+}
+/* ==== GUSI_V1053_HIG_REFACTOR_END ==== */
