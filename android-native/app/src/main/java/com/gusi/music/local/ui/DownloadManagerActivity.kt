@@ -33,6 +33,7 @@ class DownloadManagerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityDownloadManagerBinding.inflate(layoutInflater)
         setContentView(b.root)
+        Motion.pageEnter(b.root)
         b.dmBack.setOnClickListener { finish() }
     }
 
@@ -66,7 +67,7 @@ class DownloadManagerActivity : AppCompatActivity() {
                 else "${t.title} · ${t.message.ifBlank { "下载失败" }}（点击重试）"
                 b.dmActiveList.addView(TextView(this).apply {
                     this.text = text
-                    textSize = 14f
+                    textSize = resources.getDimension(R.dimen.text_body) / resources.displayMetrics.scaledDensity
                     setTextColor(if (t.status == DownloadTasks.Status.FAILED) Skin.resolve(this@DownloadManagerActivity, R.color.danger)
                     else Skin.resolve(this@DownloadManagerActivity, R.color.text_main))
                     gravity = Gravity.CENTER_VERTICAL

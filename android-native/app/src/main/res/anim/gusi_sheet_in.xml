@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v1.0.36 弹层进入：Emil 缓出曲线，仅 translate/alpha -->
+<!-- v1.0.45 弹层进入：Emil ease-out 280ms，仅 translate/alpha/scale -->
 <set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:interpolator="@android:interpolator/decelerate_quint"
+    android:interpolator="@interpolator/gusi_ease_out"
     android:fillAfter="true">
     <translate android:fromYDelta="14dp" android:toYDelta="0dp" android:duration="280" />
-    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="220" />
+    <alpha android:fromAlpha="0" android:toAlpha="1" android:duration="240" />
+    <scale android:fromXScale="0.98" android:toXScale="1"
+        android:fromYScale="0.98" android:toYScale="1"
+        android:pivotX="50%" android:pivotY="50%" android:duration="280" />
 </set>

@@ -101,12 +101,12 @@ class V1036ContractTest {
         }
 
         val liquid = read("java/com/gusi/music/local/ui/LiquidGradientDrawable.kt")
-        assertTrue("液态背景需 24fps 上限并响应省电与系统动画开关",
-            liquid.contains("42L") && liquid.contains("isPowerSaveMode") &&
+        assertTrue("液态背景需 24fps 上限并响应系统动画开关（省电模式动效照常）",
+            liquid.contains("42L") && !liquid.contains("isPowerSaveMode") &&
                 liquid.contains("ANIMATOR_DURATION_SCALE") && liquid.contains("object LiquidBackdrop"))
         val motion = read("java/com/gusi/music/local/ui/Motion.kt")
         assertTrue("Motion 需支持可打断弹簧点按与缓出弹层",
-            motion.contains("OvershootInterpolator") && motion.contains("DecelerateInterpolator") &&
+            motion.contains("SpringInterpolator") && motion.contains("PathInterpolator(0.23f, 1f, 0.32f, 1f)") &&
                 motion.contains("fun springTap") && motion.contains("fun sheetEnter"))
         assertTrue("动画资源齐备",
             File("src/main/res/anim/gusi_sheet_in.xml").exists() &&
@@ -127,8 +127,8 @@ class V1036ContractTest {
         for (p in listOf("res/values/colors.xml", "res/values-notnight/colors.xml")) {
             val xml = read(p)
             assertTrue("$p 皮肤色需由单色派生且无重复",
-                xml.contains("GUSI_V1036_TONES_BEGIN") && xml.contains("skin_blue_liquid_a") &&
-                    xml.indexOf("<color name=\"skin_blue_accent\"") == xml.lastIndexOf("<color name=\"skin_blue_accent\""))
+                xml.contains("GUSI_SKINS_V1045_BEGIN") && xml.contains("skin_klein_liquid_a") &&
+                    xml.indexOf("<color name=\"skin_klein_accent\"") == xml.lastIndexOf("<color name=\"skin_klein_accent\""))
         }
     }
 
@@ -136,10 +136,10 @@ class V1036ContractTest {
     fun versionIncrementedTo1036() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.42（code 40）",
-            gradle.contains("versionCode = 45") && gradle.contains("versionName = \"1.0.44\""))
+            gradle.contains("versionCode = 46") && gradle.contains("versionName = \"1.0.45\""))
         assertTrue("关于弹窗同步 1.0.42",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.44\")"))
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.45\")"))
         assertTrue("发布脚本同步 1.0.42",
-            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.44-release.apk"))
+            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.45-release.apk"))
     }
 }

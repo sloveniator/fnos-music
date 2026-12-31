@@ -36,9 +36,9 @@ class HomeFragment : Fragment(), Refreshable {
         b.homeSearch.setOnClickListener { startActivity(Intent(requireContext(), SearchActivity::class.java)) }
         b.homeSettings.setOnClickListener { (activity as? MainActivity)?.showTab("settings") }
         b.homeAccount.setOnClickListener { startActivity(Intent(requireContext(), QuickLoginActivity::class.java)) }
-        listOf(b.homeSettings, b.homeSearch, b.homeAccount).forEach { Motion.springTap(it) }
+        listOf(b.homeSettings, b.homeSearch, b.homeAccount).forEach { Motion.pressable(it) }
         b.homeQuoteBox.setOnClickListener { loadDailyQuote(force = true) }
-        Motion.springTap(b.homeQuoteBox)
+        Motion.pressable(b.homeQuoteBox)
         b.homeEntryFavorite.setOnClickListener {
             (activity as? MainActivity)?.openLibrary(PlaylistsFragment.SECTION_FAV_SONGS)
         }
@@ -50,13 +50,14 @@ class HomeFragment : Fragment(), Refreshable {
         }
         b.homeEntrySongs.setOnClickListener { (activity as? MainActivity)?.showTab("songs") }
         listOf(b.homeEntryFavorite, b.homeEntryPlaylists, b.homeEntryRecent, b.homeEntrySongs)
-            .forEach { Motion.springTap(it) }
+            .forEach { Motion.pressable(it) }
         b.homeRecentMore.setOnClickListener {
             startActivity(Intent(requireContext(), DetailActivity::class.java).putExtra("type", "recent"))
         }
         b.homeRandomShuffle.setOnClickListener { refresh() }
         b.homeOnlineMore.setOnClickListener { (activity as? MainActivity)?.showTab("online") }
         b.homeOnline.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        Motion.staggerEnter(listOf(b.homeQuoteBox, b.homeEntryFavorite, b.homeEntryPlaylists, b.homeEntryRecent, b.homeEntrySongs))
         return b.root
     }
 

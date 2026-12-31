@@ -19,7 +19,7 @@
                 android:background="?attr/selectableItemBackground">
                 <TextView android:id="@+id/fm_source_hint" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="音源设置"
-                    android:textColor="@color/muted" android:textSize="12sp" />
+                    android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
                 <ImageView android:id="@+id/fm_source_arrow" android:layout_width="16dp"
                     android:layout_height="16dp" android:src="@drawable/ic_chevron"
                     android:layout_marginStart="2dp" android:contentDescription="展开音源设置" />
@@ -61,10 +61,10 @@
                 android:layout_marginEnd="4dp" android:background="@drawable/bg_mode">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="熟悉模式" android:textColor="@color/text_main"
-                    android:textSize="15sp" android:textStyle="bold" />
+                    android:textSize="@dimen/text_section" android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="重温熟悉金曲" android:textColor="@color/muted"
-                    android:textSize="11sp" android:layout_marginTop="4dp" />
+                    android:textSize="@dimen/text_sub" android:layout_marginTop="4dp" />
             </LinearLayout>
 
             <LinearLayout android:id="@+id/fm_mode_fresh" android:layout_width="0dp"
@@ -74,10 +74,10 @@
                 android:background="@drawable/bg_mode">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="新鲜模式" android:textColor="@color/text_main"
-                    android:textSize="15sp" android:textStyle="bold" />
+                    android:textSize="@dimen/text_section" android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="发现新鲜曲目" android:textColor="@color/muted"
-                    android:textSize="11sp" android:layout_marginTop="4dp" />
+                    android:textSize="@dimen/text_sub" android:layout_marginTop="4dp" />
             </LinearLayout>
 
             <LinearLayout android:id="@+id/fm_mode_fm" android:layout_width="0dp"
@@ -86,10 +86,10 @@
                 android:layout_marginStart="4dp" android:background="@drawable/bg_mode">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="推荐频道" android:textColor="@color/text_main"
-                    android:textSize="15sp" android:textStyle="bold" />
+                    android:textSize="@dimen/text_section" android:textStyle="bold" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="为你精选歌单" android:textColor="@color/muted"
-                    android:textSize="11sp" android:layout_marginTop="4dp" />
+                    android:textSize="@dimen/text_sub" android:layout_marginTop="4dp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -117,10 +117,10 @@
                 android:layout_marginEnd="5dp" android:background="@drawable/bg_card">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="全库漫游" android:textColor="?attr/gusiAccent"
-                    android:textSize="16sp" android:textStyle="bold" />
+                    android:textSize="@dimen/text_title" android:textStyle="bold" />
                 <TextView android:id="@+id/fm_all_count" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="随机播放全部本地曲目"
-                    android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="3dp" />
+                    android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="3dp" />
             </LinearLayout>
             <LinearLayout android:id="@+id/fm_favorite" android:layout_width="0dp"
                 android:layout_height="82dp" android:layout_weight="1" android:orientation="vertical"
@@ -128,10 +128,10 @@
                 android:layout_marginStart="5dp" android:background="@drawable/bg_card">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:text="我喜欢" android:textColor="@color/gold"
-                    android:textSize="16sp" android:textStyle="bold" />
+                    android:textSize="@dimen/text_title" android:textStyle="bold" />
                 <TextView android:id="@+id/fm_favorite_count" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="只播收藏的曲目"
-                    android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="3dp" />
+                    android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="3dp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -142,14 +142,14 @@
         </HorizontalScrollView>
         <TextView android:id="@+id/fm_group_hint" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="选择歌手或专辑，连续收听其作品"
-            android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="8dp" />
+            android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="8dp" />
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/fm_group_list"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:nestedScrollingEnabled="false" android:layout_marginTop="8dp" />
 
         <TextView android:id="@+id/fm_status" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="尚未开始 FM"
-            android:textColor="@color/muted" android:textSize="13sp"
+            android:textColor="@color/muted" android:textSize="@dimen/text_row"
             android:gravity="center" android:layout_marginTop="20dp" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

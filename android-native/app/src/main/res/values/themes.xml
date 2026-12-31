@@ -17,7 +17,7 @@
     <!-- 主题基定义：所有限定符（含 v27 异形屏）统一继承，避免高版本整表覆盖丢失自定义项 -->
     <style name="Theme.GusiMusicLocal.Base" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
-        <item name="colorOnPrimary">@color/bg</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorPrimaryContainer">@color/card2</item>
         <item name="colorSecondary">@color/accent2</item>
         <item name="colorSurface">@color/card</item>
@@ -42,85 +42,135 @@
         <item name="gusiFxLine">@color/fx_line</item>
         <item name="gusiFxThumbRing">@color/fx_thumb_ring</item>
         <item name="gusiToneOnPrimary">@color/on_accent</item>
-        <item name="gusiLiquidA">@color/hero_start</item>
-        <item name="gusiLiquidB">@color/accent_soft</item>
-        <item name="gusiLiquidC">@color/card2</item>
+        <item name="gusiLiquidA">@color/skin_vinyl_liquid_a</item>
+        <item name="gusiLiquidB">@color/skin_vinyl_liquid_b</item>
+        <item name="gusiLiquidC">@color/skin_vinyl_liquid_c</item>
     </style>
 
     <style name="Theme.GusiMusicLocal" parent="Theme.GusiMusicLocal.Base" />
 
-    <!-- 多皮肤：仅覆写强调色系与 Material 主色，中性层级与日/夜自动切换完全保留 -->
-    <style name="Theme.GusiMusicLocal.SkinBlue" parent="Theme.GusiMusicLocal">
-        <item name="colorPrimary">@color/skin_blue_accent</item>
-        <item name="colorSecondary">@color/skin_blue_accent2</item>
-        <item name="gusiAccent">@color/skin_blue_accent</item>
-        <item name="gusiAccent2">@color/skin_blue_accent2</item>
-        <item name="gusiAccentSoft">@color/skin_blue_soft</item>
-        <item name="gusiRowSelected">@color/skin_blue_row</item>
-        <item name="gusiHeroStart">@color/skin_blue_hero</item>
-        <item name="gusiFxChipOn">@color/skin_blue_soft</item>
-        <item name="gusiFxLine">@color/skin_blue_line</item>
-        <item name="gusiFxThumbRing">@color/skin_blue_ring</item>
-        <item name="colorOnPrimary">@color/skin_blue_on_accent</item>
-        <item name="gusiToneOnPrimary">@color/skin_blue_on_accent</item>
-        <item name="gusiLiquidA">@color/skin_blue_liquid_a</item>
-        <item name="gusiLiquidB">@color/skin_blue_liquid_b</item>
-        <item name="gusiLiquidC">@color/skin_blue_liquid_c</item>
+    <!-- 多皮肤 v1.0.45: 基主题=黑胶暖金(vinyl), 以下 5 款仅覆写强调色系, 中性层级与日/夜保留 -->
+    <style name="Theme.GusiMusicLocal.SkinKlein" parent="Theme.GusiMusicLocal">
+        <item name="colorPrimary">@color/skin_klein_accent</item>
+        <item name="colorSecondary">@color/skin_klein_accent2</item>
+        <item name="gusiAccent">@color/skin_klein_accent</item>
+        <item name="gusiAccent2">@color/skin_klein_accent2</item>
+        <item name="gusiAccentSoft">@color/skin_klein_soft</item>
+        <item name="gusiRowSelected">@color/skin_klein_row</item>
+        <item name="gusiHeroStart">@color/skin_klein_hero</item>
+        <item name="gusiFxChipOn">@color/skin_klein_soft</item>
+        <item name="gusiFxLine">@color/skin_klein_line</item>
+        <item name="gusiFxThumbRing">@color/skin_klein_ring</item>
+        <item name="colorOnPrimary">@color/skin_klein_on_accent</item>
+        <item name="gusiToneOnPrimary">@color/skin_klein_on_accent</item>
+        <item name="gusiLiquidA">@color/skin_klein_liquid_a</item>
+        <item name="gusiLiquidB">@color/skin_klein_liquid_b</item>
+        <item name="gusiLiquidC">@color/skin_klein_liquid_c</item>
     </style>
-    <style name="Theme.GusiMusicLocal.SkinIndigo" parent="Theme.GusiMusicLocal">
-        <item name="colorPrimary">@color/skin_indigo_accent</item>
-        <item name="colorSecondary">@color/skin_indigo_accent2</item>
-        <item name="gusiAccent">@color/skin_indigo_accent</item>
-        <item name="gusiAccent2">@color/skin_indigo_accent2</item>
-        <item name="gusiAccentSoft">@color/skin_indigo_soft</item>
-        <item name="gusiRowSelected">@color/skin_indigo_row</item>
-        <item name="gusiHeroStart">@color/skin_indigo_hero</item>
-        <item name="gusiFxChipOn">@color/skin_indigo_soft</item>
-        <item name="gusiFxLine">@color/skin_indigo_line</item>
-        <item name="gusiFxThumbRing">@color/skin_indigo_ring</item>
-        <item name="colorOnPrimary">@color/skin_indigo_on_accent</item>
-        <item name="gusiToneOnPrimary">@color/skin_indigo_on_accent</item>
-        <item name="gusiLiquidA">@color/skin_indigo_liquid_a</item>
-        <item name="gusiLiquidB">@color/skin_indigo_liquid_b</item>
-        <item name="gusiLiquidC">@color/skin_indigo_liquid_c</item>
+    <style name="Theme.GusiMusicLocal.SkinBurgundy" parent="Theme.GusiMusicLocal">
+        <item name="colorPrimary">@color/skin_burgundy_accent</item>
+        <item name="colorSecondary">@color/skin_burgundy_accent2</item>
+        <item name="gusiAccent">@color/skin_burgundy_accent</item>
+        <item name="gusiAccent2">@color/skin_burgundy_accent2</item>
+        <item name="gusiAccentSoft">@color/skin_burgundy_soft</item>
+        <item name="gusiRowSelected">@color/skin_burgundy_row</item>
+        <item name="gusiHeroStart">@color/skin_burgundy_hero</item>
+        <item name="gusiFxChipOn">@color/skin_burgundy_soft</item>
+        <item name="gusiFxLine">@color/skin_burgundy_line</item>
+        <item name="gusiFxThumbRing">@color/skin_burgundy_ring</item>
+        <item name="colorOnPrimary">@color/skin_burgundy_on_accent</item>
+        <item name="gusiToneOnPrimary">@color/skin_burgundy_on_accent</item>
+        <item name="gusiLiquidA">@color/skin_burgundy_liquid_a</item>
+        <item name="gusiLiquidB">@color/skin_burgundy_liquid_b</item>
+        <item name="gusiLiquidC">@color/skin_burgundy_liquid_c</item>
     </style>
-    <style name="Theme.GusiMusicLocal.SkinRose" parent="Theme.GusiMusicLocal">
-        <item name="colorPrimary">@color/skin_rose_accent</item>
-        <item name="colorSecondary">@color/skin_rose_accent2</item>
-        <item name="gusiAccent">@color/skin_rose_accent</item>
-        <item name="gusiAccent2">@color/skin_rose_accent2</item>
-        <item name="gusiAccentSoft">@color/skin_rose_soft</item>
-        <item name="gusiRowSelected">@color/skin_rose_row</item>
-        <item name="gusiHeroStart">@color/skin_rose_hero</item>
-        <item name="gusiFxChipOn">@color/skin_rose_soft</item>
-        <item name="gusiFxLine">@color/skin_rose_line</item>
-        <item name="gusiFxThumbRing">@color/skin_rose_ring</item>
-        <item name="colorOnPrimary">@color/skin_rose_on_accent</item>
-        <item name="gusiToneOnPrimary">@color/skin_rose_on_accent</item>
-        <item name="gusiLiquidA">@color/skin_rose_liquid_a</item>
-        <item name="gusiLiquidB">@color/skin_rose_liquid_b</item>
-        <item name="gusiLiquidC">@color/skin_rose_liquid_c</item>
+    <style name="Theme.GusiMusicLocal.SkinMint" parent="Theme.GusiMusicLocal">
+        <item name="colorPrimary">@color/skin_mint_accent</item>
+        <item name="colorSecondary">@color/skin_mint_accent2</item>
+        <item name="gusiAccent">@color/skin_mint_accent</item>
+        <item name="gusiAccent2">@color/skin_mint_accent2</item>
+        <item name="gusiAccentSoft">@color/skin_mint_soft</item>
+        <item name="gusiRowSelected">@color/skin_mint_row</item>
+        <item name="gusiHeroStart">@color/skin_mint_hero</item>
+        <item name="gusiFxChipOn">@color/skin_mint_soft</item>
+        <item name="gusiFxLine">@color/skin_mint_line</item>
+        <item name="gusiFxThumbRing">@color/skin_mint_ring</item>
+        <item name="colorOnPrimary">@color/skin_mint_on_accent</item>
+        <item name="gusiToneOnPrimary">@color/skin_mint_on_accent</item>
+        <item name="gusiLiquidA">@color/skin_mint_liquid_a</item>
+        <item name="gusiLiquidB">@color/skin_mint_liquid_b</item>
+        <item name="gusiLiquidC">@color/skin_mint_liquid_c</item>
     </style>
-    <style name="Theme.GusiMusicLocal.SkinAmber" parent="Theme.GusiMusicLocal">
-        <item name="colorPrimary">@color/skin_amber_accent</item>
-        <item name="colorSecondary">@color/skin_amber_accent2</item>
-        <item name="gusiAccent">@color/skin_amber_accent</item>
-        <item name="gusiAccent2">@color/skin_amber_accent2</item>
-        <item name="gusiAccentSoft">@color/skin_amber_soft</item>
-        <item name="gusiRowSelected">@color/skin_amber_row</item>
-        <item name="gusiHeroStart">@color/skin_amber_hero</item>
-        <item name="gusiFxChipOn">@color/skin_amber_soft</item>
-        <item name="gusiFxLine">@color/skin_amber_line</item>
-        <item name="gusiFxThumbRing">@color/skin_amber_ring</item>
-        <item name="colorOnPrimary">@color/skin_amber_on_accent</item>
-        <item name="gusiToneOnPrimary">@color/skin_amber_on_accent</item>
-        <item name="gusiLiquidA">@color/skin_amber_liquid_a</item>
-        <item name="gusiLiquidB">@color/skin_amber_liquid_b</item>
-        <item name="gusiLiquidC">@color/skin_amber_liquid_c</item>
+    <style name="Theme.GusiMusicLocal.SkinCoral" parent="Theme.GusiMusicLocal">
+        <item name="colorPrimary">@color/skin_coral_accent</item>
+        <item name="colorSecondary">@color/skin_coral_accent2</item>
+        <item name="gusiAccent">@color/skin_coral_accent</item>
+        <item name="gusiAccent2">@color/skin_coral_accent2</item>
+        <item name="gusiAccentSoft">@color/skin_coral_soft</item>
+        <item name="gusiRowSelected">@color/skin_coral_row</item>
+        <item name="gusiHeroStart">@color/skin_coral_hero</item>
+        <item name="gusiFxChipOn">@color/skin_coral_soft</item>
+        <item name="gusiFxLine">@color/skin_coral_line</item>
+        <item name="gusiFxThumbRing">@color/skin_coral_ring</item>
+        <item name="colorOnPrimary">@color/skin_coral_on_accent</item>
+        <item name="gusiToneOnPrimary">@color/skin_coral_on_accent</item>
+        <item name="gusiLiquidA">@color/skin_coral_liquid_a</item>
+        <item name="gusiLiquidB">@color/skin_coral_liquid_b</item>
+        <item name="gusiLiquidC">@color/skin_coral_liquid_c</item>
+    </style>
+    <style name="Theme.GusiMusicLocal.SkinAurora" parent="Theme.GusiMusicLocal">
+        <item name="colorPrimary">@color/skin_aurora_accent</item>
+        <item name="colorSecondary">@color/skin_aurora_accent2</item>
+        <item name="gusiAccent">@color/skin_aurora_accent</item>
+        <item name="gusiAccent2">@color/skin_aurora_accent2</item>
+        <item name="gusiAccentSoft">@color/skin_aurora_soft</item>
+        <item name="gusiRowSelected">@color/skin_aurora_row</item>
+        <item name="gusiHeroStart">@color/skin_aurora_hero</item>
+        <item name="gusiFxChipOn">@color/skin_aurora_soft</item>
+        <item name="gusiFxLine">@color/skin_aurora_line</item>
+        <item name="gusiFxThumbRing">@color/skin_aurora_ring</item>
+        <item name="colorOnPrimary">@color/skin_aurora_on_accent</item>
+        <item name="gusiToneOnPrimary">@color/skin_aurora_on_accent</item>
+        <item name="gusiLiquidA">@color/skin_aurora_liquid_a</item>
+        <item name="gusiLiquidB">@color/skin_aurora_liquid_b</item>
+        <item name="gusiLiquidC">@color/skin_aurora_liquid_c</item>
     </style>
 
     <style name="Theme.GusiMusicLocal.Player" parent="Theme.GusiMusicLocal">
         <item name="android:windowTranslucentStatus">false</item>
+    </style>
+
+
+    <!-- 排版阶梯 (DESIGN.md): 页面/分区/行/正文/辅助/标签, 字号取 dimens 令牌 -->
+    <style name="TextAppearance.Gusi.Page">
+        <item name="android:textSize">@dimen/text_page</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_main</item>
+        <item name="android:lineHeight">@dimen/line_page</item>
+    </style>
+    <style name="TextAppearance.Gusi.Section">
+        <item name="android:textSize">@dimen/text_section</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/text_main</item>
+        <item name="android:lineHeight">@dimen/line_section</item>
+    </style>
+    <style name="TextAppearance.Gusi.Row">
+        <item name="android:textSize">@dimen/text_row</item>
+        <item name="android:textColor">@color/text_main</item>
+        <item name="android:lineHeight">@dimen/line_row</item>
+    </style>
+    <style name="TextAppearance.Gusi.Body">
+        <item name="android:textSize">@dimen/text_body</item>
+        <item name="android:textColor">@color/text_main</item>
+    </style>
+    <style name="TextAppearance.Gusi.Caption">
+        <item name="android:textSize">@dimen/text_caption</item>
+        <item name="android:textColor">@color/muted</item>
+    </style>
+    <style name="TextAppearance.Gusi.Sub">
+        <item name="android:textSize">@dimen/text_sub</item>
+        <item name="android:textColor">@color/muted</item>
+        <item name="android:lineHeight">@dimen/line_sub</item>
     </style>
 
     <style name="BatchBarButton">

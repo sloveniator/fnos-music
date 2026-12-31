@@ -11,7 +11,7 @@ import org.junit.Test
 import java.io.File
 import java.security.MessageDigest
 
-/** v1.0.44：客户端直链下载与 APP 自动识别 / 自动下载 / 拉起安装契约。 */
+/** v1.0.45：客户端直链下载与 APP 自动识别 / 自动下载 / 拉起安装契约。 */
 class V1043ContractTest {
 
     private fun read(path: String): String = File("src/main/$path").readText(Charsets.UTF_8)
@@ -20,16 +20,16 @@ class V1043ContractTest {
     @Test
     fun versionIncrementedTo1043() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue("版本号递增至 1.0.44（code 44）",
-            gradle.contains("versionCode = 45") && gradle.contains("versionName = \"1.0.44\""))
-        assertTrue("关于弹窗同步 1.0.44",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.44\")"))
+        assertTrue("版本号递增至 1.0.45（code 44）",
+            gradle.contains("versionCode = 46") && gradle.contains("versionName = \"1.0.45\""))
+        assertTrue("关于弹窗同步 1.0.45",
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.45\")"))
         val script = root("android-native/tools/build-release-signed.bat")
-        assertTrue("发布脚本同步 1.0.44 并生成分发清单",
-            script.contains("gusi-music-local-1.0.44-release.apk") &&
+        assertTrue("发布脚本同步 1.0.45 并生成分发清单",
+            script.contains("gusi-music-local-1.0.45-release.apk") &&
                 script.contains("gusi-music-latest.apk") &&
                 script.contains("write-app-release.mjs"))
-        assertTrue("README 同步 1.0.44", root("android-native/README.md").contains("v1.0.44"))
+        assertTrue("README 同步 1.0.45", root("android-native/README.md").contains("v1.0.45"))
     }
 
     @Test
@@ -72,13 +72,13 @@ class V1043ContractTest {
         assertFalse(AppUpdaterLogic.isNewer(42, 43))
         val r = AppUpdaterLogic.parseRelease(VALID_JSON)!!
         assertEquals(44, r.versionCode)
-        assertEquals("1.0.44", r.versionName)
+        assertEquals("1.0.45", r.versionName)
         assertEquals("/api/app/download", r.apkUrl)
         assertEquals(1024L, r.size)
         assertEquals("b".repeat(64), r.sha256)
         assertNull(AppUpdaterLogic.parseRelease("{}"))
-        assertNull(AppUpdaterLogic.parseRelease("""{"versionCode":0,"versionName":"1.0.44"}"""))
-        assertNull(AppUpdaterLogic.parseRelease("""{"versionCode":44,"versionName":"1.0.44","apkUrl":"https://evil.example/a.apk"}"""))
+        assertNull(AppUpdaterLogic.parseRelease("""{"versionCode":0,"versionName":"1.0.45"}"""))
+        assertNull(AppUpdaterLogic.parseRelease("""{"versionCode":44,"versionName":"1.0.45","apkUrl":"https://evil.example/a.apk"}"""))
         assertEquals("https://music.slceleto.eu.org/api/app/download", CloudApi.resolveUrl("/api/app/download"))
         assertNull(CloudApi.resolveUrl("https://evil.example/a.apk"))
         assertNull(CloudApi.resolveUrl("javascript:alert(1)"))
@@ -120,10 +120,10 @@ class V1043ContractTest {
                 root("Dockerfile").contains("COPY release/latest.json ./apk/latest.json"))
         assertTrue(".dockerignore 放行签名 APK",
             root(".dockerignore").contains("!release/gusi-music-latest.apk"))
-        assertNotNull(root("docker-compose.yml").let { if (it.contains("gusi-music:1.0.44")) it else null })
+        assertNotNull(root("docker-compose.yml").let { if (it.contains("gusi-music:1.0.45")) it else null })
     }
 
     private companion object {
-        const val VALID_JSON = """{"versionCode":44,"versionName":"1.0.44","apkUrl":"/api/app/download","size":1024,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","notes":"自动更新"}"""
+        const val VALID_JSON = """{"versionCode":44,"versionName":"1.0.45","apkUrl":"/api/app/download","size":1024,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","notes":"自动更新"}"""
     }
 }

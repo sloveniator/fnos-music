@@ -41,7 +41,7 @@ class FmFragment : Fragment(), Refreshable {
     private fun chip(text: String, selected: Boolean, onClick: () -> Unit): TextView =
         TextView(requireContext()).apply {
             this.text = text
-            textSize = 12f
+            textSize = resources.getDimension(R.dimen.text_caption) / resources.displayMetrics.scaledDensity
             val padH = resources.getDimensionPixelSize(R.dimen.chip_padding_h)
             val padV = resources.getDimensionPixelSize(R.dimen.chip_padding_v)
             setTextColor(Skin.resolve(requireContext(), if (selected) R.color.accent else R.color.muted))
@@ -241,10 +241,10 @@ class FmFragment : Fragment(), Refreshable {
                 background = parent.context.getDrawable(R.drawable.bg_card)
             }
             val title = TextView(parent.context).apply {
-                textSize = 15f; setTextColor(parent.context.getColor(R.color.text_main)); setTypeface(null, android.graphics.Typeface.BOLD)
+                textSize = resources.getDimension(R.dimen.text_section) / resources.displayMetrics.scaledDensity; setTextColor(parent.context.getColor(R.color.text_main)); setTypeface(null, android.graphics.Typeface.BOLD)
             }
             val desc = TextView(parent.context).apply {
-                textSize = 11f; setTextColor(parent.context.getColor(R.color.muted)); setPadding(0, 4, 0, 0); maxLines = 2
+                textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity; setTextColor(parent.context.getColor(R.color.muted)); setPadding(0, 4, 0, 0); maxLines = 2
             }
             v.addView(title); v.addView(desc)
             return VH(v, title, desc)

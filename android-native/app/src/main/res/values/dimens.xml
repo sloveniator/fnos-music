@@ -86,4 +86,19 @@
     <dimen name="line_row">20sp</dimen>
     <dimen name="line_sub">16sp</dimen>
     <dimen name="md_elevation_card">2dp</dimen>
+    <!-- v1.0.45 设计令牌: 圆角阶梯 8/10/14/18/20/24, 描边, 字号阶梯 11/12/13/14/15/17/20/24 -->
+    <dimen name="radius_xs">8dp</dimen>
+    <dimen name="radius_s">10dp</dimen>
+    <dimen name="radius_m">14dp</dimen>
+    <dimen name="radius_l">18dp</dimen>
+    <dimen name="radius_xl">20dp</dimen>
+    <dimen name="radius_2xl">24dp</dimen>
+    <dimen name="stroke_hairline">1dp</dimen>
+    <dimen name="stroke_strong">1.5dp</dimen>
+    <dimen name="text_caption">12sp</dimen>
+    <dimen name="text_body">14sp</dimen>
+    <dimen name="text_title">17sp</dimen>
+    <dimen name="text_headline">22sp</dimen>
+    <dimen name="touch_min">48dp</dimen>
+    <dimen name="skin_swatch">34dp</dimen>
 </resources>

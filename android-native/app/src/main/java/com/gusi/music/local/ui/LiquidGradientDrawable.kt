@@ -11,7 +11,6 @@ import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
-import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
@@ -23,7 +22,7 @@ import kotlin.math.sin
 
 /**
  * Paper Shaders「MeshGradient」的轻量 Android 实现：三枚低频漂移柔光斑，
- * 24fps 上限、离屏/后台/省电/系统关闭动画时自动停在静止帧（Taste Skill：检查静止态）。
+ * 24fps 上限、离屏/后台/系统关闭动画时停在静止帧；省电模式下动效照常显示（用户明确要求）（Taste Skill：检查静止态）。
  * 仅作为独立氛围背景，文字与控件绘制在其上层，不遮挡内容。
  */
 class LiquidGradientDrawable(
@@ -38,11 +37,9 @@ class LiquidGradientDrawable(
     private var lastInvalidate = 0L
     private var animator: ValueAnimator? = null
     private var visible = true
-    private val enabled: Boolean = run {
-        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        scale > 0f && pm?.isPowerSaveMode != true
-    }
+    // 省电模式不禁用动效（用户明确要求）；仅系统关闭动画（animator scale=0）时静止呈现
+    private val enabled: Boolean =
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
 
     override fun draw(canvas: Canvas) {
         val w = bounds.width().toFloat()

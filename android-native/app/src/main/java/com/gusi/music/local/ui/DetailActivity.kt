@@ -34,6 +34,7 @@ class DetailActivity : AppCompatActivity() {
         Fullscreen.apply(this)
         b = ActivityDetailBinding.inflate(layoutInflater)
         setContentView(b.root)
+        Motion.pageEnter(b.root)
         val type = intent.getStringExtra("type").orEmpty()
         val key = intent.getStringExtra("key").orEmpty()
         val playlistId = intent.getLongExtra("playlist_id", -1)

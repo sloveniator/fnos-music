@@ -25,6 +25,7 @@ class AudioFxActivity : AppCompatActivity() {
         Fullscreen.apply(this)
         b = ActivityAudioFxBinding.inflate(layoutInflater)
         setContentView(b.root)
+        Motion.pageEnter(b.root)
 
         AudioFx.MODES.forEach { m ->
             val card = modeCard(m)
@@ -57,13 +58,13 @@ class AudioFxActivity : AppCompatActivity() {
         }
         addView(TextView(context).apply {
             text = m.name
-            textSize = 15f
+            textSize = resources.getDimension(R.dimen.text_section) / resources.displayMetrics.scaledDensity
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(getColor(R.color.text_main))
         })
         addView(TextView(context).apply {
             text = m.subtitle
-            textSize = 12f
+            textSize = resources.getDimension(R.dimen.text_caption) / resources.displayMetrics.scaledDensity
             setTextColor(getColor(R.color.muted))
             setPadding(0, dp(3), 0, 0)
         })
@@ -82,7 +83,7 @@ class AudioFxActivity : AppCompatActivity() {
         }
         addView(TextView(context).apply {
             text = spec
-            textSize = 11f
+            textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity
             gravity = Gravity.START
             setTextColor(Skin.resolve(context, R.color.accent))
             setPadding(0, dp(6), 0, 0)

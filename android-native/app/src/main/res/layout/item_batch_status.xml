@@ -7,18 +7,18 @@
 
     <TextView android:id="@+id/batch_item_mark"
         android:layout_width="20dp" android:layout_height="20dp"
-        android:gravity="center" android:textSize="12sp"
+        android:gravity="center" android:textSize="@dimen/text_caption"
         android:textColor="@color/muted" />
 
     <TextView android:id="@+id/batch_item_title"
         android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:minWidth="0dp"
         android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
-        android:textColor="@color/text_main" android:textSize="13sp"
+        android:textColor="@color/text_main" android:textSize="@dimen/text_row"
         android:maxLines="1" android:ellipsize="end" />
 
     <TextView android:id="@+id/batch_item_status"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:textColor="@color/muted" android:textSize="11sp"
+        android:textColor="@color/muted" android:textSize="@dimen/text_sub"
         android:maxLines="1" android:ellipsize="end" />
 </LinearLayout>

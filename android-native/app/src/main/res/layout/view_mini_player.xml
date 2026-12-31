@@ -21,11 +21,11 @@
             android:paddingStart="10dp" android:paddingEnd="6dp">
             <TextView android:id="@+id/mini_title"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/text_main" android:textSize="15sp" android:textStyle="bold"
+                android:textColor="@color/text_main" android:textSize="@dimen/text_section" android:textStyle="bold"
                 android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/mini_artist"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/muted" android:textSize="12sp"
+                android:textColor="@color/muted" android:textSize="@dimen/text_caption"
                 android:maxLines="1" android:ellipsize="end" />
         </LinearLayout>
 

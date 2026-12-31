@@ -31,7 +31,11 @@ class CollectionCardAdapter(
         return vh
     }
 
+    private val enteredPositions = mutableSetOf<Int>()
+
     override fun onBindViewHolder(holder: VH, position: Int) {
+        if (enteredPositions.add(position)) Motion.itemEnter(holder.binding.root, position)
+        Motion.pressable(holder.binding.root)
         val item = items[position]
         holder.binding.collectionTitle.text = item.title
         holder.binding.collectionSub.text = item.sub

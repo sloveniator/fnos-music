@@ -10,7 +10,7 @@
             android:src="@android:drawable/ic_menu_revert" android:contentDescription="返回" />
         <TextView android:id="@+id/wd_title" android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:gravity="center" android:text="WebDAV 远程曲库"
-            android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold" />
+            android:textColor="@color/text_main" android:textSize="@dimen/text_title" android:textStyle="bold" />
         <ImageButton android:id="@+id/wd_folders" android:layout_width="40dp" android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_nav_playlists" android:contentDescription="选择远程文件夹" />
@@ -20,17 +20,17 @@
         android:orientation="horizontal" android:layout_marginTop="8dp">
         <com.google.android.material.button.MaterialButton android:id="@+id/wd_scrape"
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="刮削并索引远程文件夹" android:textSize="12sp" android:layout_marginEnd="6dp" />
+            android:text="刮削并索引远程文件夹" android:textSize="@dimen/text_caption" android:layout_marginEnd="6dp" />
         <com.google.android.material.button.MaterialButton android:id="@+id/wd_refresh"
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="仅刷新索引" android:textSize="12sp"
+            android:text="仅刷新索引" android:textSize="@dimen/text_caption"
             app:backgroundTint="@color/card2" xmlns:app="http://schemas.android.com/apk/res-auto"
             android:layout_marginStart="6dp" />
     </LinearLayout>
 
     <TextView android:id="@+id/wd_status" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:text="点击「刮削并索引」读取远程目录"
-        android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="8dp" />
+        android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="8dp" />
 
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/wd_list"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"

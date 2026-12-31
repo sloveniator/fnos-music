@@ -30,7 +30,7 @@
                 android:contentDescription="音效设置" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:gravity="center"
-                android:text="正在播放" android:textColor="@color/muted" android:textSize="14sp" />
+                android:text="正在播放" android:textColor="@color/muted" android:textSize="@dimen/text_body" />
             <ImageButton android:id="@+id/player_download"
                 android:layout_width="@dimen/player_header_button" android:layout_height="@dimen/player_header_button"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -50,7 +50,7 @@
             android:layout_marginTop="@dimen/space_025" android:maxLines="1" android:ellipsize="end" />
         <TextView android:id="@+id/player_sub" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:gravity="center"
-            android:textColor="@color/muted" android:textSize="13sp"
+            android:textColor="@color/muted" android:textSize="@dimen/text_row"
             android:layout_marginTop="@dimen/space_025" android:maxLines="1" android:ellipsize="end" />
 
         <!-- 偏好组：歌名下方、进度滑轨上方；喜欢与不喜欢紧邻同尺寸 -->
@@ -79,7 +79,7 @@
                 android:clipToPadding="false" android:paddingTop="32dp" android:paddingBottom="32dp" />
             <TextView android:id="@+id/player_lyrics_empty" android:layout_width="match_parent"
                 android:layout_height="match_parent" android:gravity="center"
-                android:text="@string/no_lyrics" android:textColor="@color/muted" android:textSize="13sp"
+                android:text="@string/no_lyrics" android:textColor="@color/muted" android:textSize="@dimen/text_row"
                 android:visibility="gone" />
         </FrameLayout>
 
@@ -89,12 +89,12 @@
             android:layout_marginTop="@dimen/space_050">
             <TextView android:id="@+id/player_cur" android:layout_width="@dimen/player_time_width"
                 android:layout_height="wrap_content" android:text="0:00"
-                android:textColor="@color/muted" android:textSize="12sp" />
+                android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
             <SeekBar android:id="@+id/player_seek" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1" />
             <TextView android:id="@+id/player_dur" android:layout_width="@dimen/player_time_width"
                 android:layout_height="wrap_content" android:text="0:00"
-                android:textColor="@color/muted" android:textSize="12sp" android:gravity="end" />
+                android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:gravity="end" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

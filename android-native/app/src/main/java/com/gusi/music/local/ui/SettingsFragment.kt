@@ -354,57 +354,71 @@ class SettingsFragment : Fragment(), Refreshable {
         return card
     }
 
-    /** 皮肤色块单选：浅/深色由系统决定，这里只切换强调色系并即时重建当前界面。 */
+    /**
+     * 皮肤色卡单选 v1.0.45：6 款三色液态渐变色卡（3 列 × 2 行），选中环 + 加粗名称；
+     * 浅/深色由系统决定，这里只切换强调色系并即时重建当前界面。
+     */
     private fun skinRow(box: LinearLayout) {
         val current = Skin.current()
-        val row = LinearLayout(requireContext()).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val grid = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = rowParams(box)
             setPadding(
-                resources.getDimensionPixelSize(R.dimen.space_050),
                 resources.getDimensionPixelSize(R.dimen.space_100),
-                resources.getDimensionPixelSize(R.dimen.space_050),
+                resources.getDimensionPixelSize(R.dimen.space_100),
+                resources.getDimensionPixelSize(R.dimen.space_100),
                 resources.getDimensionPixelSize(R.dimen.space_100)
             )
             setBackgroundResource(R.drawable.bg_setting_row)
         }
-        Skin.OPTIONS.forEach { opt ->
-            val selected = opt.id == current
-            row.addView(LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                setPadding(2, 4, 2, 4)
-                addView(android.view.View(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.OVAL
-                        setColor(opt.swatch)
-                        setStroke(
-                            if (selected) dp(3) else dp(1),
-                            Skin.resolve(requireContext(), if (selected) R.color.accent else R.color.line)
-                        )
+        Skin.OPTIONS.chunked(3).forEach { chunk ->
+            val row = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            chunk.forEach { opt ->
+                val selected = opt.id == current
+                row.addView(LinearLayout(requireContext()).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setPadding(dp(2), dp(6), dp(2), dp(6))
+                    addView(android.view.View(context).apply {
+                        val size = resources.getDimensionPixelSize(R.dimen.skin_swatch)
+                        layoutParams = LinearLayout.LayoutParams(size * 3 / 2, size)
+                        background = android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(opt.swatch, opt.swatch2, opt.swatch3)
+                        ).apply {
+                            cornerRadius = resources.getDimension(R.dimen.radius_s)
+                            setStroke(
+                                if (selected) dp(2) else dp(1),
+                                Skin.resolve(requireContext(), if (selected) R.color.accent else R.color.line)
+                            )
+                        }
+                    })
+                    addView(TextView(context).apply {
+                        text = opt.name
+                        textSize = TEXT_SUB
+                        setTextColor(Skin.resolve(requireContext(), if (selected) R.color.accent else R.color.muted))
+                        setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = "皮肤 ${opt.name}"
+                    Motion.pressable(this)
+                    setOnClickListener {
+                        if (Skin.current() == opt.id) return@setOnClickListener
+                        Skin.select(opt.id)
+                        Ui.toast(requireContext(), "已切换皮肤：${opt.name}")
+                        requireActivity().recreate()
                     }
                 })
-                addView(TextView(context).apply {
-                    text = opt.name
-                    textSize = TEXT_SUB
-                    setTextColor(Skin.resolve(requireContext(), if (selected) R.color.accent else R.color.muted))
-                    setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                    setPadding(0, dp(4), 0, 0)
-                })
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    if (Skin.current() == opt.id) return@setOnClickListener
-                    Skin.select(opt.id)
-                    Ui.toast(requireContext(), "已切换皮肤：${opt.name}")
-                    requireActivity().recreate()
-                }
-            })
+            }
+            grid.addView(row)
         }
-        box.addView(row)
+        box.addView(grid)
     }
 
     private fun buildUi() {
@@ -518,7 +532,7 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.44")
+                .setMessage("古四音乐 v1.0.45")
                 .setPositiveButton("确定", null)
                 .show()
         }

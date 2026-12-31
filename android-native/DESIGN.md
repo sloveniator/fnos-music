@@ -1,0 +1,76 @@
+# 古四音乐 Android 设计规范（v1.0.45）
+
+全页面美化与皮肤配色替换的单一事实源。色值由 `tools/palette_gen.py` 以 OKLCh 派生并校验，
+改色先改脚本基色重跑，再同步 `res/values/colors.xml`（深色）与 `res/values-notnight/colors.xml`（浅色）。
+
+## 1. 皮肤配色（6 款，替换旧 5 款）
+
+| 皮肤 | 模式 | 基色 | accent | accent2 | soft | row | hero | on-accent | liquid a/b/c | accent/bg | on/accent | text/soft |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 黑胶暖金 `vinyl` | 浅 | #8A5A00 | #FF8A5A00 | #FF905427 | #FFFBEAD4 | #FFF8E4CA | #FFFCDEB8 | #FFFFFFFF | #FFE8A683 / #FFB99B51 / #FFE9CCA2 | 5.31 | 5.93 | 14.44 |
+| 黑胶暖金 `vinyl` | 深 | #8A5A00 | #FFC08D46 | #FFC8875A | #FF372101 | #FF3D2603 | #FF2A1901 | #FF14100A | #FFE8A683 / #FFB99B51 / #FFE9CCA2 | 6.38 | 6.44 | 13.81 |
+| 克莱因蓝 `klein` | 浅 | #002FA7 | #FF002FA7 | #FF064B53 | #FFE4EDFF | #FFDCE8FE | #FFD5E4FE | #FFFFFFFF | #FF1ED1CE / #FF9B8BFA / #FF9BDBFE | 9.58 | 10.69 | 14.47 |
+| 克莱因蓝 `klein` | 深 | #002FA7 | #FF6294FB | #FF03ACBE | #FF08215A | #FF0A2562 | #FF001352 | #FF14100A | #FF1ED1CE / #FF9B8BFA / #FF9BDBFE | 6.39 | 6.45 | 13.86 |
+| 勃艮第 `burgundy` | 浅 | #6E1423 | #FF6E1423 | #FF671A3A | #FFFFE6E6 | #FFFFDEDE | #FFFFD8D8 | #FFFFFFFF | #FFF09BB0 / #FFDA8568 / #FFF8C5A4 | 10.53 | 11.75 | 14.35 |
+| 勃艮第 `burgundy` | 深 | #6E1423 | #FFD9777C | #FFD07996 | #FF41161A | #FF481A1E | #FF3D020D | #FF14100A | #FFF09BB0 / #FFDA8568 / #FFF8C5A4 | 6.15 | 6.21 | 14.07 |
+| 薄荷苏打 `mint` | 浅 | #00A88F | #FF157665 | #FF147188 | #FFD3F6EC | #FFC8F2E7 | #FFB4F2E2 | #FFFFFFFF | #FF5DC9DF / #FF6DB175 / #FF99E1D9 | 4.94 | 5.51 | 14.72 |
+| 薄荷苏打 `mint` | 深 | #00A88F | #FF1CB097 | #FF2EA8C7 | #FF012E26 | #FF03342B | #FF01231D | #FF14100A | #FF5DC9DF / #FF6DB175 / #FF99E1D9 | 6.89 | 6.95 | 13.42 |
+| 落日珊瑚 `coral` | 浅 | #E4572E | #FFB63506 | #FFB13060 | #FFFFE7E0 | #FFFFDFD6 | #FFFFD9CE | #FFFFFFFF | #FFFD93A7 / #FFDB8918 / #FFFFBFB5 | 5.38 | 6.0 | 14.39 |
+| 落日珊瑚 `coral` | 深 | #E4572E | #FFF3653D | #FFE9648F | #FF481001 | #FF501302 | #FF390A01 | #FF14100A | #FFFD93A7 / #FFDB8918 / #FFFFBFB5 | 6.02 | 6.08 | 14.12 |
+| 极光紫绿 `aurora` | 浅 | #6C3CE9 | #FF6B3AE7 | #FF0F790F | #FFEBEAFF | #FFE5E4FF | #FFE1DFFF | #FFFFFFFF | #FF59D754 / #FF08AEE0 / #FF35EFD9 | 5.56 | 6.21 | 14.38 |
+| 极光紫绿 `aurora` | 深 | #6C3CE9 | #FF9582FD | #FF1BB81B | #FF280F61 | #FF2D126B | #FF1F0353 | #FF14100A | #FF59D754 / #FF08AEE0 / #FF35EFD9 | 6.16 | 6.22 | 14.32 |
+
+- **黑胶暖金 vinyl（默认，经典）**：黑胶唱片 + 暖金唱针，音乐 App 的本命气质；旧「琥珀」迁移至此。
+- **克莱因蓝 klein（大胆）**：Yves Klein 国际克莱因蓝 `#002FA7` 本色作浅色 accent，副色转青；旧「谷歌蓝」迁移至此。
+- **勃艮第 burgundy（经典）**：酒红丝绒、爵士酒吧；旧「玫瑰」迁移至此。
+- **薄荷苏打 mint（新意）**：薄荷汽水清爽汽泡，副色天蓝；旧「青绿」迁移至此。
+- **落日珊瑚 coral（大胆）**：熔岩落日橙红，副色玫红，全新款。
+- **极光紫绿 aurora（新意）**：极光紫主色 + 极光绿副色双色相（色相差约 145°）；旧「靛紫」迁移至此。
+
+派生方法（Chroma.js 同族）：基色转 OKLCh，accent/accent2 按模式调明度至对背景/卡片
+WCAG 对比度 ≥4.8（正文级），soft/row/hero 取高/低明度同色相底，liquid 三色为色相偏移的
+氛围色，on-accent 取白/深墨中对比度高者。脚本对每款每模式校验 9 组配对
+（accent/bg、accent/card、accent2/bg、on-accent/accent、text/soft、text/row、
+accent/soft、accent/row、text/hero），全部 ≥4.5 才通过；不达标自动步进明度并记录调整量。
+旧皮肤 id 迁移映射在 `ui/Skin.kt` 的 `LEGACY`，已选旧皮肤不被重置。
+设置页色卡为 liquid 三色渐变（`SkinOption.swatch/swatch2/swatch3`），3 列 × 2 行。
+
+## 2. 设计令牌
+
+- 间距：8dp 基线阶梯 `space_025…space_1000`（2/4/6/8/12/16/20/24/32/40/48/64/80）。
+- 圆角：`radius_xs 8 / radius_s 10 / radius_m 14 / radius_l 18 / radius_xl 20 / radius_2xl 24`，
+  drawable `bg_*` 统一引用令牌，不再散写 dp。
+- 描边：`stroke_hairline 1dp / stroke_strong 1.5dp`；卡片以 separator_soft 细描边分层。
+- 字号阶梯：`text_sub 11 / text_caption 12 / text_row 13 / text_body 14 / text_section 15 /
+  text_title 17 / text_page 20 / text_headline 22 / text_display 24`（sp），
+  样式 `TextAppearance.Gusi.Page/Section/Row/Body/Caption/Sub`；layout 与代码硬编码字号已归一。
+- 表面层级：bg → bg_elevated → card → card2 中性炭灰/浅灰不变，皮肤只换强调色系
+  （`?attr/gusiAccent/gusiAccent2/gusiAccentSoft/gusiRowSelected/gusiHeroStart/gusiFx*/gusiLiquid*`）。
+- 触控：`touch_min 48dp`，皮肤色卡 `skin_swatch 34dp`。
+
+## 3. 动效规范（ui/Motion.kt）
+
+- 时长分档：按压 120ms / 小浮层 180ms / 转场 240ms / 弹层 280ms，UI 动效上限 300ms。
+- 曲线：进出 `easeOut = cubic-bezier(0.23,1,0.32,1)`，屏内移动
+  `easeInOut = cubic-bezier(0.77,0,0.175,1)`，颜色/alpha `easeDefault = cubic-bezier(0.25,0.1,0.35,1)`；
+  永不用 ease-in。XML 弹层动画用 `@interpolator/gusi_ease_out` 同曲线。
+- 弹簧：位移 stiffness 500/damping 25（ζ≈0.56 轻过冲），缩放 stiffness 550 临界阻尼不弹；
+  无 dynamicanimation 依赖，以解析阻尼振荡 `SpringInterpolator` 等价实现。
+- 按压：ACTION_DOWN 立即 scale 0.97（120ms），UP/CANCEL 弹簧回弹（`Motion.pressable`，
+  不消费事件）；入场 scale 0.95–0.98 + alpha，永不 scale 0；一切可打断、从当前呈现值起步。
+- 编排：列表/卡片 stagger 只前 8 项、延迟递减非均匀（45ms 起步进递减）、总时长 <300ms，
+  滚动复用不重播；Fragment 切页 240ms 淡入上移；播放页 disc/标题/副标题/进度/播放键 stagger；
+  退出不 stagger、略快于进入。高频操作（切歌、列表滚动）只用按压反馈，不弹跳不拖沓。
+- 系统关闭动画（animator duration scale=0）时全部静止呈现；**省电模式不禁用动效**。
+- 滚动：液态氛围背景 24fps 上限、离屏停帧；不做重型视差，避免滚动卡顿。
+
+## 4. 参考项目与原生落点
+
+| 参考 | 借鉴原则 | Android 原生落点 |
+|---|---|---|
+| gka/chroma.js | Lab/LCh/OKLab 感知均匀插值、scale 色阶、WCAG luminance/contrast、correctLightness | `tools/palette_gen.py` OKLCh 派生+对比度自动达标；`SkinPalette.rotateHue/ensureContrast/mixOklab`；不用 RGB 直线插值 |
+| emilkowalski/skills | ease-out 曲线 token、UI <300ms、按压即时反馈、可打断、transform-origin、高频不用弹跳/stagger | `Motion.easeOut/easeInOut`、时长分档、`pressable`、`sheetEnter` scale 0.98 起、stagger 上限 |
+| motiondivision/motion | spring stiffness/damping/mass、位移欠阻尼/缩放临界、stagger from/ease | `SpringInterpolator(stiffness,damping,mass)` 解析等价；`springMove/springScale` |
+| greensock/gsap-skills | stagger、timeline 位置参数、ScrollTrigger scrub、overwrite 打断、只动 transform/opacity | `staggerEnter/itemEnter` 绝对延迟编排（不用 postDelayed 链）；滚动仅液态背景低频漂移 |
+
+JS 库本身不进原生包：无 WebView、无 JS 依赖，全部翻译为 Kotlin/View 实现。

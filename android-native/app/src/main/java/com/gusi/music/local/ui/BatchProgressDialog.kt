@@ -63,6 +63,7 @@ class BatchProgressDialog(context: Context, private val tracks: List<Track>) {
     fun start(): BatchProgressDialog {
         job = BatchDownloader.start(view.context, tracks) { render(it) }
         dialog.show()
+        Motion.sheetEnter(view)
         return this
     }
 

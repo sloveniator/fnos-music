@@ -17,12 +17,12 @@
                 android:contentDescription="古四音乐" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginStart="@dimen/space_100" android:text="古四音乐"
-                android:textColor="@color/text_main" android:textSize="24sp" android:textStyle="bold" />
+                android:textColor="@color/text_main" android:textSize="@dimen/text_display" android:textStyle="bold" />
         </LinearLayout>
 
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_200" android:text="登录后，你的喜欢、不喜欢与个性化推荐会按账号保存在本机"
-            android:textColor="@color/muted" android:textSize="14sp" android:lineSpacingExtra="4dp" />
+            android:textColor="@color/muted" android:textSize="@dimen/text_body" android:lineSpacingExtra="4dp" />
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:background="@drawable/bg_card"
@@ -33,7 +33,7 @@
                 android:textStyle="bold" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_250" android:text="用户名"
-                android:textColor="@color/text_main" android:textSize="13sp" android:textStyle="bold" />
+                android:textColor="@color/text_main" android:textSize="@dimen/text_row" android:textStyle="bold" />
             <EditText android:id="@+id/quick_username" android:layout_width="match_parent"
                 android:layout_height="48dp" android:layout_marginTop="@dimen/space_050"
                 android:hint="输入用户名" android:inputType="text"
@@ -42,7 +42,7 @@
                 android:paddingEnd="14dp" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_200" android:text="密码"
-                android:textColor="@color/text_main" android:textSize="13sp" android:textStyle="bold" />
+                android:textColor="@color/text_main" android:textSize="@dimen/text_row" android:textStyle="bold" />
             <EditText android:id="@+id/quick_password" android:layout_width="match_parent"
                 android:layout_height="48dp" android:layout_marginTop="@dimen/space_050"
                 android:hint="至少 4 位" android:inputType="textPassword"
@@ -51,28 +51,28 @@
                 android:paddingEnd="14dp" />
             <TextView android:id="@+id/quick_login" android:layout_width="match_parent"
                 android:layout_height="50dp" android:layout_marginTop="@dimen/space_300"
-                android:gravity="center" android:text="登录" android:textSize="15sp"
+                android:gravity="center" android:text="登录" android:textSize="@dimen/text_section"
                 android:textStyle="bold" android:textColor="@color/on_accent"
                 android:background="@drawable/bg_fx_button_on" />
             <TextView android:id="@+id/quick_register" android:layout_width="match_parent"
                 android:layout_height="50dp" android:layout_marginTop="@dimen/space_100"
                 android:gravity="center" android:text="没有账号？注册并登录"
-                android:textSize="14sp" android:textStyle="bold" android:textColor="?attr/gusiAccent"
+                android:textSize="@dimen/text_body" android:textStyle="bold" android:textColor="?attr/gusiAccent"
                 android:background="@drawable/bg_setting_action" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_150" android:gravity="center"
                 android:text="账号信息仅保存在本机，重启后依然有效"
-                android:textColor="@color/muted" android:textSize="11sp" />
+                android:textColor="@color/muted" android:textSize="@dimen/text_sub" />
         </LinearLayout>
 
         <TextView android:id="@+id/quick_skip" android:layout_width="match_parent"
             android:layout_height="48dp" android:layout_marginTop="@dimen/space_200"
             android:gravity="center" android:text="暂时不登录，先以访客体验"
-            android:textColor="@color/muted" android:textSize="13sp" />
+            android:textColor="@color/muted" android:textSize="@dimen/text_row" />
 
         <TextView android:id="@+id/quick_account_center" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_050"
             android:gravity="center" android:text="打开账号与个性化中心"
-            android:textColor="?attr/gusiAccent" android:textSize="12sp" />
+            android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_caption" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

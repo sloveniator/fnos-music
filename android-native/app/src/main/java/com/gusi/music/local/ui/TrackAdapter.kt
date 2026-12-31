@@ -28,6 +28,7 @@ class TrackAdapter(
 ) : RecyclerView.Adapter<TrackAdapter.VH>() {
 
     private var currentId: Long = -1
+    private val enteredPositions = mutableSetOf<Int>()
 
     inner class VH(val binding: ItemSongBinding) : RecyclerView.ViewHolder(binding.root) {
         val defaultBg: Drawable? = binding.root.context
@@ -59,6 +60,8 @@ class TrackAdapter(
         b.songMore.visibility = if (selectMode) View.GONE else View.VISIBLE
         b.root.background = if (selected) b.root.context.getDrawable(R.drawable.bg_row_selected) else holder.defaultBg
         if (!selectMode) CoverLoader.bind(b.songCover, t)
+        if (enteredPositions.add(position)) Motion.itemEnter(b.root, position)
+        Motion.pressable(b.root)
         b.root.setOnClickListener {
             if (selectMode) selectionHost?.onToggleSelect(t.id) else onItemClick(position)
         }

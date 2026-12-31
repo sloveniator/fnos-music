@@ -10,11 +10,11 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:minWidth="0dp"
             android:text="@string/tab_songs" android:maxLines="1" android:ellipsize="end"
-            android:textColor="@color/text_main" android:textSize="20sp" android:textStyle="bold" />
+            android:textColor="@color/text_main" android:textSize="@dimen/text_page" android:textStyle="bold" />
         <TextView android:id="@+id/songs_select"
             android:layout_width="wrap_content" android:layout_height="36dp"
             android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
-            android:text="多选" android:textSize="12sp" android:textColor="@color/text_main"
+            android:text="多选" android:textSize="@dimen/text_caption" android:textColor="@color/text_main"
             android:background="@drawable/bg_fx_chip"
             android:clickable="true" android:focusable="true" />
         <ImageButton android:id="@+id/songs_sort"
@@ -36,16 +36,16 @@
         <TextView android:id="@+id/songs_select_cancel"
             android:layout_width="wrap_content" android:layout_height="40dp"
             android:gravity="center" android:paddingStart="6dp" android:paddingEnd="10dp"
-            android:text="取消" android:textSize="13sp" android:textColor="@color/muted"
+            android:text="取消" android:textSize="@dimen/text_row" android:textColor="@color/muted"
             android:clickable="true" android:focusable="true" />
         <TextView android:id="@+id/songs_select_count"
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:gravity="center"
-            android:text="已选 0 首" android:textColor="?attr/gusiAccent" android:textSize="13sp" />
+            android:text="已选 0 首" android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_row" />
         <TextView android:id="@+id/songs_select_all"
             android:layout_width="wrap_content" android:layout_height="36dp"
             android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
-            android:text="全选" android:textSize="12sp" android:textColor="@color/text_main"
+            android:text="全选" android:textSize="@dimen/text_caption" android:textColor="@color/text_main"
             android:background="@drawable/bg_fx_chip"
             android:clickable="true" android:focusable="true" />
     </LinearLayout>

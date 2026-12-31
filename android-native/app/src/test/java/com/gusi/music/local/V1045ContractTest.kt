@@ -7,7 +7,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
 
-/** v1.0.44：磨玻璃 + 科技 UI 新 logo 在网页端与 Android 端统一落地契约。 */
+/** v1.0.45：磨玻璃 + 科技 UI 新 logo 在网页端与 Android 端统一落地契约。 */
 class V1045ContractTest {
 
     private fun read(path: String): String = File("src/main/$path").readText(Charsets.UTF_8)
@@ -23,13 +23,13 @@ class V1045ContractTest {
     @Test
     fun versionIncrementedTo1044() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue("版本号递增至 1.0.44（code 45）",
-            gradle.contains("versionCode = 45") && gradle.contains("versionName = \"1.0.44\""))
-        assertTrue("关于弹窗同步 1.0.44",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.44\")"))
-        assertTrue("发布脚本同步 1.0.44 并生成分发清单",
-            root("android-native/tools/build-release-signed.bat").contains("gusi-music-local-1.0.44-release.apk"))
-        assertTrue("README 同步 1.0.44", root("android-native/README.md").contains("v1.0.44"))
+        assertTrue("版本号递增至 1.0.45（code 45）",
+            gradle.contains("versionCode = 46") && gradle.contains("versionName = \"1.0.45\""))
+        assertTrue("关于弹窗同步 1.0.45",
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.45\")"))
+        assertTrue("发布脚本同步 1.0.45 并生成分发清单",
+            root("android-native/tools/build-release-signed.bat").contains("gusi-music-local-1.0.45-release.apk"))
+        assertTrue("README 同步 1.0.45", root("android-native/README.md").contains("v1.0.45"))
     }
 
     @Test

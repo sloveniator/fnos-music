@@ -455,13 +455,12 @@ class V1013ContractTest {
         val colors = File(res, "values/colors.xml").readText(Charsets.UTF_8)
         fun color(name: String): Int = Regex("""<color name="$name">#FF([0-9A-Fa-f]{6})</color>""")
             .find(colors)?.groupValues?.get(1)?.toInt(16) ?: error("缺少配色令牌 $name")
-        // 单一低饱和青绿强调色，不再蓝紫对冲
+        // v1.0.45 默认皮肤黑胶暖金：暖金强调（R>G>B），次强调同暖色系
         val accent = color("accent")
         val accent2 = color("accent2")
-        assertTrue("强调色为低饱和冷青绿", accent and 0xFF > accent shr 16 and 0xFF &&
-            accent shr 8 and 0xFF > accent shr 16 and 0xFF)
-        assertTrue("次强调与主强调同色系", accent2 and 0xFF > accent2 shr 16 and 0xFF &&
-            accent2 shr 8 and 0xFF > accent2 shr 16 and 0xFF)
+        assertTrue("强调色为暖金", accent shr 16 and 0xFF > accent shr 8 and 0xFF &&
+            accent shr 8 and 0xFF > accent and 0xFF)
+        assertTrue("次强调与主强调同暖色系", accent2 shr 16 and 0xFF > accent2 and 0xFF)
         assertTrue("背景为中性炭灰", kotlin.math.abs((color("bg") shr 16 and 0xFF) - (color("bg") and 0xFF)) <= 4)
 
         // 去掉逐控件描边堆叠，仅选中态芯片保留强调色描边
@@ -534,7 +533,7 @@ class V1013ContractTest {
             !frag.contains("备份与关于") && !frag.contains("导出曲库清单（JSON）") &&
                 !frag.contains("private fun exportJson()") &&
                 frag.contains("actionRow(about, R.drawable.ic_set_info, \"关于\")") &&
-                frag.contains(".setMessage(\"古四音乐 v1.0.44\")") &&
+                frag.contains(".setMessage(\"古四音乐 v1.0.45\")") &&
                 !frag.contains("offline_notice"))
     }
 
@@ -602,7 +601,7 @@ class V1013ContractTest {
         val settings = File(src, "ui/SettingsFragment.kt").readText(Charsets.UTF_8)
         assertTrue("设置页图标按文字字号对齐且统计标注本地曲目",
             settings.contains("BADGE_DP = 24") && settings.contains("ICON_DP = 14") &&
-                settings.contains("首本地曲目") && settings.contains("古四音乐 v1.0.44"))
+                settings.contains("首本地曲目") && settings.contains("古四音乐 v1.0.45"))
         val db = File(src, "db/Database.kt").readText(Charsets.UTF_8)
         assertTrue("曲库统计仅计本地未删除音频，回收站口径独立",
             db.contains("WHERE deleted=0 AND source IN (?,?)") &&
@@ -638,7 +637,7 @@ class V1013ContractTest {
                         it.contains("AudioFx.suspend()") && it.contains("fun fadeIn(") })
         assertTrue("版本号不低于 1.0.20（v1.0.42 继续递增）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 45") && it.contains("versionName = \"1.0.44\"")
+                it.contains("versionCode = 46") && it.contains("versionName = \"1.0.45\"")
             })
     }
 
@@ -656,7 +655,7 @@ class V1013ContractTest {
             settings.contains("BADGE_DP = 24") && settings.contains("ICON_DP = 14"))
         assertTrue("版本号不低于 1.0.21（v1.0.42 继续递增）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 45") && it.contains("versionName = \"1.0.44\"")
+                it.contains("versionCode = 46") && it.contains("versionName = \"1.0.45\"")
             })
     }
 }

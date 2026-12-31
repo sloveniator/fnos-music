@@ -58,7 +58,7 @@ class V1030ContractTest {
                 "gusiHeroStart", "gusiFxChipOn", "gusiFxLine", "gusiFxThumbRing")) {
             assertTrue("主题缺少属性 $attr", themes.contains("<attr name=\"$attr\" format=\"color\" />"))
         }
-        for (skin in listOf("SkinBlue", "SkinIndigo", "SkinRose", "SkinAmber")) {
+        for (skin in listOf("SkinKlein", "SkinBurgundy", "SkinMint", "SkinCoral", "SkinAurora")) {
             assertTrue("缺少皮肤主题 $skin", themes.contains("Theme.GusiMusicLocal.$skin"))
         }
         val res = File("src/main/res")
@@ -81,7 +81,7 @@ class V1030ContractTest {
     fun androidSettingsExposesSkinOptionsAndTypographyHierarchy() {
         val settings = read("java/com/gusi/music/local/ui/SettingsFragment.kt")
         assertTrue("设置页出现外观与皮肤卡片", settings.contains("\"外观与皮肤\""))
-        assertTrue("设置页使用皮肤色块单选", settings.contains("Skin.OPTIONS.forEach") && settings.contains("Skin.select(opt.id)"))
+        assertTrue("设置页使用皮肤色块单选", settings.contains("Skin.OPTIONS.chunked(3)") && settings.contains("Skin.select(opt.id)"))
         assertTrue("切换后即时重建界面", settings.contains("requireActivity().recreate()"))
         assertTrue("设置页使用兼容行高令牌", settings.contains("TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_row))"))
         assertTrue("设置页使用 8px 基线空间令牌", settings.contains("R.dimen.space_100") && settings.contains("R.dimen.space_200"))
@@ -98,10 +98,10 @@ class V1030ContractTest {
     fun versionIncrementedTo1030() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.42（code 40）",
-            gradle.contains("versionCode = 45") && gradle.contains("versionName = \"1.0.44\""))
+            gradle.contains("versionCode = 46") && gradle.contains("versionName = \"1.0.45\""))
         assertTrue("关于弹窗同步 1.0.42",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.44\")"))
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.45\")"))
         assertTrue("发布脚本同步 1.0.42",
-            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.44-release.apk"))
+            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.45-release.apk"))
     }
 }

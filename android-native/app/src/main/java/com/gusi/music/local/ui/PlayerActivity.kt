@@ -48,7 +48,9 @@ class PlayerActivity : AppCompatActivity() {
             val active = position == lyricIndex
             holder.text.text = lyrics[position].text
             holder.text.setTextColor(Skin.resolve(holder.text.context, if (active) R.color.accent else R.color.muted))
-            holder.text.textSize = if (active) 17f else 14f
+            holder.text.textSize = holder.text.resources.getDimension(
+                if (active) R.dimen.text_title else R.dimen.text_body
+            ) / holder.text.resources.displayMetrics.scaledDensity
         }
 
         override fun getItemCount(): Int = lyrics.size
@@ -69,6 +71,8 @@ class PlayerActivity : AppCompatActivity() {
         setContentView(b.root)
         liquid = LiquidBackdrop.apply(this, b.root)
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
+        Motion.pressable(b.playerPrev)
+        Motion.pressable(b.playerNext)
         b.playerPrev.setOnClickListener { PlaybackManager.prev() }
         b.playerNext.setOnClickListener { PlaybackManager.next() }
         b.playerMode.setOnClickListener {
@@ -125,6 +129,7 @@ class PlayerActivity : AppCompatActivity() {
             repeatCount = ObjectAnimator.INFINITE
             interpolator = LinearInterpolator()
         }
+        Motion.staggerEnter(listOf(b.playerDisc, b.playerTitle, b.playerSub, b.playerSeek, b.playerPlay))
         PlaybackManager.addListener(listener)
     }
 
@@ -260,7 +265,7 @@ class PlayerActivity : AppCompatActivity() {
         val adapter = object : RecyclerView.Adapter<QueueVH>() {
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): QueueVH =
                 QueueVH(TextView(parent.context).apply {
-                    textSize = 14f
+                    textSize = resources.getDimension(R.dimen.text_body) / resources.displayMetrics.scaledDensity
                     setPadding(pad, pad / 2, pad, pad / 2)
                     minimumHeight = (52 * resources.displayMetrics.density).toInt()
                     gravity = Gravity.CENTER_VERTICAL

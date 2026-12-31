@@ -27,7 +27,7 @@
                     android:contentDescription="回收站" />
                 <TextView android:id="@+id/pl_trash_count" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="0 首"
-                    android:textColor="@color/muted" android:textSize="11sp"
+                    android:textColor="@color/muted" android:textSize="@dimen/text_sub"
                     android:paddingStart="@dimen/space_050" />
             </LinearLayout>
         </LinearLayout>
@@ -77,11 +77,11 @@
                     android:contentDescription="我喜欢封面" />
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:text="@string/my_favorite"
-                    android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold"
+                    android:textColor="@color/text_main" android:textSize="@dimen/text_title" android:textStyle="bold"
                     android:paddingStart="@dimen/space_150" />
                 <TextView android:id="@+id/pl_favorite_count" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="0 首"
-                    android:textColor="@color/muted" android:textSize="13sp" />
+                    android:textColor="@color/muted" android:textSize="@dimen/text_row" />
             </LinearLayout>
 
             <LinearLayout android:id="@+id/pl_recent" android:layout_width="match_parent"
@@ -94,11 +94,11 @@
                     android:contentDescription="最近播放封面" />
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:text="@string/recent_played"
-                    android:textColor="@color/text_main" android:textSize="16sp" android:textStyle="bold"
+                    android:textColor="@color/text_main" android:textSize="@dimen/text_title" android:textStyle="bold"
                     android:paddingStart="@dimen/space_150" />
                 <TextView android:id="@+id/pl_recent_count" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="0 首"
-                    android:textColor="@color/muted" android:textSize="13sp" />
+                    android:textColor="@color/muted" android:textSize="@dimen/text_row" />
             </LinearLayout>
 
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -110,7 +110,7 @@
                     android:textSize="@dimen/section_title_size" android:textStyle="bold" />
                 <TextView android:id="@+id/lib_fav_songs_more" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:text="查看全部 ›"
-                    android:textColor="?attr/gusiAccent" android:textSize="12sp"
+                    android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_caption"
                     android:padding="@dimen/space_050" android:clickable="true" android:focusable="true" />
             </LinearLayout>
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/lib_fav_songs_list"
@@ -120,7 +120,7 @@
                 android:layout_height="wrap_content" android:gravity="center"
                 android:padding="@dimen/space_200" android:background="@drawable/bg_card"
                 android:text="还没有喜欢的歌曲，点播放页或歌曲菜单中的「喜欢」即可加入"
-                android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
+                android:textColor="@color/muted" android:textSize="@dimen/text_row" android:visibility="gone" />
         </LinearLayout>
 
         <!-- 分区二：我喜欢的歌单（在线收藏歌单按 favoriteKey 单一事实源映射） -->
@@ -150,7 +150,7 @@
                 android:padding="@dimen/space_200" android:background="@drawable/bg_card"
                 android:layout_marginTop="@dimen/space_100"
                 android:text="还没有收藏歌单，去「在线音乐」收藏喜欢的歌单吧"
-                android:textColor="@color/muted" android:textSize="13sp" />
+                android:textColor="@color/muted" android:textSize="@dimen/text_row" />
         </LinearLayout>
 
         <!-- 分区三：我创建的歌单 -->
@@ -184,7 +184,7 @@
                 android:layout_height="wrap_content" android:gravity="center"
                 android:padding="@dimen/space_200" android:background="@drawable/bg_card"
                 android:text="还没有创建歌单，点右上角 + 新建一个吧"
-                android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone" />
+                android:textColor="@color/muted" android:textSize="@dimen/text_row" android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

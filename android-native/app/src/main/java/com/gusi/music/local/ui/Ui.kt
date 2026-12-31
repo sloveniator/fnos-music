@@ -256,7 +256,9 @@ object Ui {
             override fun getItemCount(): Int = labels.size
         }
         view.findViewById<View>(R.id.action_sheet_cancel).setOnClickListener { dialog.dismiss() }
+        Motion.pressable(view.findViewById(R.id.action_sheet_cancel))
         dialog.show()
+        Motion.sheetEnter(view)
     }
 
     private class ActionVH(val text: TextView) : RecyclerView.ViewHolder(text)

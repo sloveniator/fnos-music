@@ -27,6 +27,7 @@ class WebDavActivity : AppCompatActivity(), Refreshable {
         Fullscreen.apply(this)
         b = ActivityWebdavBinding.inflate(layoutInflater)
         setContentView(b.root)
+        Motion.pageEnter(b.root)
         accountId = intent.getLongExtra("account_id", -1L)
         val account = App.db.webDavAccounts().firstOrNull { it.id == accountId }
         if (account == null) {

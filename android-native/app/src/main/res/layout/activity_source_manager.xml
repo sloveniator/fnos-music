@@ -30,12 +30,12 @@
             android:orientation="horizontal" android:layout_marginTop="10dp">
             <TextView android:id="@+id/sm_update" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
-                android:text="⟳ 一键更新" android:textSize="13sp" android:textStyle="bold"
+                android:text="⟳ 一键更新" android:textSize="@dimen/text_row" android:textStyle="bold"
                 android:textColor="?attr/gusiAccent" android:background="@drawable/bg_setting_action"
                 android:padding="10dp" android:clickable="true" android:focusable="true" />
             <TextView android:id="@+id/sm_import_all" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
-                android:text="＋ 一键导入" android:textSize="13sp" android:textStyle="bold"
+                android:text="＋ 一键导入" android:textSize="@dimen/text_row" android:textStyle="bold"
                 android:textColor="?attr/gusiAccent2" android:background="@drawable/bg_setting_tile"
                 android:padding="10dp" android:layout_marginStart="8dp"
                 android:clickable="true" android:focusable="true" />
@@ -54,7 +54,7 @@
             android:layout_marginTop="@dimen/section_gap" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="逐源启停与可用性检测；停用后不参与搜索、歌单广场与 FM 建池"
-            android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="2dp" />
+            android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="2dp" />
         <LinearLayout android:id="@+id/sm_builtin_list" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical"
             android:layout_marginTop="10dp" />
@@ -69,13 +69,13 @@
                 android:textStyle="bold" />
             <TextView android:id="@+id/sm_add_js" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:gravity="center"
-                android:text="＋ 添加 URL" android:textSize="12sp" android:textStyle="bold"
+                android:text="＋ 添加 URL" android:textSize="@dimen/text_caption" android:textStyle="bold"
                 android:textColor="?attr/gusiAccent" android:padding="6dp"
                 android:clickable="true" android:focusable="true" />
         </LinearLayout>
         <TextView android:id="@+id/sm_catalog_summary" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="正在读取公开仓库清单…"
-            android:textColor="@color/muted" android:textSize="12sp" android:layout_marginTop="2dp" />
+            android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:layout_marginTop="2dp" />
         <LinearLayout android:id="@+id/sm_catalog_list" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:orientation="vertical"
             android:layout_marginTop="10dp" />
@@ -92,18 +92,18 @@
             android:orientation="horizontal" android:layout_marginTop="8dp">
             <TextView android:id="@+id/sm_export_config" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
-                android:text="导出配置" android:textSize="12sp" android:textStyle="bold"
+                android:text="导出配置" android:textSize="@dimen/text_caption" android:textStyle="bold"
                 android:textColor="?attr/gusiAccent2" android:background="@drawable/bg_setting_tile"
                 android:padding="10dp" android:clickable="true" android:focusable="true" />
             <TextView android:id="@+id/sm_reset_runtime" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
-                android:text="重置缓存" android:textSize="12sp" android:textStyle="bold"
+                android:text="重置缓存" android:textSize="@dimen/text_caption" android:textStyle="bold"
                 android:textColor="?attr/gusiAccent" android:background="@drawable/bg_setting_tile"
                 android:padding="10dp" android:layout_marginStart="8dp"
                 android:clickable="true" android:focusable="true" />
             <TextView android:id="@+id/sm_restore_defaults" android:layout_width="0dp"
                 android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
-                android:text="恢复默认" android:textSize="12sp" android:textStyle="bold"
+                android:text="恢复默认" android:textSize="@dimen/text_caption" android:textStyle="bold"
                 android:textColor="?attr/gusiAccent" android:background="@drawable/bg_setting_tile"
                 android:padding="10dp" android:layout_marginStart="8dp"
                 android:clickable="true" android:focusable="true" />

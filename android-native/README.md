@@ -1,4 +1,4 @@
-# 古四音乐（原生 Android APP，v1.0.44）
+# 古四音乐（原生 Android APP，v1.0.45）
 
 与仓库里既有的 `android/`（依赖 NAS 的 WebView 壳）完全独立的**原生安卓应用**，包名 `com.gusi.music.local`，可与 `com.gusi.music` / `com.gusi.music.debug` 共存。
 
@@ -59,7 +59,9 @@
 | **在线歌单正方形封面、圆形专辑封面、在线批量操作与细三点图标（v1.0.26）** | 在线歌单广场封面改由 `SquareImageView` 保证 1:1 正方形并移除 150dp 硬编码高度；封面形状在 `CoverLoader` 中以抗锯齿 `drawCircle` + `SRC_IN` 预掩膜（圆）/圆角矩形（方形歌单），消除 `clipToOutline` 椭圆轮廓产生的八角形；在线歌单结果态补齐多选、全选/取消全选、一键下载全部、批量下载/喜欢/加入歌单/加入队列/更多管理与进度重试；所有歌曲列表长按歌曲栏、封面或歌名弹出单曲菜单（含「多选」入口）；行尾系统粗图标替换为自绘细小三点矢量 | `SquareImageView` + Bitmap 抗锯齿掩膜 + `SelectionManager`/`BatchOps` + 矢量图标 |
 | **歌单/歌曲列表排版重构与批量操作（v1.0.25）** | 歌曲行收敛字号（13sp/11sp）并按尺寸档位分级，固定封面/复选框槽位、时长与更多列宽、文本列 `minWidth=0dp` + 单行省略；歌单详情与「全部歌曲」新增长按/按钮多选、全选/取消全选、批量下载已选、歌单内一键全部下载，扩展批量喜欢、加入歌单、加入播放队列、回收站/恢复/彻底删除；批量下载提供进度条、逐项状态、失败原因与「重试失败项」，并修复详情页副标题重复追加数量 | `SelectionManager` + `TrackAdapter.SelectionHost` + `BatchOps`/`BatchDownloader` + 自定义动作面板 |
 
-主题采用中性炭灰层级：背景 `#101214`、卡片 `#1c1f24`、表面 `#23272d`、单一低饱和青绿强调 `#6dc5b0`，以明度差异建立层级，仅选中态保留低饱和强调色描边。
+主题采用中性炭灰层级（背景 `#101214`、卡片 `#1c1f24`、表面 `#23272d`）+ 6 款可换皮肤强调色系，以明度差异建立层级，仅选中态保留强调色描边。
+
+| **全页面美化与 6 款新皮肤（v1.0.45）** | 皮肤替换为黑胶暖金（默认）/克莱因蓝/勃艮第/薄荷苏打/落日珊瑚/极光紫绿，OKLCh 派生浅/深双套色阶且 WCAG 对比度全部 ≥4.5（`tools/palette_gen.py` 可复现校验），旧皮肤自动迁移到最接近新款；设置页三色渐变色卡；统一设计令牌（8dp 间距、圆角/字号阶梯、描边）覆盖全部页面与 drawable；动效规范（Emil ease-out 与 <300ms 分档、Motion 弹簧参数原生插值、GSAP stagger 编排）落 `ui/Motion.kt`，省电模式动效照常、系统关闭动画时静止。详见 `DESIGN.md` | 原生 View + OKLCh + 主题属性 |
 
 ---
 
@@ -83,17 +85,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 Windows 可直接运行 `tools\build-local.bat`（debug 包）。
 
-**发布签名包（v1.0.44）**：Windows 运行 `tools\build-release-signed.bat`，自动执行单测、release 构建、`zipalign`、apksigner v1/v2/v3 签名与 `apksigner verify` 校验，产出 `out/gusi-music-local-1.0.44-release.apk`。签名凭据位于 `keystore/gusi-release.jks` 与 `keystore/signing.properties`（已被 `.gitignore` 排除，需本地妥善保管；后续升级必须沿用同一 keystore，否则无法覆盖安装）。该包与旧版 debug 签名不同，真机首次升级需先卸载旧版。
+**发布签名包（v1.0.45）**：Windows 运行 `tools\build-release-signed.bat`，自动执行单测、release 构建、`zipalign`、apksigner v1/v2/v3 签名与 `apksigner verify` 校验，产出 `out/gusi-music-local-1.0.45-release.apk`。签名凭据位于 `keystore/gusi-release.jks` 与 `keystore/signing.properties`（已被 `.gitignore` 排除，需本地妥善保管；后续升级必须沿用同一 keystore，否则无法覆盖安装）。该包与旧版 debug 签名不同，真机首次升级需先卸载旧版。
 
 手工校验命令：
 
 ```bash
-"$ANDROID_HOME/build-tools/35.0.0/apksigner.bat" verify --verbose --print-certs out/gusi-music-local-1.0.44-release.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner.bat" verify --verbose --print-certs out/gusi-music-local-1.0.45-release.apk
 ```
 
 | 文件 | 说明 |
 |---|---|
-| `out/gusi-music-local-1.0.44-release.apk` | 发布签名包（v1/v2/v3，推荐分发） |
+| `out/gusi-music-local-1.0.45-release.apk` | 发布签名包（v1/v2/v3，推荐分发） |
 | `app/build/outputs/apk/debug/app-debug.apk` | debug 签名，可直接覆盖旧 debug 版 |
 | `app/build/outputs/apk/release/app-release-unsigned.apk` | 未签名，需自签后安装 |
 

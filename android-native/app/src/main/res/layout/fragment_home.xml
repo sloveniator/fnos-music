@@ -145,7 +145,7 @@
                         android:textSize="@dimen/text_sub" />
                 </LinearLayout>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="›" android:textColor="@color/muted" android:textSize="20sp" />
+                    android:text="›" android:textColor="@color/muted" android:textSize="@dimen/text_page" />
             </LinearLayout>
 
             <LinearLayout android:id="@+id/home_entry_songs"
@@ -175,13 +175,13 @@
                         android:textSize="@dimen/text_sub" />
                 </LinearLayout>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="›" android:textColor="@color/muted" android:textSize="20sp" />
+                    android:text="›" android:textColor="@color/muted" android:textSize="@dimen/text_page" />
             </LinearLayout>
         </LinearLayout>
 
         <TextView android:id="@+id/home_empty" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="曲库为空：在「设置 → 导入指定文件夹」选择本地音乐目录，或直接进入「在线音乐」收听"
-            android:textColor="@color/muted" android:textSize="13sp"
+            android:textColor="@color/muted" android:textSize="@dimen/text_row"
             android:padding="18dp" android:layout_marginTop="16dp"
             android:background="@drawable/bg_card" android:visibility="gone" />
 
@@ -195,7 +195,7 @@
                 android:textSize="@dimen/section_title_size" android:textStyle="bold" />
             <TextView android:id="@+id/home_recent_more" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="查看全部 ›"
-                android:textColor="?attr/gusiAccent" android:textSize="12sp" />
+                android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_caption" />
         </LinearLayout>
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/home_recent"
             android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -211,7 +211,7 @@
                 android:textSize="@dimen/section_title_size" android:textStyle="bold" />
             <TextView android:id="@+id/home_random_shuffle" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="换一批 ›"
-                android:textColor="?attr/gusiAccent" android:textSize="12sp" />
+                android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_caption" />
         </LinearLayout>
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/home_random"
             android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -226,7 +226,7 @@
                 android:textSize="@dimen/section_title_size" android:textStyle="bold" />
             <TextView android:id="@+id/home_online_more" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:text="进入在线音乐 ›"
-                android:textColor="?attr/gusiAccent" android:textSize="12sp" />
+                android:textColor="?attr/gusiAccent" android:textSize="@dimen/text_caption" />
         </LinearLayout>
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/home_online"
             android:layout_width="match_parent" android:layout_height="wrap_content"

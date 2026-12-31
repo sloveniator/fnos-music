@@ -115,11 +115,15 @@ class MainActivity : AppCompatActivity(), Refreshable {
         onBackPressedDispatcher.addCallback(this, backCallback)
 
         navItems.forEach { item ->
-            b.bottomNav.findViewById<View>(item.id).setOnClickListener { showTab(item.tag) }
+            val navView = b.bottomNav.findViewById<View>(item.id)
+            Motion.pressable(navView)
+            navView.setOnClickListener { showTab(item.tag) }
         }
         savedInstanceState?.getStringArrayList("sub_tab_stack")?.let { subTabStack.addAll(it) }
         showTab(savedInstanceState?.getString("tab") ?: "home", recordHistory = false)
 
+        Motion.pressable(b.miniPlayer.miniPlay)
+        Motion.pressable(b.miniPlayer.miniNext)
         b.miniPlayer.root.setOnClickListener { startActivity(Intent(this, PlayerActivity::class.java)) }
         b.miniPlayer.miniProgress.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = Unit
@@ -282,6 +286,7 @@ class MainActivity : AppCompatActivity(), Refreshable {
             if (existing == null) tx.add(R.id.container, frag, tag) else tx.show(frag)
             tx.commitAllowingStateLoss()
             supportFragmentManager.executePendingTransactions()
+            if (tag != currentTab) frag.view?.let { Motion.pageEnter(it) }
             currentTab = tag
             if (syncNav) selectNav(navItems.firstOrNull { it.tag == tag }?.id ?: -1)
             if (::backCallback.isInitialized) backCallback.isEnabled = true

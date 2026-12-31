@@ -20,6 +20,7 @@ class SearchActivity : AppCompatActivity() {
         Fullscreen.apply(this)
         b = ActivitySearchBinding.inflate(layoutInflater)
         setContentView(b.root)
+        Motion.pageEnter(b.root)
         b.searchBack.setOnClickListener { finish() }
         b.searchList.layoutManager = LinearLayoutManager(this)
         b.searchInput.addTextChangedListener(object : TextWatcher {

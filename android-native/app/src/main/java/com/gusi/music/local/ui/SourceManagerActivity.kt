@@ -38,6 +38,7 @@ class SourceManagerActivity : AppCompatActivity() {
         Fullscreen.apply(this)
         b = ActivitySourceManagerBinding.inflate(layoutInflater)
         setContentView(b.root)
+        Motion.pageEnter(b.root)
         b.smBack.setOnClickListener { finish() }
         b.smUpdate.setOnClickListener { updateSources() }
         b.smAddJs.setOnClickListener { addJsSource() }
@@ -241,21 +242,21 @@ class SourceManagerActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     addView(TextView(context).apply {
                         text = local?.name ?: item?.dir ?: "自定义音源"
-                        textSize = 14f
+                        textSize = resources.getDimension(R.dimen.text_body) / resources.displayMetrics.scaledDensity
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setTextColor(getColor(R.color.text_main))
                     })
                     addView(TextView(context).apply {
                         text = item?.let { "${it.versionFromName.ifBlank { "latest" }} · ${it.path}" }
                             ?: local?.url.orEmpty()
-                        textSize = 11f
+                        textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity
                         setTextColor(getColor(R.color.muted))
                         setPadding(0, 3, 0, 0)
                         maxLines = 1
                     })
                     addView(TextView(context).apply {
                         text = diff
-                        textSize = 11f
+                        textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity
                         setTextColor(Skin.resolve(context, when {
                             diff.startsWith("可更新") -> R.color.gold
                             local == null -> R.color.accent2
@@ -328,7 +329,7 @@ class SourceManagerActivity : AppCompatActivity() {
 
     private fun emptyHint(text: String): TextView = TextView(this).apply {
         this.text = text
-        textSize = 13f
+        textSize = resources.getDimension(R.dimen.text_row) / resources.displayMetrics.scaledDensity
         setTextColor(getColor(R.color.muted))
         setPadding(4, 10, 4, 10)
     }
@@ -337,7 +338,7 @@ class SourceManagerActivity : AppCompatActivity() {
     private fun pillButton(label: String, onClick: () -> Unit): TextView =
         TextView(this).apply {
             text = label
-            textSize = 11f
+            textSize = resources.getDimension(R.dimen.text_sub) / resources.displayMetrics.scaledDensity
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -365,13 +366,13 @@ class SourceManagerActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 addView(TextView(context).apply {
                     text = title
-                    textSize = 15f
+                    textSize = resources.getDimension(R.dimen.text_section) / resources.displayMetrics.scaledDensity
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(getColor(R.color.text_main))
                 })
                 addView(TextView(context).apply {
                     text = sub
-                    textSize = 12f
+                    textSize = resources.getDimension(R.dimen.text_caption) / resources.displayMetrics.scaledDensity
                     setTextColor(getColor(R.color.muted))
                     setPadding(0, 4, 0, 0)
                 })

@@ -123,4 +123,34 @@ object SkinPalette {
         return Palette(ramp, primary, primaryHover, onPrimary, container, pickInk(container),
             liquidA, liquidB, liquidC, contrast(primary, onPrimary))
     }
+
+    /** OKLCh 色相旋转（Chroma lch 色相环绕同思路）：accent2/liquid 副色相派生。 */
+    fun rotateHue(argb: Int, degrees: Double, lightness: Double? = null, chromaScale: Double = 1.0): Int {
+        val lab = rgbToOklab(intArrayOf(Color.red(argb), Color.green(argb), Color.blue(argb)))
+        val hue = atan2(lab[2], lab[1]) + Math.toRadians(degrees)
+        val c = hypot(lab[1], lab[2]) * chromaScale
+        return argb(tone(lightness ?: lab[0], c * cos(hue), c * sin(hue)))
+    }
+
+    /** 调明度到达标（palette_gen.py 同算法）：对背景对比度不足时步进 L 直至 >= floor。 */
+    fun ensureContrast(argb: Int, background: Int, floor: Double = 4.5, darken: Boolean): Int {
+        if (contrast(argb, background) >= floor) return argb
+        val lab = rgbToOklab(intArrayOf(Color.red(argb), Color.green(argb), Color.blue(argb)))
+        var l = lab[0]
+        repeat(80) {
+            l += if (darken) -0.01 else 0.01
+            if (l < 0.08 || l > 0.97) return argb(tone(l.coerceIn(0.08, 0.97), lab[1], lab[2]))
+            val c = argb(tone(l, lab[1], lab[2]))
+            if (contrast(c, background) >= floor) return c
+        }
+        return argb(tone(l, lab[1], lab[2]))
+    }
+
+    /** OKLab 逐分量插值（Chroma mode('oklab')）：颜色过渡不用 RGB 直线穿灰区。 */
+    fun mixOklab(from: Int, to: Int, fraction: Float): Int {
+        val a = rgbToOklab(intArrayOf(Color.red(from), Color.green(from), Color.blue(from)))
+        val b = rgbToOklab(intArrayOf(Color.red(to), Color.green(to), Color.blue(to)))
+        val f = fraction.coerceIn(0f, 1f).toDouble()
+        return argb(tone(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f))
+    }
 }
