@@ -3936,46 +3936,20 @@ kuwo.cn/playlist_detail/280301309</pre>
     }
   }
 
-  // ---------------- 快捷键（设置页与 ? 速查弹层共用同一份数据） ----------------
-  const SHORTCUT_GROUPS = [
-    {
-      id: 'play', title: '播放控制', note: '节奏由你掌控',
-      icon: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg>',
-      items: [
-        { keys: [['Space', ['Space']]], desc: '播放 / 暂停' },
-        { keys: [['N', ['KeyN']]], desc: '下一首' },
-        { keys: [['P', ['KeyP']]], desc: '上一首' },
-        { keys: [['S', ['KeyS']]], desc: '切换播放模式' },
-      ],
-    },
-    {
-      id: 'sound', title: '进度与音量', note: '精确调到刚刚好',
-      icon: '<svg viewBox="0 0 24 24"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.2 6.5a8 8 0 0 1 0 11"/></svg>',
-      items: [
-        { keys: [['←', ['ArrowLeft']]], desc: '快退 5 秒' },
-        { keys: [['→', ['ArrowRight']]], desc: '快进 5 秒' },
-        { keys: [['↑', ['ArrowUp']]], desc: '音量 +5' },
-        { keys: [['↓', ['ArrowDown']]], desc: '音量 −5' },
-        { keys: [['M', ['KeyM']]], desc: '静音开关' },
-      ],
-    },
-    {
-      id: 'view', title: '浏览与工具', note: '常用面板一键直达',
-      icon: '<svg viewBox="0 0 24 24"><path d="M6.5 5.5h11M6.5 9.5h11M6.5 13.5H13"/><path d="M15 15.5v-4.8a2.8 2.8 0 1 0 1.8 2.6"/></svg>',
-      items: [
-        { keys: [['L', ['KeyL']]], desc: '歌词全屏' },
-        { keys: [['Q', ['KeyQ']]], desc: '播放队列' },
-        { keys: [['D', ['KeyD']]], desc: '下载当前曲目' },
-      ],
-    },
-    {
-      id: 'help', title: '速查助手', note: '需要时随时呼出',
-      icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4"/><circle cx="12" cy="16.9" r=".6" fill="currentColor" stroke="none"/></svg>',
-      items: [
-        { keys: [['Shift', ['ShiftLeft', 'ShiftRight']], ['?', ['Slash']]], desc: '打开快捷键面板' },
-        { keys: [['Esc', ['Escape']]], desc: '关闭面板 / 退出全屏页' },
-      ],
-    },
+  // ---------------- 快捷键（设置页与 ? 速查弹层共用同一份数据，压缩为 1~2 行速查条） ----------------
+  const SHORTCUT_HINTS = [
+    { label: '播放/暂停', keys: [['Space', ['Space']]] },
+    { label: '下一首', keys: [['N', ['KeyN']]] },
+    { label: '上一首', keys: [['P', ['KeyP']]] },
+    { label: '模式', keys: [['S', ['KeyS']]] },
+    { label: '快退/快进', keys: [['← / →', ['ArrowLeft', 'ArrowRight']]] },
+    { label: '音量', keys: [['↑ / ↓', ['ArrowUp', 'ArrowDown']]] },
+    { label: '静音', keys: [['M', ['KeyM']]] },
+    { label: '歌词', keys: [['L', ['KeyL']]] },
+    { label: '队列', keys: [['Q', ['KeyQ']]] },
+    { label: '下载', keys: [['D', ['KeyD']]] },
+    { label: '快捷键', keys: [['?', ['Slash']]] },
+    { label: '关闭', keys: [['Esc', ['Escape']]] },
   ]
 
   function renderKeycaps(keys) {
@@ -3989,35 +3963,22 @@ kuwo.cn/playlist_detail/280301309</pre>
     return wrap
   }
 
-  function renderShortcutGroups() {
-    const box = el('div', 'kb-groups')
-    for (const g of SHORTCUT_GROUPS) {
-      const card = el('section', 'kb-group')
-      card.dataset.group = g.id
-      const head = el('header', 'kb-group-head')
-      const ico = el('span', 'kb-group-ico')
-      ico.innerHTML = g.icon
-      head.appendChild(ico)
-      head.appendChild(el('span', 'kb-group-name', g.title))
-      head.appendChild(el('span', 'kb-group-note', g.note))
-      card.appendChild(head)
-      const list = el('div', 'kb-list')
-      for (const it of g.items) {
-        const row = el('div', 'kb-item')
-        row.appendChild(renderKeycaps(it.keys))
-        row.appendChild(el('span', 'kb-desc', it.desc))
-        list.appendChild(row)
-      }
-      card.appendChild(list)
-      box.appendChild(card)
+  // 一条自适应换行的速查条：桌面端 1~2 行说明全部快捷键，不再用分组大卡片
+  function renderShortcutBar() {
+    const bar = el('div', 'kb-line')
+    for (const it of SHORTCUT_HINTS) {
+      const hint = el('span', 'kb-hint')
+      hint.appendChild(renderKeycaps(it.keys))
+      hint.appendChild(el('span', 'kb-hint-t', it.label))
+      bar.appendChild(hint)
     }
-    return box
+    return bar
   }
 
   // 真实按键按下时，页面里的键帽同步“陷下去”（设置页与 ? 弹层都生效）
   function flashKeycaps(e) {
     if (e.repeat || !e.code) return
-    document.querySelectorAll('.kb-groups .keycap[data-codes]').forEach((cap) => {
+    document.querySelectorAll('.kb-line .keycap[data-codes]').forEach((cap) => {
       if ((cap.dataset.codes || '').split(' ').indexOf(e.code) < 0) return
       cap.classList.add('pressed')
       clearTimeout(cap._pt)
@@ -4261,7 +4222,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     kbTip.appendChild(document.createTextNode(' 随时呼出速查面板'))
     kbHead.appendChild(kbTip)
     kbSec.appendChild(kbHead)
-    kbSec.appendChild(renderShortcutGroups())
+    kbSec.appendChild(renderShortcutBar())
     v.appendChild(kbSec)
   }
 
@@ -4550,11 +4511,9 @@ kuwo.cn/playlist_detail/280301309</pre>
     '<div id="help-panel" class="modal kb-modal" hidden><div class="modal-card kb-card" role="dialog" aria-modal="true" aria-label="键盘快捷键">' +
     '<div class="kb-card-head">' +
     '<div class="kb-card-title"><span class="kb-card-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.8" y="6" width="18.4" height="12" rx="2.6"/><path d="M6.5 9.6h.01M10 9.6h.01M13.5 9.6h.01M17 9.6h.01M8.2 13.4h7.6"/></svg></span>' +
-    '<div><b>键盘快捷键</b><span class="kb-card-sub">一键控场，像 DJ 一样操作古四音乐</span></div></div>' +
+    '<div><b>键盘快捷键</b></div></div>' +
     '<button id="help-close" class="iconbtn" title="关闭（Esc）">×</button></div>' +
     '<div class="kb-card-body" id="help-groups"></div>' +
-    '<div class="kb-card-foot"><span class="kb-foot-hint"><i class="kb-live-dot"></i>按下对应按键，键帽会同步亮起</span>' +
-    '<span class="kb-foot-esc">按 <kbd class="keycap mini" data-codes="Escape">Esc</kbd> 关闭</span></div>' +
     '</div></div>'
   let helpBound = false
   function ensureHelpPanel() {
@@ -4563,7 +4522,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     holder.innerHTML = HELP_HTML
     document.body.appendChild(holder.firstElementChild)
     const groups = document.getElementById('help-groups')
-    if (groups) groups.appendChild(renderShortcutGroups())
+    if (groups) groups.appendChild(renderShortcutBar())
     const panel = document.getElementById('help-panel')
     const close = document.getElementById('help-close')
     if (close) close.onclick = () => { panel.hidden = true }

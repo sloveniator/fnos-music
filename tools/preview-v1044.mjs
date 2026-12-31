@@ -184,20 +184,22 @@ try {
     check(`[${mode}] 旧 teal 默认迁移为谷歌蓝`, base.skin === 'blue' && base.stored === 'blue', JSON.stringify({ skin: base.skin, stored: base.stored }))
     check(`[${mode}] 主色为 Google Blue`, mode === 'light' ? base.accent.toUpperCase() === '#1A73E8' : base.accent.toUpperCase() === '#8AB4F8', 'accent=' + base.accent)
     check(`[${mode}] 下载卡片指向 /api/app/download`, base.dlHref === '/api/app/download' && !!base.dlRect && base.dlRect[2] > 100 && base.dlRect[3] > 40, JSON.stringify(base.dlRect))
-    check(`[${mode}] 下载副标题取到版本与体积`, /v1\.0\.43/.test(base.dlSub) && /MB/.test(base.dlSub), base.dlSub)
+    check(`[${mode}] 下载副标题取到版本与体积`, /v1\.0\.\d+/.test(base.dlSub) && /MB/.test(base.dlSub), base.dlSub)
     await cdp.shot(`v1044-home-${mode}.png`)
 
     // 设置页快捷键区
     await cdp.eval("location.hash = '#/settings'; true")
-    check(`[${mode}] 设置页快捷键分组渲染`, await cdp.waitFor("document.querySelectorAll('#view .kb-group').length === 4", 8000))
+    check(`[${mode}] 设置页快捷键速查条渲染`, await cdp.waitFor("document.querySelectorAll('#view .kb-line .kb-hint').length === 12", 8000))
     await sleep(500)
     const kb = await cdp.eval(`(() => ({
-      groups: document.querySelectorAll('#view .kb-group').length,
+      hints: document.querySelectorAll('#view .kb-line .kb-hint').length,
       caps: document.querySelectorAll('#view .keycap').length,
-      first: document.querySelector('#view .kb-group-name')?.textContent || '',
+      lineCaps: document.querySelectorAll('#view .kb-line .keycap').length,
+      first: document.querySelector('#view .kb-hint .kb-hint-t')?.textContent || '',
+      rows: new Set([...document.querySelectorAll('#view .kb-line .kb-hint')].map(h => Math.round(h.getBoundingClientRect().top))).size,
     }))()`)
-    check(`[${mode}] 设置页 4 组键帽`, kb.groups === 4 && kb.caps >= 15, JSON.stringify(kb))
-    await cdp.eval("document.querySelector('#view .kb-groups').scrollIntoView({ block: 'center' }); true")
+    check(`[${mode}] 设置页 12 项键帽速查（1~2 行）`, kb.hints === 12 && kb.caps >= 12 && kb.rows <= 2 && kb.first === '播放/暂停', JSON.stringify(kb))
+    await cdp.eval("document.querySelector('#view .kb-line').scrollIntoView({ block: 'center' }); true")
     await sleep(400)
     await cdp.shot(`v1044-settings-${mode}.png`)
 
@@ -207,14 +209,17 @@ try {
     await sleep(450)
     const help = await cdp.eval(`(() => {
       const p = document.getElementById('help-panel')
+      const hints = [...p.querySelectorAll('.kb-line .kb-hint')]
       return {
-        groups: p.querySelectorAll('.kb-group').length,
+        hints: hints.length,
         caps: p.querySelectorAll('.keycap').length,
-        inBody: p.querySelectorAll('#help-groups .kb-groups .kb-group').length,
+        inBody: p.querySelectorAll('#help-groups .kb-line .kb-hint').length,
+        rows: new Set(hints.map(h => Math.round(h.getBoundingClientRect().top))).size,
+        cardH: Math.round(p.querySelector('.kb-card').getBoundingClientRect().height),
         modalClass: p.className,
       }
     })()`)
-    check(`[${mode}] ? 弹层 4 组键帽复用同数据`, help.groups === 4 && help.inBody === 4 && help.caps === kb.caps, JSON.stringify(help))
+    check(`[${mode}] ? 弹层复用同一份 12 项速查条且紧凑（<=2 行）`, help.hints === 12 && help.inBody === 12 && help.caps === kb.lineCaps && help.rows <= 2 && help.cardH <= 170, JSON.stringify(help))
     await cdp.shot(`v1044-help-${mode}.png`)
 
     // 真实按键 → 键帽 pressed 高亮
@@ -259,15 +264,15 @@ try {
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] })
   await cdp.send('Page.navigate', { url: BASE + '/#/settings' })
   await sleep(500)
-  check('[mobile] 进入设置页', await cdp.waitFor("document.querySelectorAll('#view .kb-group').length === 4", 12000))
+  check('[mobile] 进入设置页', await cdp.waitFor("document.querySelectorAll('#view .kb-line .kb-hint').length === 12", 12000))
   await sleep(400)
   const mob = await cdp.eval(`(() => {
-    const g = document.querySelector('#view .kb-groups')
-    const cols = g ? getComputedStyle(g).gridTemplateColumns.split(' ').length : 0
-    return { cols, overflow: document.documentElement.scrollWidth - window.innerWidth }
+    const line = document.querySelector('#view .kb-line')
+    const rows = new Set([...document.querySelectorAll('#view .kb-line .kb-hint')].map(h => Math.round(h.getBoundingClientRect().top))).size
+    return { line: !!line, rows, overflow: document.documentElement.scrollWidth - window.innerWidth }
   })()`)
-  check('[mobile] 快捷键面板单列且无横向溢出', mob.cols === 1 && mob.overflow <= 0, JSON.stringify(mob))
-  await cdp.eval("document.querySelector('#view .kb-groups').scrollIntoView({ block: 'center' }); true")
+  check('[mobile] 快捷键速查条紧凑换行且无横向溢出', mob.line && mob.rows <= 3 && mob.overflow <= 0, JSON.stringify(mob))
+  await cdp.eval("document.querySelector('#view .kb-line').scrollIntoView({ block: 'center' }); true")
   await sleep(300)
   await cdp.shot('v1044-settings-mobile.png')
   await cdp.eval("document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Slash', key: '?', shiftKey: true, bubbles: true })); true")
@@ -276,14 +281,16 @@ try {
   const mobHelp = await cdp.eval(`(() => {
     const card = document.querySelector('#help-panel .kb-card')
     const r = card ? card.getBoundingClientRect() : null
-    const g = document.querySelector('#help-groups .kb-groups')
+    const line = document.querySelector('#help-groups .kb-line')
     return {
       cardW: r ? Math.round(r.width) : 0,
-      within: r ? (r.left >= 0 && r.right <= window.innerWidth + 0.5) : false,
-      cols: g ? getComputedStyle(g).gridTemplateColumns.split(' ').length : 0,
+      cardH: r ? Math.round(r.height) : 0,
+      within: r ? (r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.top >= 0 && r.bottom <= window.innerHeight + 0.5) : false,
+      line: !!line,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
     }
   })()`)
-  check('[mobile] 弹层宽度贴合屏幕且单列', mobHelp.within && mobHelp.cols === 1 && mobHelp.cardW <= 390, JSON.stringify(mobHelp))
+  check('[mobile] 弹层宽度贴合屏幕、紧凑且无溢出', mobHelp.within && mobHelp.line && mobHelp.cardW <= 390 && mobHelp.cardH <= 260 && mobHelp.overflow <= 0, JSON.stringify(mobHelp))
   await cdp.shot('v1044-help-mobile.png')
 } catch (e) {
   fail++

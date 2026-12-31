@@ -5473,3 +5473,33 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 桌面端底部播放条从侧栏右沿开始、只铺右侧主区，左侧导航栏全高到底且账号脚可见；折叠/展开时底栏左边界随动（72px / 流式宽度）；主区滚动不被底栏遮挡；移动端行为不变；本地验收 17/17 + 回归 35/35、25/25，单测 217/217，群晖线上资源哈希一致、`gusi-v28` 生效。
+
+## 第八十阶段：快捷键展示由分组大卡片压缩为 1~2 行键帽速查条
+
+### 一句话根因
+快捷键展示（设置页区块与 `?` 速查弹层）沿用 4 组大卡片网格（每组带图标/标题/副标题/多行列表，弹层 760px 宽 + 大徽章 + 副标题 + 页脚），信息密度低、占屏大；实际只需把 12 个按键与作用说清。
+
+### 决策记录
+- 做：
+  1. 数据收敛为 12 项平铺 `SHORTCUT_HINTS`（播放/暂停、下一首、上一首、模式、快退/快进、音量、静音、歌词、队列、下载、快捷键、关闭），方向键合并为单键帽 `← / →`、`↑ / ↓` 仍带双 `data-codes` 参与按压高亮。
+  2. 新渲染 `renderShortcutBar()` 输出 `.kb-line` 自适应换行键帽条；设置页与 `?` 弹层复用同一份。
+  3. `?` 弹层收窄为 `width: min(660px, 94vw)`，去掉副标题、大徽章（42→26px）、页脚与旧分组卡片，仅保留一行标题 + 速查条。
+  4. `sw.js` 缓存版本 `gusi-v28 → gusi-v29`；同步更新 v1044 验收脚本（新增 v1048 验收脚本）。
+- 不做：不改任何按键行为/绑定；不改设置页其它区块；移动端仍为换行 3 行（不裁内容）；不重打 APK、不升 APP 版本号。
+
+### 文件计划
+- [x] `ui/app/assets/app.js`：`SHORTCUT_HINTS` + `renderShortcutBar()`，`flashKeycaps` 选择器改为 `.kb-line`，设置页与 `ensureHelpPanel` 改用新渲染，`HELP_HTML` 精简。
+- [x] `ui/app/assets/app.css`：追加 `GUSI_V1048` 段（`.kb-line/.kb-hint`、紧凑键帽、弹层紧凑尺寸与移动端规则）。
+- [x] `ui/app/sw.js`：`gusi-v28 → gusi-v29`。
+- [x] `tools/preview-v1048.mjs`（新增）+ `tools/preview-v1044.mjs` 旧分组断言改写与版本断言放宽。
+- [x] `android-native/.../V1048ContractTest.kt`（新增 3 项）+ V1045/V1046/V1047 SW 断言同步 `gusi-v29`。
+
+### 验证阶段出口（命令 + 实际输出）
+- `node tools/preview-v1048.mjs` → `SUMMARY pass=17 fail=0`。关键数据：设置页 `hints=12, rows=2, secH=99px`（旧 4 组卡片高度数百 px）、`oldGroups=0`、无横向溢出；`?` 弹层 `card=[310,367,660,127]`（宽 660 / 高 127，旧为 760 宽多行大卡片）、`rows=2`、无副标题/页脚/分组、方向键仍触发 `.keycap.pressed`、Esc 可关；390×844 设置页 3 行 `secH=123`、弹层 `[12,349,366,147]` 贴合视口无溢出。
+- 回归：`node tools/preview-v1044.mjs` → `SUMMARY pass=37 fail=0`（旧分组断言已改写为 12 项速查条，下载副标题版本断言由固定 `v1.0.43` 放宽为 `v1.0.\d+`）；`preview-v1046.mjs` 35/35、`preview-v1047.mjs` 17/17。
+- 截图：`tools/v1048-help-light.png`、`v1048-help-dark.png`（660×127 两行）、`v1048-settings-light.png`（设置区块一行半）、`v1048-settings-mobile.png`、`v1048-help-mobile.png`。
+- Android 单测：`./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → `BUILD SUCCESSFUL`，42 个测试类 220 项全过。
+- 群晖部署：上传 `app.css`（`dd7dfd4f2522`）、`app.js`（`ab2f7262bd6e`）、`sw.js`（`1f21cef284a1`）后 `docker build -t gusi-music:1.0.44 . && docker compose up -d --force-recreate` 成功；线上 `/` 200、`/assets/app.css` 哈希 `dd7dfd4f2522` 含 `GUSI_V1048`、`/assets/app.js` 哈希 `ab2f7262bd6e` 含 `SHORTCUT_HINTS`、`/sw.js` 哈希 `1f21cef284a1` 且为 `gusi-v29`，均与本地一致。
+
+### DoD
+- 设置页与 `?` 弹层快捷键均压缩为 1~2 行键帽速查条（桌面端实测 2 行），`?` 卡片 660×127，按键高亮/Esc 关闭/点击遮罩关闭等既有交互保持；本地验收 17/17 + 回归 37/35/25/17 全过，单测 220/220，群晖线上哈希一致、`gusi-v29` 生效。

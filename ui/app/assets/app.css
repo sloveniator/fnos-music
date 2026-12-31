@@ -2890,3 +2890,38 @@ body.side-collapsed .uc-name { display: none; }
   .sfx-panel, .user-menu { animation: none !important; }
 }
 /* ==== GUSI_V1046_END ==== */
+
+/* ==== GUSI_V1048_BEGIN ==== */
+/* 快捷键速查：从分组大卡片压缩为 1~2 行键帽条（设置页与 ? 弹层共用） */
+.kb-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; min-width: 0; }
+.kb-hint { display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap;
+  font-size: 12px; line-height: 1; color: var(--muted); }
+.kb-hint .kb-keys { gap: 4px; }
+.kb-hint .kb-plus { font-size: 10px; }
+.kb-hint .keycap { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 7px; font-size: 11px;
+  border-bottom-width: 2px; box-shadow: 0 2px 5px var(--shadow), inset 0 1px 0 rgba(255,255,255,.45); }
+.kb-hint .keycap.pressed { transform: translateY(1px); border-bottom-width: 1px; }
+.kb-hint-t { color: var(--muted); }
+.kb-hint:hover .kb-hint-t { color: var(--text); }
+.kb-hint:hover .keycap { color: var(--accent); }
+
+/* ? 弹层：只保留紧凑标题行 + 速查条，去掉副标题/大徽章/页脚 */
+.modal.kb-modal { padding: 12px; }
+.modal-card.kb-card { width: min(660px, 94vw); max-width: 660px; border-radius: 16px; }
+.kb-card-head { padding: 9px 10px 9px 14px; gap: 10px;
+  background: linear-gradient(135deg, var(--accent-soft), transparent 72%); }
+.kb-card-title { gap: 9px; }
+.kb-card-badge { width: 26px; height: 26px; border-radius: 8px; box-shadow: 0 4px 10px var(--accent-ring); }
+.kb-card-badge svg { width: 15px; height: 15px; }
+.kb-card-title b { font-size: 13px; font-weight: 650; }
+.kb-card-body { padding: 10px 14px 12px; max-height: none; overflow: visible; }
+.kb-card-body .kb-line { margin-top: 0; }
+.kb-card-head .iconbtn { min-width: 28px; min-height: 28px; width: 28px; height: 28px; border-radius: 8px; }
+@media (max-width: 720px) {
+  .kb-line { gap: 7px 10px; }
+  .kb-hint { font-size: 11px; gap: 5px; }
+  .kb-hint .keycap { min-width: 22px; height: 22px; padding: 0 6px; font-size: 10.5px; }
+  .kb-card-head { padding: 8px 8px 8px 12px; }
+  .kb-card-body { padding: 9px 12px 11px; }
+}
+/* ==== GUSI_V1048_END ==== */
