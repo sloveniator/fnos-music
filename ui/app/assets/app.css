@@ -3979,14 +3979,15 @@ h2.page { font-weight: 700; letter-spacing: -.01em; }
   }
 }
 
-/* ---------- 2) 全屏播放页：进度条与触控按钮统一为同一磨玻璃、双排并列 ---------- */
-/* 把底部两块控件包进一个统一的玻璃 Dock：进度在上排、传输在下排，材质/边框/投影完全一致 */
+/* ---------- 2) 全屏播放页：进度条与触控按钮统一为同一磨玻璃、单行并列 ---------- */
+/* 底部控件包进统一玻璃 Dock：进度卡在左（弹性伸展）、触控胶囊在右（固定宽），
+   材质/边框/投影/圆角完全一致，同一水平行、垂直居中对齐。 */
 .lf-ctrls {
-  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  display: flex; flex-direction: row; align-items: stretch; gap: 12px;
   padding: 0 clamp(12px, 3vw, 40px) calc(var(--safe-bottom) + 18px);
   background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-/* 进度卡与传输胶囊：同一套磨玻璃 */
+/* 进度卡与触控胶囊：同一套磨玻璃（同层级同材质） */
 .lf-card,
 .lf-btns {
   background: var(--lf-glass-bg);
@@ -3996,15 +3997,16 @@ h2.page { font-weight: 700; letter-spacing: -.01em; }
   backdrop-filter: blur(var(--g-blur-l2)) saturate(var(--g-sat));
   box-shadow: var(--lf-glass-shadow);
 }
-/* 进度卡与传输胶囊：同一宽度（双排并列、左右对齐一致），只统一材质 */
+/* 进度卡：占满剩余宽度（左列），标题+波形进度同行内纵向排布 */
 .lf-card {
-  width: min(620px, 100%); align-self: center;
+  flex: 1 1 auto; min-width: 0; align-self: center;
   padding: 12px 18px 10px; border-radius: 22px;
 }
-/* 传输胶囊：同材质同层级、同宽并列（不再是独立白胶囊，按钮在行内居中） */
+/* 触控胶囊：固定宽度（右列）、按钮不换行、行内垂直居中，与进度卡同层级同高视觉对齐 */
 .lf-btns {
-  width: min(620px, 100%); align-self: center; justify-content: center; margin: 0;
-  padding: 8px 18px; border-radius: 22px; gap: 8px;
+  flex: 0 0 auto; align-self: center; justify-content: center;
+  width: auto; max-width: none; margin: 0;
+  padding: 8px 16px; border-radius: 22px; gap: 6px; flex-wrap: nowrap;
   color: var(--text);
 }
 .lf-btns .icon-btn { color: var(--muted); }
@@ -4027,14 +4029,47 @@ h2.page { font-weight: 700; letter-spacing: -.01em; }
 .lf-dock-eq i { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 50%, #fff), var(--accent)); }
 .lf-card .time { color: var(--muted); }
 
-/* 桌面端双排并列：进度排上、传输排下，左右对齐到同一宽度（HIG 一致对齐） */
+/* 桌面端单行并列：进度卡在左、触控胶囊在右，同一高度垂直居中（HIG 一致对齐） */
 @media (min-width: 901px) {
-  .lf-ctrls { align-items: center; }
+  .lf-ctrls { align-items: center; gap: 14px; padding-right: clamp(12px, 3vw, 40px); }
   .lf-card, .lf-btns { align-self: center; }
-  .lf-btns { transform: none; }
+  .lf-btns { transform: none; gap: 8px; padding: 9px 18px; }
   .lf-btns .icon-btn { width: 46px; height: 46px; }
   .lf-btns .icon-btn.play { width: 60px; height: 60px; }
   .lf-btns .icon-btn.play svg { width: 25px; height: 25px; }
+}
+
+/* 中等屏（681~900px）：仍单行并列，触控胶囊收窄间距与音量条，进度卡弹性压缩，保证不重叠 */
+@media (max-width: 900px) and (min-width: 681px) {
+  .lf-ctrls { gap: 10px; }
+  .lf-card { width: auto; flex: 1 1 auto; min-width: 0; border-radius: 22px; }
+  .lf-btns { width: auto; gap: 4px; padding: 7px 12px; }
+  .lf-btns .icon-btn { width: 40px; height: 40px; }
+  .lf-btns .icon-btn.play { width: 50px; height: 50px; }
+  .lf-btns .icon-btn.play svg { width: 22px; height: 22px; }
+  .lf-btns .vol-wrap input { width: 56px; }
+}
+
+/* 小屏（≤680px）：一行放不下进度条+完整按钮组，降级为上下堆叠（进度卡全宽在上、触控胶囊全宽居中在下），
+   仍保持同一磨玻璃材质与层级，无重叠无溢出 */
+@media (max-width: 680px) {
+  .lf-ctrls { flex-direction: column; align-items: stretch; gap: 10px; }
+  .lf-card { width: 100%; flex: 1 1 auto; border-radius: 22px; }
+  .lf-btns { width: 100%; flex: 0 0 auto; justify-content: center; gap: 4px; padding: 7px 12px; border-radius: 22px; }
+  .lf-btns .icon-btn { width: 40px; height: 40px; }
+  .lf-btns .icon-btn.play { width: 50px; height: 50px; }
+  .lf-btns .icon-btn.play svg { width: 22px; height: 22px; }
+  .lf-btns .vol-wrap input { width: 56px; }
+}
+
+/* 超小屏（≤420px）：触控胶囊精简——隐藏音量滑杆与分隔线，只保留核心按钮 */
+@media (max-width: 420px) {
+  .lf-btns { gap: 2px; padding: 6px 8px; }
+  .lf-btns .lf-sep { display: none; }
+  .lf-btns .vol-wrap input { display: none; }
+  .lf-btns .icon-btn { width: 36px; height: 36px; }
+  .lf-btns .icon-btn.play { width: 44px; height: 44px; }
+  .lf-card { padding: 10px 12px 8px; }
 }
 
 /* ---------- 3) 5 套皮肤：主色 + 辅助色 + 背景氛围（chroma 派生 + 静态令牌） ---------- */

@@ -230,9 +230,9 @@ try {
     const root = getComputedStyle(document.documentElement)
     const order = [...btns.children].map(x => x.id || x.className.split(' ')[0])
     return {
-      card: { w: Math.round(cr.width), bg: cs.backgroundImage.slice(0, 40), bgColor: cs.backgroundColor, blur: cs.backdropFilter, radius: parseFloat(cs.borderRadius), shadow: cs.boxShadow !== 'none' },
+      card: { w: Math.round(cr.width), top: Math.round(cr.top), left: Math.round(cr.left), right: Math.round(cr.right), bg: cs.backgroundImage.slice(0, 40), bgColor: cs.backgroundColor, blur: cs.backdropFilter, radius: parseFloat(cs.borderRadius), shadow: cs.boxShadow !== 'none' },
       head: { title: document.getElementById('lf-dock-title').textContent, eqDisplay: getComputedStyle(document.querySelector('.lf-dock-eq')).display },
-      btns: { w: Math.round(br.width), h: Math.round(br.height), bg: bs.backgroundImage.slice(0, 40), bgColor: bs.backgroundColor, blur: bs.backdropFilter, radius: parseFloat(bs.borderRadius), shadow: bs.boxShadow !== 'none', order },
+      btns: { w: Math.round(br.width), h: Math.round(br.height), top: Math.round(br.top), left: Math.round(br.left), right: Math.round(br.right), bg: bs.backgroundImage.slice(0, 40), bgColor: bs.backgroundColor, blur: bs.backdropFilter, radius: parseFloat(bs.borderRadius), shadow: bs.boxShadow !== 'none', order },
       play: { w: Math.round(pr.width), h: Math.round(pr.height), bg: ps.backgroundImage.slice(0, 120), bgColor: ps.backgroundColor, color: ps.color, onAccent: root.getPropertyValue('--g-on-accent').trim(), shadow: ps.boxShadow !== 'none' },
       wave: { h: Math.round(sr.height), mask: (sks.maskImage || sks.webkitMaskImage || '').slice(0, 60), fillBg: fs.backgroundImage.slice(0, 80), brand: root.getPropertyValue('--g-brand').trim(), knobW: parseInt(ks.width), knobH: parseInt(ks.height), knobTransform: ks.transform },
     }
@@ -243,11 +243,14 @@ try {
     dock.head.title.length > 0 && dock.head.eqDisplay !== 'none' &&
     dock.wave.h === 36 && /data:image\/svg\+xml/.test(dock.wave.mask) && /gradient/.test(dock.wave.fillBg) && dock.wave.brand && /^#/.test(dock.wave.brand) &&
     dock.wave.knobW === 3 && dock.wave.knobH >= 20 && /matrix\(1, 0, 0, 1/.test(dock.wave.knobTransform), JSON.stringify(dock))
-  // v1.0.53：进度卡与传输胶囊统一为同一磨玻璃（同一 blur 强度、同一背景材质、同一视觉层级）
-  check('进度卡与传输胶囊同一磨玻璃层级（同一 blur，双排并列），播放键品牌色实心',
+  // v1.0.53+：进度卡与触控胶囊统一为同一磨玻璃、同一水平行并列（左进度右触控，同一 blur/材质/层级）
+  check('进度卡与触控胶囊同一磨玻璃层级、同一水平行并列（左进度右触控），播放键品牌色实心',
     /blur/.test(dock.card.blur) && /blur/.test(dock.btns.blur) &&
     dock.card.blur === dock.btns.blur && dock.card.bgColor === dock.btns.bgColor &&
-    dock.card.radius === dock.btns.radius && dock.card.w === dock.btns.w && dock.btns.shadow &&
+    dock.card.radius === dock.btns.radius && dock.btns.shadow &&
+    Math.abs(dock.card.top - dock.btns.top) <= 6 &&
+    dock.btns.left >= dock.card.right && dock.btns.right > dock.card.right &&
+    dock.btns.w < dock.card.w &&
     dock.play.w >= 56 && dock.play.w <= 64 && dock.play.h >= 56 && dock.play.h <= 64 && dock.play.shadow &&
     dock.play.bgColor !== 'rgba(0, 0, 0, 0)' &&
     dock.play.onAccent.toLowerCase() === '#ffffff' && dock.play.color === 'rgb(255, 255, 255)' &&

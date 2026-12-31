@@ -45,7 +45,7 @@ class V1051ContractTest {
             css.contains(".lf-sleeve {") && css.contains("rotate(-5.5deg)") &&
                 css.contains("repeating-radial-gradient") && css.contains("conic-gradient(from 18deg") &&
                 css.contains(".lf-disc-inner {") && css.contains(".lf-disc-hub {"))
-        assertTrue("右上角皮肤胶囊带选中对勾，底部波形卡与传输胶囊双排并列",
+        assertTrue("右上角皮肤胶囊带选中对勾，底部波形卡与传输胶囊同一水平行并列",
             css.contains(".lf-skins {") && css.contains(".lf-skin.on::after") &&
                 css.contains(".lf-card {") && css.contains("--lf-wave: url(\"data:image/svg+xml") &&
                 css.contains(".lf-btns {"))

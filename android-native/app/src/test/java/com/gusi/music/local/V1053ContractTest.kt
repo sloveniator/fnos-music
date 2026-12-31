@@ -19,8 +19,10 @@ class V1053ContractTest {
         assertTrue("全屏进度卡与传输胶囊共用同一磨玻璃令牌（同 blur、同背景材质、同边框投影）",
             css.contains(".lf-card,\n.lf-btns {") && css.contains("--lf-glass-bg") &&
                 css.contains("--lf-glass-line") && css.contains("--lf-glass-shadow"))
-        assertTrue("进度卡与传输胶囊同宽并列（双排并列、左右对齐）",
-            css.contains("width: min(620px, 100%); align-self: center; justify-content: center;"))
+        assertTrue("进度卡与传输胶囊同一水平行并列（左进度右触控，同一磨玻璃材质）",
+            css.contains("flex: 1 1 auto; min-width: 0; align-self: center;") &&
+                css.contains("flex: 0 0 auto; align-self: center; justify-content: center;") &&
+                css.contains("display: flex; flex-direction: row; align-items: stretch;"))
         assertTrue("全站卡片/浮层/侧栏/底栏统一到同一玻璃层级令牌",
             css.contains(".card, .fy-card, .fm-card, .set-card, .dl-card, .coll-hero, .bcard, .set-section, .daily-quote {") &&
                 css.contains(".menu, .modal-card, .dialog-box, .queue, .sfx-panel, .user-menu, .help-card, .kb-card, .toast {"))
