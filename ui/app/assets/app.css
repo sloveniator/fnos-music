@@ -342,7 +342,10 @@ h2.page { font-size: 24px; font-weight: 750; letter-spacing: .3px; margin-bottom
 .np-eq { position: absolute; right: -5px; bottom: -5px; width: 22px; height: 22px; border-radius: 8px;
   background: rgba(10,12,19,.92); border: 1px solid var(--line-soft);
   display: flex; align-items: center; justify-content: center; gap: 2.5px; opacity: 0; transition: opacity .2s; }
-.np-eq i { width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--accent), var(--accent2)); }
+.np-eq i { width: 3px; height: 8px; border-radius: 2px; background: linear-gradient(180deg, var(--accent), var(--accent2)); }
+.np-eq i:nth-child(1) { height: 7px; }
+.np-eq i:nth-child(2) { height: 11px; }
+.np-eq i:nth-child(3) { height: 5px; }
 .np-eq.on { opacity: 1; }
 .np-eq.on i:nth-child(1) { animation: eq1 .7s ease-in-out infinite alternate; }
 .np-eq.on i:nth-child(2) { animation: eq2 .5s ease-in-out infinite alternate; }
@@ -3326,6 +3329,16 @@ h2.page { font-weight: 700; letter-spacing: -.01em; }
 .icon-btn { border-radius: 50%; transition: color .16s, background .16s, transform .14s var(--ease-out, ease); }
 .icon-btn:hover { color: var(--text); background: var(--g-panel); box-shadow: inset 0 1px 0 var(--g-spec); }
 .np-cover { border-radius: 13px; box-shadow: 0 10px 24px -12px var(--shadow-strong, var(--g-shadow-tint)), 0 0 0 1px var(--g-glass-line), inset 0 1px 0 var(--g-spec); }
+/* v1.0.50 补丁：封面右下角的「正在播放」均衡器角标。
+   原先三个 i 只有动画关键帧给高度、没有基准高度：减少动效下动画只跑 0.01ms
+   就回落为 0px，角标只剩一颗纯黑圆点。这里补上基准高度，并做成玻璃小徽章。 */
+.np-eq { background: linear-gradient(160deg, rgba(26,32,48,.88), rgba(8,11,20,.92));
+  border-color: rgba(255,255,255,.22); box-shadow: 0 6px 14px -6px rgba(4,8,18,.75), inset 0 1px 0 rgba(255,255,255,.28);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5); }
+.np-eq i { height: 8px; box-shadow: 0 0 6px var(--g-glow); }
+.np-eq i:nth-child(1) { height: 7px; }
+.np-eq i:nth-child(2) { height: 11px; }
+.np-eq i:nth-child(3) { height: 5px; }
 .seek { background: color-mix(in srgb, var(--muted) 26%, transparent); box-shadow: inset 0 1px 2px rgba(15, 23, 42, .10); }
 .seek-fill { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 72%, var(--g-aurora-3)), var(--accent)); box-shadow: 0 0 12px var(--g-glow); }
 .seek-knob { background: #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, .28), 0 0 0 4px var(--g-ring); }
