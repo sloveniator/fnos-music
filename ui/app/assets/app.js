@@ -385,6 +385,29 @@
   function closeDrawer() { $('#sidebar').classList.remove('open'); $('#mask').hidden = true }
   $('#menu-btn').onclick = () => { $('#sidebar').classList.add('open'); $('#mask').hidden = false }
   $('#mask').onclick = closeDrawer
+
+  // ---------------- 侧栏折叠（仅桌面端；移动端抽屉始终完整展开） ----------------
+  const SIDE_COLLAPSED_KEY = 'gusi_sidebar_collapsed'
+  function applySidebarCollapsed(on, persist = true) {
+    const collapsed = !!on
+    document.body.classList.toggle('side-collapsed', collapsed)
+    const btn = $('#side-toggle')
+    if (btn) {
+      const label = collapsed ? '展开侧栏' : '收起侧栏'
+      btn.setAttribute('aria-expanded', String(!collapsed))
+      btn.title = label
+      btn.setAttribute('aria-label', label)
+    }
+    if (persist) { try { localStorage.setItem(SIDE_COLLAPSED_KEY, collapsed ? '1' : '0') } catch {} }
+  }
+  document.querySelectorAll('.nav a').forEach(a => { if (!a.title) a.title = a.textContent.trim() })
+  const sideToggleBtn = $('#side-toggle')
+  if (sideToggleBtn) {
+    sideToggleBtn.onclick = () => applySidebarCollapsed(!document.body.classList.contains('side-collapsed'))
+  }
+  let savedSideCollapsed = false
+  try { savedSideCollapsed = localStorage.getItem(SIDE_COLLAPSED_KEY) === '1' } catch {}
+  applySidebarCollapsed(savedSideCollapsed, false)
   window.addEventListener('hashchange', () => { closeDrawer(); route() })
 
   async function refreshPlaylists() {

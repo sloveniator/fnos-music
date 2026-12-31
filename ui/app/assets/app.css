@@ -2697,3 +2697,49 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .kb-live-dot { animation: none !important; }
 }
 /* ==== GUSI_V1044_WEB_UI_END ==== */
+
+/* ==== GUSI_V1045_SIDEBAR_BEGIN ==== */
+/* 侧栏折叠按钮：桌面端显示在品牌行右侧；移动端抽屉不提供折叠 */
+.side-toggle { display: none; flex: none; width: 28px; height: 28px; margin-left: auto; padding: 0;
+  align-items: center; justify-content: center; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--muted); cursor: pointer;
+  transition: color .16s, background .16s, border-color .16s; }
+.side-toggle svg { width: 17px; height: 17px; transition: transform .22s var(--ease-out, ease); }
+.side-toggle:hover { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-ring); }
+
+/* 侧栏纵向弹性：品牌/下载卡/账号脚固定，导航区在矮视口内滚动而不是把账号脚顶到底栏下面 */
+.sidebar .brand, .sidebar .side-foot { flex-shrink: 0; }
+.nav { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  /* 出血到侧栏边缘：导航激活态竖条在链接左侧 -14px，不能被滚动容器裁掉 */
+  margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px;
+  scrollbar-width: none; overscroll-behavior: contain; }
+.nav::-webkit-scrollbar { width: 0; height: 0; }
+
+@media (min-width: 901px) {
+  .side-toggle { display: inline-flex; }
+  /* 有底栏时把底栏放到壳层下方（而非 fixed 通栏盖住侧栏与主区），侧栏账号脚永远在底栏上方 */
+  body.has-player .shell { height: calc(100% - var(--player-h)); }
+  body.has-player .sidebar { padding-bottom: var(--space-150, 12px); }
+  body.has-player .side-foot { background: none; }
+  body.has-player .main { padding-bottom: var(--space-400, 32px); }
+
+  .sidebar { transition: width .22s var(--ease-out, ease), padding .22s var(--ease-out, ease); }
+  /* 折叠态：72px 图标栏，所有文字收起，底部按钮改为纵向排列保证不溢出 */
+  body.side-collapsed .sidebar { width: 72px; padding-left: 10px; padding-right: 10px; }
+  body.side-collapsed .brand { flex-direction: column; align-items: center; gap: 8px; padding-left: 0; padding-right: 0; }
+  body.side-collapsed .brand span { display: none; }
+  body.side-collapsed .brand img { width: 32px; }
+  body.side-collapsed .side-toggle { margin-left: 0; }
+  body.side-collapsed .side-toggle svg { transform: rotate(180deg); }
+  body.side-collapsed .nav { margin-left: -10px; margin-right: -10px; padding-left: 10px; padding-right: 10px; }
+  body.side-collapsed .nav a { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; font-size: 0; letter-spacing: 0; }
+  body.side-collapsed .nav a svg { width: 20px; height: 20px; }
+  body.side-collapsed .nav a.on::before { display: none; }
+  body.side-collapsed .side-app-dl { justify-content: center; gap: 0; padding: 10px 0; margin-left: 2px; margin-right: 2px; }
+  body.side-collapsed .side-app-dl .sad-text, body.side-collapsed .side-app-dl .sad-go,
+  body.side-collapsed .side-app-dl::before { display: none; }
+  body.side-collapsed .side-foot { flex-direction: column; align-items: center; gap: 8px; padding-left: 0; padding-right: 0; }
+  body.side-collapsed .side-foot #who { display: none; }
+  body.side-collapsed .side-links { flex-direction: column; margin-right: 0; gap: 6px; }
+}
+/* ==== GUSI_V1045_SIDEBAR_END ==== */

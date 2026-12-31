@@ -5349,3 +5349,42 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 古四音乐网页账号 `slceleto` 已可用 `Wcnm1314.00` 登录（旧密码失效、旧会话已清理）；登录名实际为全小写 `slceleto`；未影响其他账号与容器运行。
+
+## 第七十七阶段：网页端侧栏可折叠 + 桌面端底部播放条不再挤占侧栏
+
+### 一句话根因
+1）桌面端 `#player` 是 `position:fixed; left:0; right:0; z-index:40` 的通栏覆盖层，侧栏只靠 `body.has-player .sidebar { padding-bottom: calc(var(--player-h) + 8px) }` 预留空间；`.nav` 没有 `min-height:0`/滚动，视口较矮（或系统缩放使 CSS 视口变矮，如 1280×560）时侧栏「品牌 + 8 项导航 + 下载卡 + 账号脚」固定高度超出剩余空间，`margin-top:auto` 失效，`.side-foot` 被顶到固定底栏下面被遮住（实测 1280×560 时 `foot.bottom=595 > player.y=486`）。
+2）侧栏没有折叠能力：品牌行无收起按钮，无窄栏（rail）样式与持久化，用户无法把左侧标签栏收成图标栏腾出空间。
+
+### 决策记录
+- 做：
+  1. 桌面端（`min-width:901px`）有播放器时把 `#shell` 高度改为 `calc(100% - var(--player-h))`，让底栏位于侧栏/主区下方而非盖上；同步撤掉桌面端给底栏让位的侧栏底部 padding 与主区多余的 bottom padding。移动端（≤900px）保持抽屉与浮层底栏行为不变。
+  2. 侧栏改为可收缩：固定品牌行/下载卡/账号脚，`.nav` 可纵向滚动（`min-height:0; overflow-y:auto`）以适配矮视口；品牌行新增 `#side-toggle`（双左箭头 « 图标，收起后旋转为 »），`body.side-collapsed` 下侧栏收为 72px 图标栏（隐藏品牌字/导航文字/下载卡文案/用户名，底部按钮纵向排列），状态存 `localStorage.gusi_sidebar_collapsed`，仅桌面端生效。
+  3. 导航项补 `title` 提示；`sw.js` 缓存版本 `gusi-v25 → gusi-v26`。
+- 不做：不改移动端抽屉宽度/交互；不改播放器控制逻辑与视觉；不改其它页面与主题；不重打 Android APK / 不升 APP 版本号。
+
+### 文件计划
+- [x] `ui/app/index.html`：品牌行加入 `#side-toggle` 按钮（双箭头 SVG）。
+- [x] `ui/app/assets/app.css`：桌面端 `body.has-player` 的 shell 高度/主区/侧栏 padding 调整；侧栏 `.nav` 可滚动与 `.side-foot` 不收缩；折叠按钮与 `body.side-collapsed` 窄栏样式（桌面媒体查询内，含过渡与 reduced-motion）。
+- [x] `ui/app/assets/app.js`：侧栏折叠状态读写、按钮点击与 aria/title 同步、导航 title 初始化。
+- [x] `ui/app/sw.js`：缓存版本递增。
+- [x] `tools/preview-v1045.mjs`：新增本地验收脚本（1280×860、1280×560 矮视口、1024×768 深色、390×844 移动端；遮挡检测、折叠/持久化/恢复、横向溢出、移动端不受影响）。
+- [x] `android-native/app/src/test/java/com/gusi/music/local/V1045ContractTest.kt`：Web 图标契约里的 SW 版本断言同步 `gusi-v25 → gusi-v26`。
+
+### 实现阶段出口（diff）
+- `ui/app/index.html`：`.brand` 内新增 `button#side-toggle.side-toggle`（双左箭头 SVG，`aria-expanded/aria-controls/title`）。
+- `ui/app/assets/app.css` 末尾新增 `GUSI_V1045_SIDEBAR` 段：基础 `.side-toggle`（移动端 `display:none`）；`.brand/.side-foot` 不收缩、`.nav` `min-height:0; overflow-y:auto` 并向两侧出血 14px 以免裁掉激活态竖条；`@media (min-width:901px)` 内 `body.has-player .shell{height:calc(100% - var(--player-h))}`、桌面端撤掉侧栏给底栏让位的 padding 与主区多余底部留白；`body.side-collapsed` 窄栏 72px（品牌竖排、隐藏文字/副标题/用户名、导航与下载卡图标居中、底部按钮纵向排列），宽度/内边距过渡 0.22s。
+- `ui/app/assets/app.js`：新增 `SIDE_COLLAPSED_KEY='gusi_sidebar_collapsed'`、`applySidebarCollapsed(on, persist)`、`#side-toggle` 点击切换、启动时按 `localStorage` 恢复（仅桌面端样式生效）；导航项自动补 `title`。
+- `ui/app/sw.js`：`CACHE` `gusi-v25 → gusi-v26`。
+- `android-native/.../V1045ContractTest.kt`：SW 断言更新为 `gusi-v26`；其余生产文件、Android 代码与版本号（1.0.44 / code 45）、APK 均未改。
+- `tools/preview-v1045.mjs`（新增）+ 截图 `tools/v1045-expanded-light.png`、`v1045-short-560.png`、`v1045-collapsed-light.png`、`v1045-expanded-dark-1024.png`、`v1045-mobile.png`。
+
+### 验证阶段出口（命令 + 实际输出）
+- 修复前基线：`node tools/preview-v1045.mjs` → 1280×560 时 `foot.bottom=595 > player.y=486`（复现遮挡）；无折叠按钮；`SUMMARY pass=11 fail=4`。
+- 修复后：`node tools/preview-v1045.mjs` → `SUMMARY pass=25 fail=0`。关键数据：1280×860 `shell.h=777`、`foot.bottom=765 < player.y=777`；1280×560 `shell.h=486`、`foot.bottom=474`、`.nav` `scrollH=376 / clientH=255 / overflow=auto`；折叠后侧栏 `w=72`、`stored=1`、品牌字 `display:none`、nav `fontSize=0px`、下载副标题宽 0，两枚底部按钮 `14..58` 纵向完整落在窄栏内，刷新后保持折叠、再次点击恢复 `w=252 / stored=0`；1024×768 `foot.bottom=677 < player.y=689`；390×844 折叠按钮隐藏、底栏 `x=8 w=374` 仍为全宽浮层、无横向溢出。
+- 截图核对：`v1045-short-560.png` 账号行在底栏上方且导航可滚动；`v1045-collapsed-light.png` 为 72px 纯图标栏；`v1045-expanded-light.png`/`v1045-mobile.png` 主区与移动端布局无异常。
+- 单测：`./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → 首轮 1 项失败（`V1045ContractTest` 旧断言 `gusi-v25`）已按根因更新，重跑 `BUILD SUCCESSFUL`、210/210 通过。
+- 群晖：同步 `ui/app/{index.html,sw.js,assets/{app.css,app.js}}` 后 `docker build -t gusi-music:1.0.44 . && docker compose up -d --force-recreate` → `Successfully tagged gusi-music:1.0.44`、容器 `Started`；线上 `/` 200 17435B、`/sw.js` 200 1814B、`/assets/app.css` 200 168047B、`/assets/app.js` 200 242466B，四者 SHA-256 前 10 位与本地一致（`4aeb1d681c`/`7880b2168f`/`9411a346c2`/`875ba5ae71`）；线上 `sw.js` 为 `gusi-v26`，`app.css` 含 `GUSI_V1045_SIDEBAR_BEGIN`，首页含 `side-toggle`；`/admin/`、`/api/app/latest`、`/api/quotes/daily` 均 200。
+
+### DoD
+- 矮视口（1280×560）与常规桌面（1280×860、1024×768）下侧栏账号脚与按钮均位于底栏上方、不再被遮挡；侧栏可用品牌行 `«` 按钮收成 72px 图标栏并用 `»` 展开，状态持久化、刷新后保持；移动端底栏与抽屉行为不变；本地验收 25/25、单测 210/210 通过，群晖线上资源哈希一致、`gusi-v26` 生效。

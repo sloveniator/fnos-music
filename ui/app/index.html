@@ -60,7 +60,11 @@
   <!-- 应用壳 -->
   <div id="shell" class="shell" hidden>
     <aside id="sidebar" class="sidebar">
-      <div class="brand"><img src="assets/icon.png" alt=""><span>古四音乐</span></div>
+      <div class="brand"><img src="assets/icon.png" alt=""><span>古四音乐</span>
+        <button type="button" id="side-toggle" class="side-toggle" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true" aria-controls="sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 6.5 8 12l5.5 5.5"/><path d="M19 6.5 13.5 12 19 17.5"/></svg>
+        </button>
+      </div>
       <nav class="nav">
         <a href="#/home" data-nav="home"><svg viewBox="0 0 24 24"><path d="M3 10.8 12 3l9 7.8"/><path d="M5.5 9.6V21h13V9.6"/><path d="M10 21v-6h4v6"/></svg>首页</a>
         <a href="#/albums" data-nav="albums"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.1"/><path d="M12 8.9v6.2M7.5 11.6l9 2.6M7.5 14.2l9-2.6"/></svg>歌单</a>
