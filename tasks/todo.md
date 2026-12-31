@@ -5436,5 +5436,7 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 - 账号改名（群晖）：停容器 → 备份 `/volume1/docker/music/backup-account-rename-20261231`（gusi.db/-wal/-shm）→ SQLite 事务更新 `accounts`、`user_list_state`、`tenant_libraries`（settings 目录同步 `/data/data/library/Slceleto`）、`listen_events` 等全部 `user_name` → 目录 `users/slceleto_9c388f → Slceleto_2b7067`、`libraries/slceleto → Slceleto`、`library/slceleto → Slceleto` → 启动容器。线上 `POST /web/login`：`Slceleto` 200 返回 token，`slceleto` 401；`/web/me` 返回 `Slceleto`；`/web/api/love-ids` 200、`/web/api/quota` 200（1GB 名义）、`/web/api/downloads/dir` 200（`/data/data/library/Slceleto`）。
 - 群晖部署：同步 6 个静态文件（本地/线上 SHA-256 前 12 位一致：首页 `2f4b5efd722d`、`sw.js` `9a208be815fc`、`app.css` `f28cb7118f72`、`app.js` `0fb704ef8558`、`/admin/` `f7b3101d880d`、`admin.js` `956a342275ea`）；`docker build -t gusi-music:1.0.44 . && docker compose up -d --force-recreate` 成功；线上 `/sw.js` 为 `gusi-v27`，`app.css` 含 `GUSI_V1046_BEGIN`，首页含 `user-chip`/`btn-sfx`，`/admin/` 含 `btn-reg-import-all`；`/`、`/admin/`、`/api/app/latest`、`/api/quotes/daily` 均 200。
 
+- GitHub 推送：本机 `credential.helper=manager` 因仓库存在 `x-access-token`/`oauth2` 两个账号而在非交互下弹选择失败；改由推送地址带 `x-access-token@` 指定账号，经 VPS SOCKS 隧道 `tools/git-push-via-proxy.py` 推送 `7274c63..ca87a35 android-native`，远端 `get_commit` 核验 SHA `ca87a3529ac7d2b768f7003b1107c1243d20c54a` 与本地 HEAD 一致。
+
 ### DoD
 - 歌单未出时呈现卡片级骨架与加载指示；设置导航为齿轮；左侧/右侧无独立退出按钮，点击或右击头像菜单可退出；喜欢键位于模式键左侧（底栏与全屏一致）；网页端可用 8 预设 + 5 频段音效并持久化；后台可一键导入全部第三方音源；线上账号改名 `Slceleto` 且旧名失效、数据与目录完整迁移；本地验收 35/35、单测 214/214、线上资源哈希一致。
