@@ -21,18 +21,31 @@
   // 皮肤（v1.0.30）：仅覆盖品牌主色，浅/深色仍由 prefers-color-scheme 自动决定
   const SKINS = [
     { id: 'teal', name: '青绿', swatch: '#00695C' },
-    { id: 'blue', name: '谷歌蓝', swatch: '#175CD3' },
+    { id: 'blue', name: '谷歌蓝', swatch: '#1A73E8' },
     { id: 'indigo', name: '靛紫', swatch: '#3949AB' },
     { id: 'rose', name: '玫瑰', swatch: '#B3265A' },
     { id: 'amber', name: '琥珀', swatch: '#8A4B00' },
   ]
+  // 默认主题：谷歌蓝（v1.0.44）。旧版本把默认 teal 写进了 gusi_skin，无法区分是否用户主动选择，
+  // 因此升级后首次读取时把「未设置或 teal」一次性迁移到 Google Blue，此后完全尊重用户的选择。
+  const DEFAULT_SKIN = 'blue'
+  const SKIN_MIGRATED = 'gusi_skin_default_v2'
+  const readStoredSkin = () => {
+    const raw = localStorage.getItem('gusi_skin')
+    let id = SKINS.some(s => s.id === raw) ? raw : ''
+    if (!localStorage.getItem(SKIN_MIGRATED)) {
+      localStorage.setItem(SKIN_MIGRATED, '1')
+      if (!id || id === 'teal') id = DEFAULT_SKIN
+    }
+    return id || DEFAULT_SKIN
+  }
   const applySkin = (id) => {
-    const valid = SKINS.some(s => s.id === id) ? id : 'teal'
+    const valid = SKINS.some(s => s.id === id) ? id : DEFAULT_SKIN
     if (valid === 'teal') delete document.documentElement.dataset.skin
     else document.documentElement.dataset.skin = valid
     localStorage.setItem('gusi_skin', valid)
   }
-  applySkin(localStorage.getItem('gusi_skin') || 'teal')
+  applySkin(readStoredSkin())
 
   const el = (tag, cls, text) => {
     const n = document.createElement(tag)
@@ -3822,6 +3835,95 @@ kuwo.cn/playlist_detail/280301309</pre>
     }
   }
 
+  // ---------------- 快捷键（设置页与 ? 速查弹层共用同一份数据） ----------------
+  const SHORTCUT_GROUPS = [
+    {
+      id: 'play', title: '播放控制', note: '节奏由你掌控',
+      icon: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg>',
+      items: [
+        { keys: [['Space', ['Space']]], desc: '播放 / 暂停' },
+        { keys: [['N', ['KeyN']]], desc: '下一首' },
+        { keys: [['P', ['KeyP']]], desc: '上一首' },
+        { keys: [['S', ['KeyS']]], desc: '切换播放模式' },
+      ],
+    },
+    {
+      id: 'sound', title: '进度与音量', note: '精确调到刚刚好',
+      icon: '<svg viewBox="0 0 24 24"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.2 6.5a8 8 0 0 1 0 11"/></svg>',
+      items: [
+        { keys: [['←', ['ArrowLeft']]], desc: '快退 5 秒' },
+        { keys: [['→', ['ArrowRight']]], desc: '快进 5 秒' },
+        { keys: [['↑', ['ArrowUp']]], desc: '音量 +5' },
+        { keys: [['↓', ['ArrowDown']]], desc: '音量 −5' },
+        { keys: [['M', ['KeyM']]], desc: '静音开关' },
+      ],
+    },
+    {
+      id: 'view', title: '浏览与工具', note: '常用面板一键直达',
+      icon: '<svg viewBox="0 0 24 24"><path d="M6.5 5.5h11M6.5 9.5h11M6.5 13.5H13"/><path d="M15 15.5v-4.8a2.8 2.8 0 1 0 1.8 2.6"/></svg>',
+      items: [
+        { keys: [['L', ['KeyL']]], desc: '歌词全屏' },
+        { keys: [['Q', ['KeyQ']]], desc: '播放队列' },
+        { keys: [['D', ['KeyD']]], desc: '下载当前曲目' },
+      ],
+    },
+    {
+      id: 'help', title: '速查助手', note: '需要时随时呼出',
+      icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1.1.9-1.1 1.6v.4"/><circle cx="12" cy="16.9" r=".6" fill="currentColor" stroke="none"/></svg>',
+      items: [
+        { keys: [['Shift', ['ShiftLeft', 'ShiftRight']], ['?', ['Slash']]], desc: '打开快捷键面板' },
+        { keys: [['Esc', ['Escape']]], desc: '关闭面板 / 退出全屏页' },
+      ],
+    },
+  ]
+
+  function renderKeycaps(keys) {
+    const wrap = el('span', 'kb-keys')
+    keys.forEach(([label, codes], i) => {
+      if (i) wrap.appendChild(el('span', 'kb-plus', '+'))
+      const cap = el('kbd', 'keycap', label)
+      cap.dataset.codes = codes.join(' ')
+      wrap.appendChild(cap)
+    })
+    return wrap
+  }
+
+  function renderShortcutGroups() {
+    const box = el('div', 'kb-groups')
+    for (const g of SHORTCUT_GROUPS) {
+      const card = el('section', 'kb-group')
+      card.dataset.group = g.id
+      const head = el('header', 'kb-group-head')
+      const ico = el('span', 'kb-group-ico')
+      ico.innerHTML = g.icon
+      head.appendChild(ico)
+      head.appendChild(el('span', 'kb-group-name', g.title))
+      head.appendChild(el('span', 'kb-group-note', g.note))
+      card.appendChild(head)
+      const list = el('div', 'kb-list')
+      for (const it of g.items) {
+        const row = el('div', 'kb-item')
+        row.appendChild(renderKeycaps(it.keys))
+        row.appendChild(el('span', 'kb-desc', it.desc))
+        list.appendChild(row)
+      }
+      card.appendChild(list)
+      box.appendChild(card)
+    }
+    return box
+  }
+
+  // 真实按键按下时，页面里的键帽同步“陷下去”（设置页与 ? 弹层都生效）
+  function flashKeycaps(e) {
+    if (e.repeat || !e.code) return
+    document.querySelectorAll('.kb-groups .keycap[data-codes]').forEach((cap) => {
+      if ((cap.dataset.codes || '').split(' ').indexOf(e.code) < 0) return
+      cap.classList.add('pressed')
+      clearTimeout(cap._pt)
+      cap._pt = setTimeout(() => cap.classList.remove('pressed'), 180)
+    })
+  }
+
   routes.settings = async () => {
     setActiveNav('settings')
     const v = $('#view')
@@ -3834,7 +3936,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     skinSec.appendChild(el('h3', 'set-sec-h', '外观与皮肤'))
     skinSec.appendChild(el('p', 'set-hint', '浅色与深色随系统自动切换；皮肤只改变主色调。'))
     const swatches = el('div', 'skin-swatches')
-    const currentSkin = localStorage.getItem('gusi_skin') || 'teal'
+    const currentSkin = localStorage.getItem('gusi_skin') || DEFAULT_SKIN
     SKINS.forEach(s => {
       const btn = el('button', 'skin-swatch' + (s.id === currentSkin ? ' on' : ''))
       btn.style.setProperty('--swatch', s.swatch)
@@ -4054,24 +4156,19 @@ kuwo.cn/playlist_detail/280301309</pre>
     acctSec.appendChild(acctGrid)
     v.appendChild(acctSec)
 
-    // 键盘快捷键提示
+    // 键盘快捷键（与 ? 速查弹层共用同一份数据，不再两处硬编码）
     const kbSec = el('section', 'set-section')
-    kbSec.appendChild(el('h3', 'set-sec-h', '键盘快捷键'))
-    const kbHint = el('div', 'set-kb-hint')
-    const kbs = [
-      ['Space', '播放/暂停'], ['← →', '快退/快进 5 秒'],
-      ['↑ ↓', '音量 ±5'], ['N / P', '下一首/上一首'],
-      ['L', '歌词全屏'], ['Q', '播放队列'],
-      ['S', '播放模式'], ['M', '静音'],
-      ['D', '下载当前曲目'], ['?', '快捷键面板'],
-    ]
-    for (const [k, desc] of kbs) {
-      const r = el('div', 'set-kb-row')
-      r.appendChild(el('kbd', null, k))
-      r.appendChild(el('span', null, desc))
-      kbHint.appendChild(r)
-    }
-    kbSec.appendChild(kbHint)
+    const kbHead = el('div', 'kb-sec-head')
+    kbHead.appendChild(el('h3', 'set-sec-h', '键盘快捷键'))
+    const kbTip = el('span', 'kb-sec-tip')
+    kbTip.appendChild(document.createTextNode('按 '))
+    const tipCap = el('kbd', 'keycap mini', '?')
+    tipCap.dataset.codes = 'Slash'
+    kbTip.appendChild(tipCap)
+    kbTip.appendChild(document.createTextNode(' 随时呼出速查面板'))
+    kbHead.appendChild(kbTip)
+    kbSec.appendChild(kbHead)
+    kbSec.appendChild(renderShortcutGroups())
     v.appendChild(kbSec)
   }
 
@@ -4154,32 +4251,28 @@ kuwo.cn/playlist_detail/280301309</pre>
     setVolume(v / 100)
   }
   const HELP_HTML = '' +
-    '<div id="help-panel" class="modal" hidden><div class="modal-card help-card">' +
-    '<div class="modal-head"><span>键盘快捷键</span><button id="help-close" class="iconbtn">×</button></div>' +
-    '<div class="hp-grid">' +
-    '<div><span class="kbd">Space</span><span>播放 / 暂停</span></div>' +
-    '<div><span class="kbd">←</span><span>快退 5 秒</span></div>' +
-    '<div><span class="kbd">→</span><span>快进 5 秒</span></div>' +
-    '<div><span class="kbd">↑</span><span>音量 +5</span></div>' +
-    '<div><span class="kbd">↓</span><span>音量 −5</span></div>' +
-    '<div><span class="kbd">N</span><span>下一首</span></div>' +
-    '<div><span class="kbd">P</span><span>上一首</span></div>' +
-    '<div><span class="kbd">L</span><span>歌词全屏</span></div>' +
-    '<div><span class="kbd">Q</span><span>播放队列</span></div>' +
-    '<div><span class="kbd">S</span><span>播放模式（顺序/单曲/随机）</span></div>' +
-    '<div><span class="kbd">M</span><span>静音开关</span></div>' +
-    '<div><span class="kbd">D</span><span>下载当前曲目</span></div>' +
-    '<div><span class="kbd">?</span><span>本面板</span></div>' +
-    '<div><span class="kbd">Esc</span><span>关闭面板</span></div>' +
-    '</div></div></div>'
+    '<div id="help-panel" class="modal kb-modal" hidden><div class="modal-card kb-card" role="dialog" aria-modal="true" aria-label="键盘快捷键">' +
+    '<div class="kb-card-head">' +
+    '<div class="kb-card-title"><span class="kb-card-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.8" y="6" width="18.4" height="12" rx="2.6"/><path d="M6.5 9.6h.01M10 9.6h.01M13.5 9.6h.01M17 9.6h.01M8.2 13.4h7.6"/></svg></span>' +
+    '<div><b>键盘快捷键</b><span class="kb-card-sub">一键控场，像 DJ 一样操作古四音乐</span></div></div>' +
+    '<button id="help-close" class="iconbtn" title="关闭（Esc）">×</button></div>' +
+    '<div class="kb-card-body" id="help-groups"></div>' +
+    '<div class="kb-card-foot"><span class="kb-foot-hint"><i class="kb-live-dot"></i>按下对应按键，键帽会同步亮起</span>' +
+    '<span class="kb-foot-esc">按 <kbd class="keycap mini" data-codes="Escape">Esc</kbd> 关闭</span></div>' +
+    '</div></div>'
   let helpBound = false
   function ensureHelpPanel() {
     if (document.getElementById('help-panel')) return
     const holder = el('div')
     holder.innerHTML = HELP_HTML
     document.body.appendChild(holder.firstElementChild)
+    const groups = document.getElementById('help-groups')
+    if (groups) groups.appendChild(renderShortcutGroups())
+    const panel = document.getElementById('help-panel')
     const close = document.getElementById('help-close')
-    if (close) close.onclick = () => { $('#help-panel').hidden = true }
+    if (close) close.onclick = () => { panel.hidden = true }
+    // 点遮罩空白处也能关
+    if (panel) panel.addEventListener('click', (e) => { if (e.target === panel) panel.hidden = true })
   }
   function toggleHelp() {
     ensureHelpPanel()
@@ -4193,6 +4286,7 @@ kuwo.cn/playlist_detail/280301309</pre>
         if (e.code === 'Escape') t.blur()
         return
       }
+      flashKeycaps(e)
       const seekBy = (s) => {
         const a = player.audio
         if (a && a.duration) a.currentTime = Math.max(0, Math.min(a.duration - 0.1, a.currentTime + s))
@@ -5130,6 +5224,20 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
     }
   }
+  // 侧栏下载卡片副标题：从免登录版本清单读取版本与体积，失败保留占位文案
+  async function hydrateAppDownloadSub() {
+    const sub = document.getElementById('side-app-dl-sub')
+    if (!sub) return
+    try {
+      const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' })
+      if (!r.ok) return
+      const j = await r.json()
+      if (!j || !j.versionName) return
+      const size = j.size ? ' · ' + (j.size / 1048576).toFixed(1) + ' MB' : ''
+      sub.textContent = 'v' + j.versionName + size
+    } catch (_) { /* 离线时保留占位文案 */ }
+  }
   bindGlobalKeys()
+  hydrateAppDownloadSub()
   boot()
 })()

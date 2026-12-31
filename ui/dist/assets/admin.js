@@ -12,7 +12,7 @@ const $$ = (s) => Array.from(document.querySelectorAll(s))
 
 // 皮肤（v1.0.30）：与消费者端共享 localStorage gusi_skin，浅/深色仍由系统自动切换
 ;(function () {
-  const s = localStorage.getItem('gusi_skin') || 'teal'
+  const s = localStorage.getItem('gusi_skin') || 'blue'
   if (['blue', 'indigo', 'rose', 'amber'].includes(s)) document.documentElement.dataset.skin = s
 })()
 
