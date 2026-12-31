@@ -495,35 +495,35 @@ h2.page { font-size: 24px; font-weight: 750; letter-spacing: .3px; margin-bottom
   padding: 24px; overflow: hidden; }
 .lf-disc { position: relative; width: min(360px, 68vh); height: min(360px, 68vh);
   border-radius: 50%;
-  background:
-    radial-gradient(circle at center, var(--bg) 0 22%, var(--bg) 22% 24%,
-      var(--bg) 24% 30%, var(--bg) 30% 32%,
-      #131722 32% 62%, var(--bg) 62% 66%,
-      var(--bg) 66% 100%);
+  background: var(--card, #131722);
   box-shadow:
     0 30px 60px var(--scrim),
-    inset 0 0 40px var(--scrim),
+    inset 0 0 38px rgba(6, 9, 16, .5),
     0 0 0 1px var(--fill);
-  animation: lf-spin 22s linear infinite;
-  animation-play-state: paused;
+  /* v1049：旋转改由 JS requestAnimationFrame 驱动（见 app.js syncDiscSpin），
+     不再依赖 CSS animation —— 系统「减少动态效果」/省电模式无法把它停掉。 */
+  animation: none;
+  transform: rotate(0deg);
   will-change: transform; }
-.lf-disc.playing { animation-play-state: running; }
-@keyframes lf-spin { from { transform: rotate(0deg) } to { transform: rotate(360deg) } }
-
-/* 唱片内圈：内嵌封面（作为 CD 中央的方形小贴纸，视觉上保留 CD 结构） */
-.lf-disc-inner { position: absolute; left: 50%; top: 50%;
-  width: 22%; height: 22%; transform: translate(-50%, -50%);
+/* 唱片正面：整张专辑封面铺满圆盘（旧版只在正中嵌 22% 小贴纸，远看就是个空白大圆盘） */
+.lf-disc-inner { position: absolute; inset: 0; width: 100%; height: 100%;
   border-radius: 50%; overflow: hidden;
-  background: var(--bg); border: 2px solid var(--fill);
-  box-shadow: inset 0 0 6px var(--scrim); }
-.lf-disc-inner img { width: 100%; height: 100%; object-fit: cover; }
-/* CD 中心黑色小孔 */
-.lf-disc-hub { position: absolute; left: 50%; top: 50%;
-  width: 6%; height: 6%; transform: translate(-50%, -50%);
-  background: var(--bg); border-radius: 50%;
-  box-shadow: inset 0 0 2px var(--scrim); }
+  background: var(--bg); }
+.lf-disc-inner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 黑胶外圈 + 高光：压在封面之上，保留「转盘/唱片」质感又不挡封面主体 */
+.lf-disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0 74%, rgba(6,9,16,.22) 87%, rgba(6,9,16,.58) 100%),
+    linear-gradient(138deg, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 40%);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+/* CD 中心小孔 */
+.lf-disc-hub { position: absolute; left: 50%; top: 50%; z-index: 2;
+  width: 7%; height: 7%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #0a0d14 0 46%, #1d2433 47% 100%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.18), inset 0 0 4px rgba(0,0,0,.6); }
 /* CD 反光层（跟着旋转，制造"转盘反光"感觉） */
-.lf-disc-label { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+.lf-disc-label { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: .45;
   background: conic-gradient(from 0deg,
     var(--fill) 0deg,
     var(--fill) 40deg,
@@ -998,7 +998,7 @@ img.ph {
   box-shadow: 0 0 10px var(--accent-ring); }
 @media (prefers-reduced-motion: reduce) {
   .lf-bg, .lf-disc-wrap::before { animation: none; }
-  .lf-disc { animation-duration: 60s; }
+  /* 转盘不在这里停：由 JS rAF 驱动，系统减少动效时依旧持续旋转 */
 }
 
 /* 首页统计条（专辑/歌手/全部歌曲/我喜欢）已下线，相关样式一并移除 */
@@ -2925,3 +2925,38 @@ body.side-collapsed .uc-name { display: none; }
   .kb-card-body { padding: 9px 12px 11px; }
 }
 /* ==== GUSI_V1048_END ==== */
+
+
+/* ==== GUSI_V1049_BEGIN ==== */
+/* 1) 底栏右侧按钮（音效/歌词/音量）：尺寸与中间控制区一致，歌词图标重绘、喇叭放大 */
+@media (min-width: 901px) {
+  #player .right .icon-btn { width: 44px; height: 44px; }
+  #player .right .icon-btn svg { width: 21px; height: 21px; }
+  #player #btn-lyric svg { width: 21px; height: 21px; }
+  #player #vol-ico svg { width: 24px; height: 24px; }
+  #lf-vol-ico svg { width: 24px; height: 24px; }
+}
+@media (max-width: 900px) {
+  #player #vol-ico svg { width: 21px; height: 21px; }
+  #lf-vol-ico svg { width: 21px; height: 21px; }
+}
+#player #btn-lyric svg, #player #vol-ico svg { stroke-width: 1.9; shape-rendering: geometricPrecision; }
+
+/* 2) FM 电台：新鲜/熟悉/推荐三模式放大置顶，其余场景卡保持 144×96 原网格 */
+.fm-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 14px; margin-bottom: 16px; }
+.fm-card.fm-feat { width: auto; height: 124px; padding: 16px 16px 18px; gap: 7px; justify-content: center;
+  border-radius: calc(var(--radius) + 2px); }
+.fm-card.fm-feat .fm-nm { font-size: 17px; font-weight: 650; }
+.fm-card.fm-feat .fm-ds { font-size: 12.5px; }
+.fm-card.fm-feat .fm-tag { font-size: 11px; padding: 3px 9px; }
+.fm-card.fm-feat .fm-playing { top: 12px; right: 12px; font-size: 11px; padding: 3px 8px; }
+.fm-card.fm-feat.on .fm-nm { padding-right: 60px; }
+@media (max-width: 720px) {
+  .fm-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .fm-card.fm-feat { height: 108px; padding: 13px 13px 15px; }
+  .fm-card.fm-feat .fm-nm { font-size: 15px; }
+  .fm-card.fm-feat .fm-ds { font-size: 11.5px; }
+  /* 3 张卡在 2 列里：第 3 张铺满一行，避免半行空缺 */
+  .fm-feature-grid .fm-card.fm-feat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* ==== GUSI_V1049_END ==== */

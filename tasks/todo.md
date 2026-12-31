@@ -5503,3 +5503,35 @@ v1.0.44 的生产代码、图标、发布包与清单已全部落在提交 `9d3c
 
 ### DoD
 - 设置页与 `?` 弹层快捷键均压缩为 1~2 行键帽速查条（桌面端实测 2 行），`?` 卡片 660×127，按键高亮/Esc 关闭/点击遮罩关闭等既有交互保持；本地验收 17/17 + 回归 37/35/25/17 全过，单测 220/220，群晖线上哈希一致、`gusi-v29` 生效。
+
+## 第八十一阶段：底栏歌词/音量按钮一致化、FM 三模式大卡重排、全屏转盘显示封面并恒转（v1049）
+
+### 一句话根因
+1）底栏右侧 `#btn-lyric/#btn-sfx/#vol-ico` 只被设计层 `min-width:44px` 撑到 44×44，SVG 仍是 19px（中间控制区 21px）；歌词图标手绘曲线在小尺寸下发虚，喇叭图标路径偏窄显得小。
+2）全屏转盘 `.lf-disc-inner` 仅占 22%，只在圆盘正中嵌一张小贴纸，其余是暗色径向渐变——远看就是一个没有封面的空白大圆盘；且转盘靠 CSS `animation: lf-spin`，被全局 `@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; animation-iteration-count: 1 !important } }` 直接压停。
+3）FM 三模式（fresh/fm/familiar）与普通场景卡同为 144×96 一起混排，没有层级。
+
+### 决策记录
+- 做：
+  1. 桌面端（≥901px）`#player .right .icon-btn` 统一 44×44、SVG 21px（与 `.ctrls` 一致）；重绘歌词图标为 5 条整格路径（三行歌词 + 音符杆/符尾/符头），`#vol-ico`/`#lf-vol-ico` 改三路径双声波并把 SVG 放大到 24px（移动端 21px）；均加 `shape-rendering: geometricPrecision`。
+  2. 全屏转盘：`.lf-disc-inner` 改为 `inset:0; 100%×100%` 整张封面铺满圆盘（`object-fit:cover`），叠加黑胶外圈/高光 `::after` 与 7% 中心孔；去掉 `@keyframes lf-spin` 与 reduced-motion 的 60s 慢放；旋转改由 JS `requestAnimationFrame` 写 `transform: rotate()`（22s/圈，暂停停在当前角度），`window.__discSpin` 供验收探针。
+  3. FM 页：`FM_FEATURED_KEYS=['fresh','fm','familiar']` 单独成 `.fm-feature-grid`（220×124 大卡、17px 标题）置顶，其余场景卡保持原 `.fm-grid` 144×96；≤720px 大卡两列，第 3 张整行。
+  4. `sw.js` 缓存版本 `gusi-v29 → gusi-v30`；新增 `preview-v1049.mjs`。
+- 不做：不改播放逻辑/队列/音效面板；不改其它底栏或设置页按钮；FM 大卡仍为纯文字（不恢复上游纯白 pic）；不重打 APK / 不升 APP 版本号。
+
+### 文件计划
+- [x] `ui/app/index.html`：重绘 `#btn-lyric`、`#vol-ico`、`#lf-vol-ico` 的 SVG。
+- [x] `ui/app/assets/app.js`：FM 分区重排（`FM_FEATURED_KEYS`/`fmCard(ch,{feat})`）；`DISC_SPEED`/`discFrame`/`syncDiscSpin` 与 `setPlayIcon` 接入、`window.__discSpin` 探针。
+- [x] `ui/app/assets/app.css`：转盘整面封面与静态化、`GUSI_V1049`（底栏右侧按钮/喇叭放大、FM 大卡与移动端排布）。
+- [x] `ui/app/sw.js`：`gusi-v29 → gusi-v30`。
+- [x] `tools/preview-v1049.mjs`（新增）+ `android-native/.../V1049ContractTest.kt`（新增 4 项）与既有 SW 断言同步。
+
+### 验证阶段出口（命令 + 实际输出）
+- `node tools/preview-v1049.mjs` → `SUMMARY pass=18 fail=0`。关键数据：底栏右侧三键均 `44×44`，图标中心偏移 `0`，sfx/lyric 图标 `21px` 同描边 `1.9px`，喇叭 `24px` 三路径；FM `featKeys=fresh,fm,familiar` 三张 `220×124`、标题 `17px`，其它 5 张 `144×96`、标题 `14px`、网格间距 16px、无溢出；全屏 `disc=360 inner=360 img=360 hub=25 animName=none`；`prefers-reduced-motion: reduce` 下 1s 内转角 `0 → 16.36°`（`transform: rotate(16.36deg)`，`playing` 类生效），暂停后角度停在 `22.36°` 不再变化；390×844 FM 大卡 `[174×108, 174×108, 358×108]`（两列 + 第三张整行）无溢出。
+- 回归：`preview-v1044.mjs` 37/37、`v1046` 35/35、`v1047` 17/17、`v1048` 17/17。
+- 截图：`tools/v1049-player-right.png`、`v1049-fm-desktop.png`、`v1049-fm-mobile.png`、`v1049-fullscreen-light.png`（整张专辑封面转盘）、`v1049-fullscreen-reduced.png`。
+- Android 单测：`./gradlew testDebugUnitTest --no-daemon --console=plain --rerun-tasks --max-workers=1` → `BUILD SUCCESSFUL`，43 个测试类 224 项全过。
+- 群晖部署：上传 `index.html`（`4acbe2aab800`）、`app.css`（`1fff20d22e49`）、`app.js`（`34574e9f399b`）、`sw.js`（`490567088261`）后重建 `gusi-music:1.0.44` 并 `--force-recreate` 成功；线上四个资源哈希与本地一致，`/sw.js` 为 `gusi-v30`，`app.css` 含 `GUSI_V1049`/`fm-feature-grid`，`app.js` 含 `syncDiscSpin`/`FM_FEATURED_KEYS`，首页含新歌词图标路径。
+
+### DoD
+- 底栏歌词/音量/音效按钮外框一致、图标清晰度一致，喇叭明显放大；FM 新鲜/熟悉/推荐三模式为置顶大卡、其余保持原尺寸且重排后不错位（桌面/移动端均无溢出）；全屏转盘整面显示专辑封面并始终旋转（含系统减少动效/省电场景），暂停即停；本地验收 18/18 + 回归全过、单测 224/224，群晖线上哈希一致、`gusi-v30` 生效。

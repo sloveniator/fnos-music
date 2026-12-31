@@ -82,6 +82,6 @@ class V1046ContractTest {
             adminJs.contains("btn-reg-import-all") && adminJs.contains("source-registries/apply") &&
                 adminJs.contains("enable: true"))
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v29", sw.contains("gusi-v29"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v30", sw.contains("gusi-v30"))
     }
 }

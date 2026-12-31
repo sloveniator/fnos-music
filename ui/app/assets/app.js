@@ -3882,8 +3882,9 @@ kuwo.cn/playlist_detail/280301309</pre>
    * 压成了白底，深色卡片上就是一块白方块（不是代理挂了、也不是 CORS，直连上游同样是白的）。
    * 所以这里不渲染头像；哪天觉得卡片太素，先换内容源，别把 pic 加回来。
    */
-  function fmCard(ch) {
-    const c = el('div', 'fm-card')
+  const FM_FEATURED_KEYS = ['fresh', 'fm', 'familiar']
+  function fmCard(ch, opts) {
+    const c = el('div', opts && opts.feat ? 'fm-card fm-feat' : 'fm-card')
     c.dataset.key = ch.key
     c.appendChild(el('div', 'fm-nm', ch.name))
     c.appendChild(el('div', 'fm-ds', ch.desc || ''))
@@ -3925,10 +3926,16 @@ kuwo.cn/playlist_detail/280301309</pre>
         grid.appendChild(el('div', 'fm-empty', '未取到频道'))
         return
       }
-      // 新鲜/熟悉/推荐三频道作为普通场景卡片一起渲染（用户 2026-12-21 澄清：
-      // 只删顶部置顶样式，不删这三个模式本身）。tab 标记仅用于内容池选源，
-      // 不再作为隐藏/过滤条件；fmCard 统一卡片样式，与其它场景卡一致。
-      for (const ch of list) grid.appendChild(fmCard(ch))
+      // 新鲜/熟悉/推荐三个「听歌模式」放大置顶成一行大卡（fm-feature-grid），
+      // 其余场景频道维持 144×96 原网格，整体重排为「上大下小」两段。
+      const featured = list.filter((ch) => FM_FEATURED_KEYS.indexOf(ch.key) >= 0)
+      const rest = list.filter((ch) => FM_FEATURED_KEYS.indexOf(ch.key) < 0)
+      if (featured.length) {
+        const featGrid = el('div', 'fm-feature-grid')
+        for (const ch of featured) featGrid.appendChild(fmCard(ch, { feat: true }))
+        v.insertBefore(featGrid, grid)
+      }
+      for (const ch of rest) grid.appendChild(fmCard(ch))
       paintFmCurrent()
     } catch (e) {
       grid.innerHTML = ''
@@ -4611,6 +4618,35 @@ kuwo.cn/playlist_detail/280301309</pre>
     }
   }
 
+  // ---------------- 全屏转盘：JS rAF 驱动旋转 ----------------
+  // 不再用 CSS animation：系统「减少动态效果」/省电模式会把 CSS 动画时长压到 0.01ms 直接停住；
+  // 这里按 22s/圈 每帧写 transform，无论媒体查询如何都持续转动，暂停播放即停在当前角度。
+  const DISC_SPEED = 360 / 22
+  let discAngle = 0, discRaf = 0, discLast = 0
+  function discFrame(ts) {
+    discRaf = 0
+    const d = document.getElementById('lf-disc')
+    if (!d || !d.classList.contains('playing')) { discLast = 0; return }
+    if (!discLast) discLast = ts
+    const dt = Math.min(0.12, Math.max(0, (ts - discLast) / 1000))
+    discLast = ts
+    discAngle = (discAngle + DISC_SPEED * dt) % 360
+    d.style.transform = 'rotate(' + discAngle.toFixed(2) + 'deg)'
+    discRaf = requestAnimationFrame(discFrame)
+  }
+  function syncDiscSpin(playing) {
+    const d = document.getElementById('lf-disc')
+    if (!d) return
+    d.classList.toggle('playing', !!playing)
+    if (playing) {
+      if (!discRaf) { discLast = 0; discRaf = requestAnimationFrame(discFrame) }
+    } else {
+      if (discRaf) { cancelAnimationFrame(discRaf); discRaf = 0 }
+      discLast = 0
+    }
+  }
+  window.__discSpin = { angle: () => discAngle, running: () => !!discRaf, sync: syncDiscSpin }
+
   // 打开/关闭播放页（歌词全屏 + CD 旋转）；返回时同步刷新背景
   function togglePlayPage(force) {
     const page = $('#lyric-full')
@@ -4618,6 +4654,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     page.hidden = !show
     if (show) {
       updateLfBg()
+      if (player.audio && !player.audio.paused) syncDiscSpin(true)
       // 2026-09-17：歌词页关着的时候 syncLyric 不写 DOM（只记行号），所以打开
       // 第一帧必须强制对齐一次 —— 否则屏幕上是上次关页那一刻的高亮，曲子早跑远了，
       // 看着就是「歌词和播放进程没对齐」。force 同时让落点直接定位、不播动画。
@@ -5171,9 +5208,8 @@ kuwo.cn/playlist_detail/280301309</pre>
       if (lfp) lfp.innerHTML = playing ? SVG.pause : SVG.play
       const eq = $('#np-eq')
       if (eq) eq.classList.toggle('on', playing)
-      // UPGRADE_0019: CD 唱片随播放态旋转
-      const disc = document.getElementById('lf-disc')
-      if (disc) disc.classList.toggle('playing', playing)
+      // UPGRADE_0019: CD 唱片随播放态旋转（v1049 起由 JS 驱动，绕开减少动效限制）
+      syncDiscSpin(playing)
     },
     tick() {
       const d = this.audio.duration || 0
