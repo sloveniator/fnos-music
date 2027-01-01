@@ -141,62 +141,50 @@
                 android:layout_width="match_parent" android:layout_height="@dimen/player_transport_height"
                 android:orientation="horizontal" android:gravity="center"
                 android:layout_marginTop="12dp">
-                <!-- 第二十三轮单模式钮：点击四态循环 列表循环→随机→单曲→顺序 -->
+                <!-- 第二十四轮核心五槽 [模式][上一首][播放][下一首][音量] 对称 + ···额外钮；单模式钮四态循环 -->
                 <ImageButton android:id="@+id/player_mode"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
+                        android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_mode_loop_all" android:tint="@color/text_main"
                         android:contentDescription="播放模式：列表循环" />
                 <ImageButton android:id="@+id/player_prev"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
+                        android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_notif_prev" android:tint="@color/text_main"
                         android:contentDescription="上一首" />
                 <ImageButton android:id="@+id/player_play"
                         android:layout_width="@dimen/player_slot_btn_big" android:layout_height="@dimen/player_slot_btn_big"
-                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
+                        android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
                         android:padding="@dimen/space_150" android:scaleType="fitCenter"
                         android:background="@drawable/bg_circle"
                         android:src="@drawable/ic_notif_play" android:tint="@color/on_accent"
                         android:contentDescription="播放/暂停" />
                 <ImageButton android:id="@+id/player_next"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
+                        android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
                         android:contentDescription="下一首" />
-                <!-- 右槽等宽占位保播放真居中（队列已折叠进···，不外露） -->
-                <View android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
-                        android:importantForAccessibility="no" />
-            </LinearLayout>
-            <!-- 第九轮底部行（openspot bottomControls）：图标+标签无框均布 -->
-            <LinearLayout android:id="@+id/player_bottom_row"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical"
-                android:layout_marginTop="12dp">
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:gravity="center">
-                    <ImageButton android:id="@+id/player_volume"
-                        android:layout_width="48dp" android:layout_height="48dp"
-                        android:padding="@dimen/space_125" android:scaleType="fitCenter"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                <!-- 音量与模式镜像（核心五槽对称），···额外钮挂其右 -->
+                <ImageButton android:id="@+id/player_volume"
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
+                        android:padding="@dimen/space_100" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_player_volume" android:tint="@color/text_main"
                         android:contentDescription="音量" />
-                </LinearLayout>
-                <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
                 <ImageButton android:id="@+id/player_more"
-                    android:layout_width="48dp" android:layout_height="48dp"
-                    android:padding="@dimen/space_125" android:scaleType="fitCenter"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_more_dots" android:tint="@color/text_main"
-                    android:contentDescription="更多" />
-
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
+                        android:padding="@dimen/space_100" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
+                        android:src="@drawable/ic_more_dots" android:tint="@color/text_main"
+                        android:contentDescription="更多" />
             </LinearLayout>
         </LinearLayout>
 

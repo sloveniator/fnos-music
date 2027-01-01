@@ -7633,3 +7633,26 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
    全屏传输行 [模式][上一首][播放][下一首][等宽占位]，播放真居中、留白优先；
    占位与模式钮同尺寸（继承 lf-orb 各形态尺寸），不可见不可点。 */
 .lyric-full .lf-orb-spacer{visibility:hidden;pointer-events:none}
+
+/* GUSI_V1080_R24 第二十四轮：全屏控件合并单行（用户定版）
+   核心五槽对称 [模式][上一首][播放][下一首][音量]（播放居中、模式↔音量、
+   上一首↔下一首镜像），··· 为额外钮挂音量右侧不参与对称；删除原底部行
+   （仅音量+···诡异），波形下单行控件，上下留白增加。队列折叠在···菜单。
+   模式四态图标重设计：双色点缀与波形同源，线宽 1.6 圆角统一。 */
+.lyric-full .lf-transport.lf-core{display:grid;grid-template-columns:repeat(2,1fr) auto repeat(2,1fr) auto;
+  align-items:center;justify-items:center;width:min(720px,100%);gap:0}
+.lyric-full .lf-ctrls.lf-borderless{gap:18px;padding-bottom:calc(26px + var(--safe-bottom))}
+.lyric-full .lf-orb svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.lyric-full .lf-orb .ic-duo{fill:var(--accent2);stroke:none}
+.lyric-full .lf-orb .ic-duo-s{stroke:var(--accent2)}
+.lyric-full .lf-more svg{fill:currentColor;stroke:none}
+#lf-mode svg,#btn-mode svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#lf-mode .ic-duo,#btn-mode .ic-duo{fill:var(--accent2);stroke:none}
+#lf-mode .ic-duo-s,#btn-mode .ic-duo-s{stroke:var(--accent2)}
+@media (max-width:560px){
+  .lyric-full .lf-transport.lf-core{width:100%}
+  .lyric-full .lf-ctrls.lf-borderless{gap:14px;padding-bottom:calc(20px + var(--safe-bottom))}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full .lf-ctrls.lf-borderless{gap:12px;padding-bottom:calc(16px + var(--safe-bottom))}
+}

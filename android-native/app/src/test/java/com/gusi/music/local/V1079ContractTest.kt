@@ -20,7 +20,7 @@ class V1079ContractTest {
         assertTrue("全屏单模式钮", html.contains("id=\"lf-mode\""))
         assertTrue("迷你单模式钮", html.contains("id=\"btn-mode\""))
         assertTrue("队列模式钮", html.contains("id=\"queue-mode\""))
-        assertTrue("右槽等宽占位", html.contains("lf-orb-spacer"))
+        assertTrue("无占位无队列外露", !html.contains("lf-orb-spacer") && !html.contains("id=\"lf-queue\""))
         for (gone in listOf("lf-shuffle", "lf-repeat", "btn-shuffle", "queue-shuffle")) {
             assertTrue("双钮已删 $gone", !html.contains(gone))
         }
@@ -55,9 +55,9 @@ class V1079ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v55", root("ui/app/sw.js").contains("gusi-v55"))
-        assertTrue("网页 v1.0.78", root("ui/app/assets/app.js").contains("网页 v1.0.78"))
+        assertTrue("SW 缓存 gusi-v56", root("ui/app/sw.js").contains("gusi-v56"))
+        assertTrue("网页 v1.0.79", root("ui/app/assets/app.js").contains("网页 v1.0.79"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 69") && gradle.contains("versionName = \"1.0.68\""))
+        assertTrue(gradle.contains("versionCode = 70") && gradle.contains("versionName = \"1.0.69\""))
     }
 }

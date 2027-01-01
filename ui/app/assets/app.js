@@ -1058,7 +1058,7 @@
       return b
     }
     const canDl = t.kind === 'online' ? !!t.rid : !!t.id
-    // 第二十二轮 ···折叠原则：次要功能全进菜单，外露只留主行动+音量
+    // 第二十四轮：队列保持折叠在···菜单（用户定版，不外露）
     if (full) item('queue', '播放队列', () => { const panel = $('#queue'); panel.hidden = false; panel.classList.remove('sheet-in'); void panel.offsetWidth; panel.classList.add('sheet-in'); player.renderQueue() })
     item('add', '加入歌单', () => openAddToPlaylist())
     item('cloud', '云端下载（到 NAS 曲库）', () => saveToCloud([t]), canDl ? null : { disabled: '该曲目无法下载' })
@@ -4666,15 +4666,18 @@
   // shuffle/repeat/mode 均为其派生（旧逻辑与旧存储键同步保留，仅作兼容）。
   const PLAY_MODES = ['all', 'shuffle', 'one', 'off']
   const PLAY_MODE_LABEL = { all: '列表循环', shuffle: '随机播放', one: '单曲循环', off: '顺序播放' }
-  const SVG_LOOP_ALL = '<svg viewBox="0 0 24 24"><path d="M17 2.5 21 6.5l-4 4"/><path d="M3 12.5v-1a5 5 0 0 1 5-5h13"/><path d="m7 21.5-4-4 4-4"/><path d="M21 11.5v1a5 5 0 0 1-5 5H3"/></svg>'
-  const SVG_LOOP_ONE = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/><text x="12" y="16" font-size="11" text-anchor="middle" fill="currentColor" stroke="none">1</text></svg>'
-  const SVG_SHUFFLE = '<svg viewBox="0 0 24 24"><path d="M3 7h3.6c1.5 0 2.9.8 3.6 2.1l1.5 2.7c.7 1.3 2.1 2.1 3.6 2.1H21"/><path d="M17.5 4.5 21 7l-3.5 2.5"/><path d="M3 17h3.6c1.5 0 2.9-.8 3.6-2.1l1.5-2.7c.7-1.3 2.1-2.1 3.6-2.1H21"/><path d="M17.5 14.5 21 17l-3.5 2.5"/></svg>'
+  // 第二十四轮模式图标四态重设计：自有语言，与波形同源双色点缀（ic-duo-s 副色描边/
+  // ic-duo 副色实点），线宽圆角统一（CSS 1.6 round），形态一眼可辨。
+  // 列表循环=双弧闭环（副色下弧）；随机=双曲线交叉（副色下行箭头）；
+  // 单曲=单弧+副色数字 1（路径绘，非文字）；顺序=三横线+波形副色圆点（不闭环）。
+  const SVG_LOOP_ALL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.1 9.6A8.4 8.4 0 0 0 6.1 5.4"/><path d="M3.9 2.9v3.3h3.3"/><path class="ic-duo-s" d="M3.9 14.4a8.4 8.4 0 0 0 14 4.2"/><path class="ic-duo-s" d="M20.1 21.1v-3.3h-3.3"/></svg>'
+  const SVG_LOOP_ONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 12a8.3 8.3 0 1 1-2.5-5.9"/><path d="M20.5 3.4v3.6h-3.6"/><path class="ic-duo-s" d="M10.2 10.1 12 8.9v6.2"/></svg>'
+  const SVG_SHUFFLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 6.4h2.9c4.6 0 6.1 11.2 10.7 11.2h3.6"/><path d="m17.9 15.1 2.7 2.5-2.7 2.5"/><path class="ic-duo-s" d="M3.4 17.6h2.9c1.9 0 3.2-.9 4.3-2.5"/><path class="ic-duo-s" d="M13.4 8.9c1.1-1.6 2.4-2.5 4.3-2.5h2.9"/><path class="ic-duo-s" d="m17.9 3.9 2.7 2.5-2.7 2.5"/></svg>'
   const PLAY_MODE_ICONS = {
     all: SVG_LOOP_ALL,
     shuffle: SVG_SHUFFLE,
     one: SVG_LOOP_ONE,
-    // 顺序：三行右向箭头，与循环闭环、随机交叉路径形态拉开
-    off: '<svg viewBox="0 0 24 24"><path d="M4 6h11M13 3l3 3-3 3"/><path d="M4 12h11M13 9l3 3-3 3"/><path d="M4 18h11M13 15l3 3-3 3"/></svg>',
+    off: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.6h8.6M4 12h12.6M4 17.4h8.6"/><circle class="ic-duo" cx="16.4" cy="6.6" r="1.5"/><circle class="ic-duo" cx="19.9" cy="12" r="1.5"/><circle class="ic-duo" cx="16.4" cy="17.4" r="1.5"/></svg>',
   }
   function paintModeBtns() {
     const mode = (window.__playerRef && window.__playerRef.playMode) || 'all'
@@ -6106,7 +6109,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.78')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.79')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
