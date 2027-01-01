@@ -92,8 +92,8 @@
           <span class="uc-name" id="who"></span>
         </button>
         <span class="side-links">
-          <!-- 管理后台入口：默认藏起来，只有站长账户进应用后由 applyAdminEntry() 显示（见 app.js） -->
-          <a href="admin/" title="管理后台" data-admin-entry hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.6v3.4M12 18v3.4M2.6 12H6M18 12h3.4M5.2 5.2 7.6 7.6M16.4 16.4l2.4 2.4M18.8 5.2l-2.4 2.4M7.6 16.4l-2.4 2.4"/></svg></a>
+          <!-- 后台管理入口（第十六轮重设计：齿轮+文字胶囊，与日夜切换形态拉开）：默认隐藏，仅管理员账户由 applyAdminEntry() 显示 -->
+          <a href="admin/" class="admin-entry" title="系统后台管理（仅管理员）" aria-label="系统后台管理" data-admin-entry hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="M19.4 13.6a7.6 7.6 0 0 0 0-3.2l1.9-1.5-1.8-3.1-2.3.9a7.7 7.7 0 0 0-2.8-1.6L14 2.6h-4l-.4 2.5a7.7 7.7 0 0 0-2.8 1.6l-2.3-.9-1.8 3.1 1.9 1.5a7.6 7.6 0 0 0 0 3.2l-1.9 1.5 1.8 3.1 2.3-.9a7.7 7.7 0 0 0 2.8 1.6l.4 2.5h4l.4-2.5a7.7 7.7 0 0 0 2.8-1.6l2.3.9 1.8-3.1Z"/></svg><span>后台管理</span></a>
         </span>
       </div>
     </aside>
@@ -159,17 +159,17 @@
         <!-- v1.0.68 第十三轮：歌单页纯净化（只管自己的歌单）+导入整合到设置页+下载设置打勾chips紧凑化；v1.0.67 第十二轮（LenoMusic 吸收批次二）：设置页曲库治理（查重报告/清理进回收站/一键升级）+ 下载设置（目录文件名模板实时预览/冲突策略/并行数）+ 下载暂停继续断点续传；v1.0.66 逐字歌词+清单导入保留 -->
         <div class="lf-bottom-row">
           <span class="lf-vol-slot lf-act-wrap">
-            <button id="lf-vol-ico" class="lf-act" title="音量" aria-label="音量" aria-haspopup="dialog" aria-expanded="false" aria-controls="lf-vol-pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg><span>音量</span></button>
+            <button id="lf-vol-ico" class="lf-act" title="音量" aria-label="音量" aria-haspopup="dialog" aria-expanded="false" aria-controls="lf-vol-pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg></button>
             <span id="lf-vol-pop" class="lf-vol-pop" role="dialog" aria-label="音量" hidden>
               <button id="lf-mute" class="lf-mute" title="静音" aria-label="静音" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg></button>
               <input id="lf-vol" type="range" min="0" max="100" value="80" aria-label="音量大小">
               <span id="lf-vol-pct" class="lf-vol-pct">80%</span>
             </span>
           </span>
-          <button id="lf-queue" class="lf-act" title="播放队列" aria-label="播放队列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.3"/><circle cx="3.6" cy="12" r="1.3"/><circle cx="3.6" cy="18" r="1.3"/></svg><span>队列</span></button>
-          <button id="lf-add" class="lf-act" title="加入歌单" aria-label="加入歌单"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/></svg><span>加入歌单</span></button>
-          <button id="lf-download" class="lf-act" title="下载当前曲目" aria-label="下载当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg><span>下载</span></button>
-          <button id="lf-share" class="lf-act" title="分享当前曲目" aria-label="分享当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.4"/><path d="m7.8 7.4 4.2-4.2 4.2 4.2"/><path d="M5.2 13.6v5.4c0 .9.7 1.6 1.6 1.6h10.4c.9 0 1.6-.7 1.6-1.6v-5.4"/></svg><span>分享</span></button>
+          <button id="lf-queue" class="lf-act" title="播放队列" aria-label="播放队列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.3"/><circle cx="3.6" cy="12" r="1.3"/><circle cx="3.6" cy="18" r="1.3"/></svg></button>
+          <button id="lf-add" class="lf-act" title="加入歌单" aria-label="加入歌单"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/></svg></button>
+          <button id="lf-download" class="lf-act" title="下载当前曲目" aria-label="下载当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg></button>
+          <button id="lf-share" class="lf-act" title="分享当前曲目" aria-label="分享当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.4"/><path d="m7.8 7.4 4.2-4.2 4.2 4.2"/><path d="M5.2 13.6v5.4c0 .9.7 1.6 1.6 1.6h10.4c.9 0 1.6-.7 1.6-1.6v-5.4"/></svg></button>
         </div>
       </div>
 

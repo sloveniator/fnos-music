@@ -5965,7 +5965,7 @@
     const dict = R9_I18N[lang] || {}
     document.querySelectorAll('[data-i18n-zh]').forEach(n => { n.textContent = dict[n.dataset.i18nZh] || n.dataset.i18nZh })
     // 侧栏与全屏底部标签：首次记录中文原文，切换时按词典替换（未覆盖文案保持中文）
-    document.querySelectorAll('.side nav a, .lf-act span, #queue .queue-head b').forEach(n => {
+    document.querySelectorAll('.side nav a, #queue .queue-head b').forEach(n => {
       if (!n.dataset.i18nZh) {
         const t = (n.textContent || '').trim()
         if (R9_I18N.en[t]) n.dataset.i18nZh = t
@@ -6019,7 +6019,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.70')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.71')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }

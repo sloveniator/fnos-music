@@ -42,7 +42,7 @@
             <TextView android:id="@+id/player_sub" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:gravity="start"
                 android:textColor="@color/muted" android:textSize="@dimen/text_body"
-                android:layout_marginTop="@dimen/space_050" android:maxLines="1" android:ellipsize="end" />
+                android:layout_marginTop="12dp" android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/player_album" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:gravity="start"
                 android:textColor="@color/muted" android:textSize="@dimen/text_caption"
@@ -145,38 +145,38 @@
             <LinearLayout android:id="@+id/player_transport_row"
                 android:layout_width="match_parent" android:layout_height="@dimen/player_transport_height"
                 android:orientation="horizontal" android:gravity="center"
-                android:layout_marginTop="@dimen/space_050">
+                android:layout_marginTop="12dp">
                 <ImageButton android:id="@+id/player_shuffle"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="7dp" android:layout_marginEnd="7dp"
+                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_mode_shuffle" android:tint="@color/text_main"
                         android:contentDescription="随机播放" />
                 <ImageButton android:id="@+id/player_prev"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="7dp" android:layout_marginEnd="7dp"
+                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_notif_prev" android:tint="@color/text_main"
                         android:contentDescription="上一首" />
                 <ImageButton android:id="@+id/player_play"
                         android:layout_width="@dimen/player_slot_btn_big" android:layout_height="@dimen/player_slot_btn_big"
-                        android:layout_marginStart="7dp" android:layout_marginEnd="7dp"
+                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
                         android:padding="@dimen/space_150" android:scaleType="fitCenter"
                         android:background="@drawable/bg_circle"
                         android:src="@drawable/ic_notif_play" android:tint="@color/on_accent"
                         android:contentDescription="播放/暂停" />
                 <ImageButton android:id="@+id/player_next"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="7dp" android:layout_marginEnd="7dp"
+                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
                         android:contentDescription="下一首" />
                 <ImageButton android:id="@+id/player_mode"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="7dp" android:layout_marginEnd="7dp"
+                        android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_mode_loop_all" android:tint="@color/text_main"
@@ -186,7 +186,7 @@
             <LinearLayout android:id="@+id/player_bottom_row"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical"
-                android:layout_marginTop="@dimen/space_050">
+                android:layout_marginTop="12dp">
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
                     <ImageButton android:id="@+id/player_volume"
@@ -195,8 +195,6 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_volume" android:tint="@color/text_main"
                         android:contentDescription="音量" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="音量" android:textColor="@color/muted" android:textSize="10sp" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
@@ -206,8 +204,6 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_nav_playlists" android:tint="@color/text_main"
                         android:contentDescription="队列" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="队列" android:textColor="@color/muted" android:textSize="10sp" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
@@ -217,8 +213,6 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_add" android:tint="@color/text_main"
                         android:contentDescription="加入歌单" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="加入歌单" android:textColor="@color/muted" android:textSize="10sp" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
@@ -228,8 +222,6 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_download" android:tint="@color/text_main"
                         android:contentDescription="下载" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="下载" android:textColor="@color/muted" android:textSize="10sp" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
@@ -239,8 +231,6 @@
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_share" android:tint="@color/text_main"
                         android:contentDescription="分享" />
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="分享" android:textColor="@color/muted" android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

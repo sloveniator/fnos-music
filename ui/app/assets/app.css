@@ -7193,3 +7193,20 @@ body.lf-open #player,body.lf-open #topbar{visibility:hidden}
 .import-sec .dl-paste-guide{margin-top:14px}
 .import-sec .pg-title{font-size:15px}
 @media (max-width:640px){.chip-label{flex-basis:44px}.dlset-custom-lab .set-input{min-width:170px}}
+
+/* GUSI_V1071_R16 播放去文字+拉间距 / 后台管理按钮重设计（用户定版：只留图形、间距舒适） */
+.lyric-full .lf-ctrls.lf-borderless{gap:20px;padding-top:14px}
+.lyric-full .lf-transport{gap:28px}
+.lyric-full .lf-bottom-row{padding:2px 8px 0}
+.lyric-full .lf-act{min-width:64px;min-height:52px;padding:10px 12px;justify-content:center}
+.lyric-full .lf-act svg{width:27px;height:27px}
+@media (max-width:560px){
+  .lyric-full .lf-ctrls.lf-borderless{gap:16px}
+  .lyric-full .lf-transport{gap:18px}
+  .lyric-full .lf-act{min-width:56px;min-height:50px;padding:9px 8px}
+  .lyric-full .lf-act svg{width:25px;height:25px}
+}
+/* 后台管理：齿轮+文字胶囊，一眼是管理入口（旧太阳射线图标像日夜切换，已废） */
+.side-links a.admin-entry{width:auto;height:34px;padding:0 12px;gap:6px;border-radius:99px;font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap}
+.side-links a.admin-entry svg{width:16px;height:16px;flex:none}
+.side-links a.admin-entry[hidden]{display:none}
