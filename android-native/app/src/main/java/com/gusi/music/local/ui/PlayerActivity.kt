@@ -2,10 +2,14 @@ package com.gusi.music.local.ui
 
 import android.animation.ObjectAnimator
 import android.app.Dialog
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Bundle
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -74,7 +78,7 @@ class PlayerActivity : AppCompatActivity() {
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
         listOf(b.playerMode, b.playerShuffle, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
-            b.playerDownloadSong, b.playerLyricToggle, b.playerDownload, b.playerQueue, b.playerBack, b.playerAdd, b.playerShare)
+            b.playerDownloadSong, b.playerVolume, b.playerDownload, b.playerQueue, b.playerBack, b.playerAdd, b.playerShare)
             .forEach { Motion.pressable(it) }
         // 第七轮顶栏真平衡：左返回 / 中眉题 / 右下载管理（歌词、队列已移入底部 7 槽）
         b.playerBack.setOnClickListener { finish() }
@@ -137,11 +141,34 @@ class PlayerActivity : AppCompatActivity() {
         // 已手动切换过的持久化状态优先，旋转/形态变化时 applyLyricsMode 按新形态重算显隐。
         val storedLyrics = App.db.getSetting("player_show_lyrics", "")
         showLyrics = if (storedLyrics.isEmpty()) !isPortraitForm() else storedLyrics == "1"
-        b.playerLyricToggle.setOnClickListener {
-            showLyrics = !showLyrics
-            App.db.setSetting("player_show_lyrics", if (showLyrics) "1" else "0")
-            Motion.springTap(b.playerLyricToggle)
-            applyLyricsMode(animate = true)
+        // 第十轮交互代按钮：歌词钮删除，点封面组合切换（竖屏=全屏歌词/返回封面，
+        // 横屏=歌词列显隐）；喜欢/不喜欢双钮自带点击不触发。按压反馈挂封套/唱片。
+        Motion.pressable(b.playerSleeve)
+        Motion.pressable(b.playerDisc)
+        b.playerCoverWrap.setOnClickListener { toggleLyrics() }
+        // 竖屏歌词态点歌词区返回封面：单 tap 判定不拦截滚动（歌词行无 seek 点击）
+        val lyricTap = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (isPortraitForm() && showLyrics) toggleLyrics()
+                return false
+            }
+        })
+        b.playerLyrics.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                lyricTap.onTouchEvent(e)
+                return false
+            }
+        })
+        b.playerLyricsEmpty.setOnClickListener { if (showLyrics) toggleLyrics() }
+        // 首次进入一次性轻提示，之后不再打扰
+        if (App.db.getSetting("cover_hint_done", "").isEmpty()) {
+            App.db.setSetting("cover_hint_done", "1")
+            Ui.toast(this, "点封面看歌词")
+        }
+        // 第十轮底部行音量最左：调系统媒体音量面板（真生效，与网页音量浮层同位）
+        b.playerVolume.setOnClickListener {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
         }
         applyLyricsMode(animate = false)
         // 右上角为下载管理器入口；单曲下载在底部 7 槽第 6 槽，队列第 7 槽，职责不混用。
@@ -228,16 +255,19 @@ class PlayerActivity : AppCompatActivity() {
      * 交叉淡入 <300ms，系统关动画（Motion.enabled=false）时直接切换；
      * 状态持久化 player_show_lyrics，默认值按形态（竖屏专辑、横屏歌词）。
      */
+    private fun toggleLyrics() {
+        showLyrics = !showLyrics
+        App.db.setSetting("player_show_lyrics", if (showLyrics) "1" else "0")
+        applyLyricsMode(animate = true)
+    }
+
     private fun applyLyricsMode(animate: Boolean) {
         val show = showLyrics
         val portrait = isPortraitForm()
-        b.playerLyricToggle.imageTintList = android.content.res.ColorStateList.valueOf(
-            Skin.resolve(this, if (show) R.color.accent else R.color.muted)
-        )
-        // 竖屏是「专辑/歌词」二选一切换，横屏是歌词列显隐
-        b.playerLyricToggle.contentDescription =
-            if (portrait) (if (show) "显示专辑" else "显示歌词")
-            else (if (show) "隐藏歌词" else "显示歌词")
+        // 歌词钮已删：无障碍描述挂封面组合（竖屏二选一 / 横屏歌词列显隐）
+        b.playerCoverWrap.contentDescription =
+            if (portrait) (if (show) "点歌词区返回封面" else "点封面看歌词")
+            else (if (show) "点封面隐藏歌词" else "点封面显示歌词")
         val lyricsWrap = b.playerLyricsWrap
         val coverWrap = b.playerCoverWrap
         // 双钮在专辑组内，竖屏随专辑组显隐，横屏常显

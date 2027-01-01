@@ -123,7 +123,7 @@
           <!-- v1.0.51：封套 + 黑胶错落摆位；右上角悬浮皮肤色卡（对应参考图的配色胶囊） -->
           <div class="lf-skins" id="lf-skins" role="group" aria-label="主题配色"></div>
           <div class="lf-sleeve" aria-hidden="true"><img id="lf-sleeve-cover" alt=""></div>
-          <div id="lf-disc" class="lf-disc">
+          <div id="lf-disc" class="lf-disc" role="button" tabindex="0" aria-pressed="true" aria-label="点封面切换歌词" title="点封面看歌词">
             <div class="lf-disc-inner"><img id="lf-disc-cover" alt=""></div>
             <div class="lf-disc-label"></div>
             <div class="lf-disc-hub"></div>
@@ -131,6 +131,7 @@
           <!-- v1.0.61 喜欢/不喜欢两个独立圆形钮（喜欢左、不喜欢右，无文字），紧贴专辑组合下方：
                宽屏（≥901px）不管歌词显隐都在专辑下方；窄屏默认与专辑同步显示，
                点显示歌词后专辑+双钮消失、全屏歌词。各自独立状态、底层单值互斥 -->
+          <div id="lf-cover-hint" class="lf-cover-hint" hidden>点封面看歌词</div>
           <div class="lf-pref-duo" role="group" aria-label="喜欢与不喜欢">
             <button id="lf-love" class="lf-pref lf-pref-love" title="喜欢" aria-label="喜欢" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg></button>
             <button id="lf-dislike" class="lf-pref lf-pref-dislike" title="不喜欢" aria-label="不喜欢" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/><path class="lf-slash" d="M4.5 4.5 19.5 19.5"/></svg></button>
@@ -155,12 +156,8 @@
           <button id="lf-next" class="icon-btn lf-orb" title="下一首" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
           <button id="lf-repeat" class="icon-btn lf-orb" title="循环模式" aria-label="循环模式"></button>
         </div>
+        <!-- v1.0.65 第十轮主流惯例重排（Spotify/Apple Music/网易云/QQ音乐共识，用户定版）：音量最左，下载/分享最右两个，队列/加入歌单居中；歌词钮删除，改点封面切换 -->
         <div class="lf-bottom-row">
-          <button id="lf-lyric" class="lf-act on" title="歌词" aria-label="歌词" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 10.5h16"/><path d="M4 15h8.5"/><path d="M18.6 19.8V12.2"/><path d="M18.6 12.2c1.7.3 2.9 1.2 3.5 2.6"/><circle cx="16.1" cy="19.8" r="2.5"/></svg><span>歌词</span></button>
-          <button id="lf-add" class="lf-act" title="加入歌单" aria-label="加入歌单"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/></svg><span>加入歌单</span></button>
-          <button id="lf-download" class="lf-act" title="下载当前曲目" aria-label="下载当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg><span>下载</span></button>
-          <button id="lf-share" class="lf-act" title="分享当前曲目" aria-label="分享当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.4"/><path d="m7.8 7.4 4.2-4.2 4.2 4.2"/><path d="M5.2 13.6v5.4c0 .9.7 1.6 1.6 1.6h10.4c.9 0 1.6-.7 1.6-1.6v-5.4"/></svg><span>分享</span></button>
-          <button id="lf-queue" class="lf-act" title="播放队列" aria-label="播放队列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.3"/><circle cx="3.6" cy="12" r="1.3"/><circle cx="3.6" cy="18" r="1.3"/></svg><span>队列</span></button>
           <span class="lf-vol-slot lf-act-wrap">
             <button id="lf-vol-ico" class="lf-act" title="音量" aria-label="音量" aria-haspopup="dialog" aria-expanded="false" aria-controls="lf-vol-pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg><span>音量</span></button>
             <span id="lf-vol-pop" class="lf-vol-pop" role="dialog" aria-label="音量" hidden>
@@ -169,6 +166,10 @@
               <span id="lf-vol-pct" class="lf-vol-pct">80%</span>
             </span>
           </span>
+          <button id="lf-queue" class="lf-act" title="播放队列" aria-label="播放队列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.3"/><circle cx="3.6" cy="12" r="1.3"/><circle cx="3.6" cy="18" r="1.3"/></svg><span>队列</span></button>
+          <button id="lf-add" class="lf-act" title="加入歌单" aria-label="加入歌单"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/></svg><span>加入歌单</span></button>
+          <button id="lf-download" class="lf-act" title="下载当前曲目" aria-label="下载当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg><span>下载</span></button>
+          <button id="lf-share" class="lf-act" title="分享当前曲目" aria-label="分享当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.4"/><path d="m7.8 7.4 4.2-4.2 4.2 4.2"/><path d="M5.2 13.6v5.4c0 .9.7 1.6 1.6 1.6h10.4c.9 0 1.6-.7 1.6-1.6v-5.4"/></svg><span>分享</span></button>
         </div>
       </div>
 
@@ -180,16 +181,16 @@
       <div class="np">
         <div class="np-art"><img id="np-cover" class="np-cover" alt="" src=""><span class="np-eq" id="np-eq"><i></i><i></i><i></i></span></div>
         <div class="np-meta"><div id="np-name" class="np-name">—</div><div id="np-singer" class="np-singer">—</div></div>
-        <button id="np-download" class="icon-btn" title="下载当前曲目"><svg viewBox="0 0 24 24"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg></button>
+        <button id="np-love" class="icon-btn" title="收藏"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg></button>
+        <button id="np-download-m" class="icon-btn np-download-m" title="下载当前曲目"><svg viewBox="0 0 24 24"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg></button>
       </div>
       <div class="center">
         <div class="ctrls">
-          <button id="np-love" class="icon-btn" title="收藏"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg></button>
           <button id="btn-shuffle" class="icon-btn" title="随机播放" aria-pressed="false"></button>
-          <button id="btn-mode" class="icon-btn" title="循环模式">⇄</button>
           <button id="btn-prev" class="icon-btn" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
           <button id="btn-play" class="icon-btn play" title="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
           <button id="btn-next" class="icon-btn" title="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
+          <button id="btn-mode" class="icon-btn" title="循环模式">⇄</button>
           <button id="btn-queue" class="icon-btn" title="队列"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.3"/><circle cx="3.6" cy="12" r="1.3"/><circle cx="3.6" cy="18" r="1.3"/></svg></button>
         </div>
         <div class="seek-row">
@@ -199,8 +200,9 @@
         </div>
       </div>
       <div class="right">
-        <button id="btn-lyric" class="icon-btn lyric-btn" title="歌词"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 10.5h16"/><path d="M4 15h8.5"/><path d="M18.6 19.8V12.2"/><path d="M18.6 12.2c1.7.3 2.9 1.2 3.5 2.6"/><circle cx="16.1" cy="19.8" r="2.5"/></svg></button>
         <span class="vol-wrap"><button id="vol-ico" class="icon-btn" title="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg></button><input id="vol" type="range" min="0" max="100" value="80"></span>
+        <button id="np-download" class="icon-btn" title="下载当前曲目"><svg viewBox="0 0 24 24"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg></button>
+        <button id="np-share" class="icon-btn" title="分享当前曲目" aria-label="分享当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.4"/><path d="m7.8 7.4 4.2-4.2 4.2 4.2"/><path d="M5.2 13.6v5.4c0 .9.7 1.6 1.6 1.6h10.4c.9 0 1.6-.7 1.6-1.6v-5.4"/></svg></button>
       </div>
     </footer>
 

@@ -4717,7 +4717,9 @@ kuwo.cn/playlist_detail/280301309</pre>
         case 'KeyL':
           if ($('#player').hidden) return
           e.preventDefault()
-          togglePlayPage()
+          // 第十轮：全屏内 L=歌词显隐（封面点击的键盘等价），全屏外 L=打开播放页
+          if (!$('#lyric-full').hidden) toggleLfLyrics()
+          else togglePlayPage()
           break
         case 'KeyQ':
           if ($('#player').hidden) return
@@ -4818,18 +4820,38 @@ kuwo.cn/playlist_detail/280301309</pre>
     const page = $('#lyric-full')
     const on = lfLyricsOn()
     if (page) page.classList.toggle('lf-no-lyrics', !on)
-    const b = document.getElementById('lf-lyric')
-    if (b) {
-      b.classList.toggle('on', on)
-      b.setAttribute('aria-pressed', on ? 'true' : 'false')
-      // 窄屏是「专辑/歌词」二选一切换，大屏是歌词列显隐
-      const label = lfWide() ? (on ? '隐藏歌词' : '显示歌词') : (on ? '显示专辑' : '显示歌词')
-      b.title = label
-      b.setAttribute('aria-label', label)
+    // 第十轮：歌词钮删除，封面即开关——无障碍状态挂在唱片上
+    const disc = document.getElementById('lf-disc')
+    if (disc) {
+      disc.setAttribute('aria-pressed', on ? 'true' : 'false')
+      const label = lfWide() ? (on ? '点封面隐藏歌词' : '点封面显示歌词') : (on ? '点歌词区返回封面' : '点封面看歌词')
+      disc.title = label
+      disc.setAttribute('aria-label', label)
     }
     return on
   }
-  window.__lfLyrics = { on: lfLyricsOn, apply: applyLfLyrics, wide: lfWide }
+  // 第十轮交互代按钮：点封面组合切换歌词（宽屏=歌词列显隐，窄屏=全屏歌词/返回封面），
+  // 不再单独占一个歌词钮。L 键与唱片 Enter 保留无障碍入口。
+  function toggleLfLyrics() {
+    localStorage.setItem('gusi_lf_lyrics', lfLyricsOn() ? 'off' : 'on')
+    if (applyLfLyrics()) syncLyric(player, true)
+  }
+  // 首次进入全屏一次性轻提示「点封面看歌词」，3 秒淡出，之后不再打扰
+  let coverHintTimer = 0
+  function maybeCoverHint() {
+    const hint = document.getElementById('lf-cover-hint')
+    if (!hint || localStorage.getItem('gusi_cover_hint_done')) return
+    localStorage.setItem('gusi_cover_hint_done', '1')
+    hint.hidden = false
+    void hint.offsetWidth // 强制回流后加 show，淡入过渡可靠触发（不依赖 rAF 节流）
+    hint.classList.add('show')
+    clearTimeout(coverHintTimer)
+    coverHintTimer = setTimeout(() => {
+      hint.classList.remove('show')
+      setTimeout(() => { hint.hidden = true }, 320)
+    }, 3000)
+  }
+  window.__lfLyrics = { on: lfLyricsOn, apply: applyLfLyrics, wide: lfWide, toggle: toggleLfLyrics }
   window.addEventListener('resize', () => applyLfLyrics())
 
   // 打开/关闭播放页（歌词全屏 + CD 旋转）；返回时同步刷新背景
@@ -4840,6 +4862,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     document.body.classList.toggle('lf-open', show)
     if (show) {
       applyLfLyrics()
+      maybeCoverHint()
       updateLfBg()
       if (player.audio && !player.audio.paused) syncDiscSpin(true)
       // 2026-09-17：歌词页关着的时候 syncLyric 不写 DOM（只记行号），所以打开
@@ -4962,12 +4985,38 @@ kuwo.cn/playlist_detail/280301309</pre>
       this.syncMode()
       $('#btn-queue').onclick = () => { $('#queue').hidden = !$('#queue').hidden; this.renderQueue() }
       $('#queue-close').onclick = () => { $('#queue').hidden = true }
-      $('#btn-lyric').onclick = () => { togglePlayPage() }
       $('#lf-close').onclick = () => { togglePlayPage(false) }
-      const lfLyricBtn = document.getElementById('lf-lyric')
-      if (lfLyricBtn) lfLyricBtn.onclick = () => {
-        localStorage.setItem('gusi_lf_lyrics', lfLyricsOn() ? 'off' : 'on')
-        if (applyLfLyrics()) syncLyric(player, true)
+      // 第十轮：点封面组合（封套+唱片）切换歌词；喜欢/不喜欢双钮与皮肤胶囊不触发。
+      // 单击判定用 pointer 位移/时长，拖动与唱片旋转不受影响；按压有辉光反馈。
+      {
+        const wrap = document.querySelector('.lf-disc-wrap')
+        let downAt = 0, downX = 0, downY = 0
+        if (wrap) {
+          wrap.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button, .lf-skins')) return
+            downAt = performance.now(); downX = e.clientX; downY = e.clientY
+            wrap.classList.add('lf-press')
+          })
+          const release = () => wrap.classList.remove('lf-press')
+          wrap.addEventListener('pointerup', (e) => {
+            release()
+            if (e.target.closest('button, .lf-skins')) return
+            const moved = Math.hypot(e.clientX - downX, e.clientY - downY)
+            if (downAt && performance.now() - downAt < 500 && moved < 8) toggleLfLyrics()
+            downAt = 0
+          })
+          wrap.addEventListener('pointercancel', release)
+          wrap.addEventListener('pointerleave', release)
+        }
+        // 窄屏歌词态：点歌词区空白（非歌词行，行点击是 seek 跳转）返回封面
+        const lfBody = document.getElementById('lf-body')
+        if (lfBody) lfBody.addEventListener('click', (e) => {
+          if (e.target === lfBody && lfLyricsOn()) toggleLfLyrics()
+        })
+        const discEl = document.getElementById('lf-disc')
+        if (discEl) discEl.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); toggleLfLyrics() }
+        })
       }
       applyLfLyrics()
       // 收藏当前曲目：本地与在线同一份「我喜欢」，只要行内有 source/rid 就能收藏
@@ -4998,6 +5047,8 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
       $('#np-love').onclick = loveCur
       $('#np-download').onclick = (e) => downloadCurrent(e.currentTarget)
+      const npDlM = document.getElementById('np-download-m')
+      if (npDlM) npDlM.onclick = (e) => { e.stopPropagation(); downloadCurrent(e.currentTarget) }
       // 播放页（歌词全屏）喜欢/不喜欢独立悬浮钮 + 下载：与底栏共用逻辑，状态互斥同步
       $('#lf-love').onclick = loveCur
       const lfDislikeBtn = document.getElementById('lf-dislike')
@@ -5070,7 +5121,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
       // 0016 移动端：点播放器信息区/封面 → 展开歌词全屏（进度/音量入口在全屏内）；收藏按钮不触发
       document.querySelector('.np').addEventListener('click', (e) => {
-        if (e.target.closest('#np-love')) return
+        if (e.target.closest('#np-love, #np-download-m')) return
         if (window.matchMedia('(max-width: 900px)').matches && this.cur) {
           // 走 togglePlayPage(true)：这里以前是手写 hidden=false + updateLfBg，
           // 绕过了打开时的歌词强制对齐 —— 手机上点底栏进歌词页，第一眼往往就是
@@ -5748,7 +5799,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.64')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.65')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -5950,13 +6001,16 @@ kuwo.cn/playlist_detail/280301309</pre>
     window.addEventListener('offline', paintOffline)
     paintOffline()
     const add = document.getElementById('lf-add'); if (add) add.onclick = openAddToPlaylist
-    const share = document.getElementById('lf-share')
-    if (share) share.onclick = () => {
+    const shareCur = () => {
       const t = player.cur
       if (!t) { toast('还没有正在播放的曲目', true); return }
       if (t.kind === 'online') { toast('在线曲目请先下载到曲库再分享', true); return }
       shareDialog({ type: 'track', ids: [String(t.id)], title: t.name, subtitle: t.singer || '', count: 1 })
     }
+    const share = document.getElementById('lf-share')
+    if (share) share.onclick = shareCur
+    const npShare = document.getElementById('np-share')
+    if (npShare) npShare.onclick = shareCur
     const q = document.getElementById('lf-queue')
     if (q) q.onclick = () => { const panel = $('#queue'); panel.hidden = !panel.hidden; player.renderQueue() }
     const artist = document.getElementById('lf-artist')

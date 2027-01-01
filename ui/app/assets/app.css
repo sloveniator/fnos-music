@@ -3004,7 +3004,7 @@ body.side-collapsed .uc-name { display: none; }
 @media (min-width: 901px) {
   #player .right .icon-btn { width: 44px; height: 44px; }
   #player .right .icon-btn svg { width: 21px; height: 21px; }
-  #player #btn-lyric svg { width: 21px; height: 21px; }
+  #player #np-share svg { width: 21px; height: 21px; }
   #player #vol-ico svg { width: 24px; height: 24px; }
   #lf-vol-ico svg { width: 24px; height: 24px; }
 }
@@ -3012,7 +3012,7 @@ body.side-collapsed .uc-name { display: none; }
   #player #vol-ico svg { width: 21px; height: 21px; }
   #lf-vol-ico svg { width: 21px; height: 21px; }
 }
-#player #btn-lyric svg, #player #vol-ico svg { stroke-width: 1.9; shape-rendering: geometricPrecision; }
+#player #np-share svg, #player #vol-ico svg { stroke-width: 1.9; shape-rendering: geometricPrecision; }
 
 /* 2) FM 电台：新鲜/熟悉/推荐三模式放大置顶，其余场景卡保持 144×96 原网格 */
 .fm-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 14px; margin-bottom: 16px; }
@@ -7092,3 +7092,25 @@ html[data-theme="light"] .lyric-full .lf-ctrls.lf-borderless::before{background:
 .lyric-full .lf-stage{min-height:0}
 .lyric-full .lf-ctrls.lf-borderless{flex:none}
 body.lf-open #player,body.lf-open #topbar{visibility:hidden}
+
+/* GUSI_V1065_R10 主流惯例重排 + 点封面看歌词（交互代按钮） */
+/* 音量浮层改左对齐展开（音量已在最左，右对齐会溢出左缘） */
+.lyric-full .lf-vol-pop{right:auto;left:0;transform-origin:22px 100%}
+/* 封面可点击：指针 + 按压辉光反馈（不动 transform，与唱片旋转不冲突） */
+.lyric-full .lf-disc-wrap{cursor:pointer}
+.lyric-full .lf-disc-wrap .lf-disc{transition:filter .18s cubic-bezier(.23,1,.32,1)}
+.lyric-full .lf-disc-wrap.lf-press .lf-disc{filter:brightness(1.18)}
+.lyric-full .lf-disc-wrap.lf-press .lf-sleeve img{transform:scale(.97)}
+.lyric-full .lf-sleeve img{transition:transform .18s cubic-bezier(.23,1,.32,1)}
+.lyric-full .lf-disc:focus-visible{outline:2px solid var(--accent);outline-offset:6px}
+/* 一次性轻提示：贴专辑组合上方，淡入停留 3 秒淡出 */
+.lyric-full .lf-cover-hint{position:absolute;z-index:7;left:50%;top:clamp(72px,11vh,104px);
+  transform:translate(-50%,-6px);padding:7px 16px;border-radius:99px;pointer-events:none;
+  background:rgba(10,16,28,.72);border:1px solid rgba(255,255,255,.18);color:#eaf2ff;
+  font-size:12.5px;font-weight:600;letter-spacing:.04em;opacity:0;
+  transition:opacity .32s cubic-bezier(.23,1,.32,1),transform .32s cubic-bezier(.23,1,.32,1);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.lyric-full .lf-cover-hint.show{opacity:1;transform:translate(-50%,0)}
+/* 迷你栏：窄屏下载副本仅 ≤900px 显示（右簇窄屏隐藏，下载不丢） */
+#player .np-download-m{display:none}
+@media (max-width:900px){#player .np-download-m{display:inline-flex}}

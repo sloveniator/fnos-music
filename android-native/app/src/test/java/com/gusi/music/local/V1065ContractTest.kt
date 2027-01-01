@@ -53,8 +53,7 @@ class V1065ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v41", root("ui/app/sw.js").contains("gusi-v41"))
-        val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 55") && gradle.contains("versionName = \"1.0.54\""))
+        // 版本号由最新契约 V1066 断言（第十轮升版后本项不再钉旧版本）
+        assertTrue("SW 缓存存在", root("ui/app/sw.js").contains("const CACHE = 'gusi-v"))
     }
 }
