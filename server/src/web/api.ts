@@ -104,6 +104,59 @@ const parseJson = (raw: string): any => {
   }
 }
 
+// ---------------- 不喜欢（dislike 规则，v1.0.57 网页全屏播放） ----------------
+// 规则逐行「歌名@歌手」（modules/dislike，filterRules 归一化为小写、@ 转义为 #），
+// 推荐负反馈由 library/for-you 的 parseDislikeSet/isDisliked 消费；此处只做增删与查询。
+const dislikeNorm = (v: unknown): string =>
+  String(v ?? '').replaceAll('@', '#').toLocaleLowerCase().trim()
+const dislikeRuleOf = (name: unknown, singer: unknown): string => {
+  const n = dislikeNorm(name)
+  const sg = dislikeNorm(singer)
+  return sg ? `${n}@${sg}` : n
+}
+/** 冷启动时 DislikeDataManage 异步加载快照：有快照但规则未就绪时短等，避免覆盖已有规则 */
+const loadDislikeRulesStable = async(userName: string): Promise<string> => {
+  const manage = getUserSpace(userName).dislikeManage
+  let rules = await manage.getDislikeRules()
+  if (!rules) {
+    let hasSnapshot = false
+    try { hasSnapshot = !!(await manage.snapshotDataManage.getSnapshotInfo()).latest } catch {}
+    const tries = hasSnapshot ? 40 : 5
+    for (let i = 0; i < tries && !rules; i++) {
+      await new Promise(r => setTimeout(r, 50))
+      rules = await manage.getDislikeRules()
+    }
+  }
+  return rules || ''
+}
+const dislikeRuleLines = (rules: string): string[] =>
+  rules.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+/** 切换一条 dislike 规则并落快照；返回切换后是否不喜欢 */
+const toggleDislikeRule = async(userName: string, name: unknown, singer: unknown): Promise<boolean> => {
+  const target = dislikeRuleOf(name, singer)
+  if (!dislikeNorm(name)) throw new Error('曲目信息不完整，无法标记不喜欢')
+  const manage = getUserSpace(userName).dislikeManage
+  const lines = dislikeRuleLines(await loadDislikeRulesStable(userName))
+  const exists = lines.some(l => dislikeRuleOf(l.split('@')[0], l.split('@').slice(1).join('@')) == target)
+  const next = exists
+    ? lines.filter(l => dislikeRuleOf(l.split('@')[0], l.split('@').slice(1).join('@')) != target)
+    : [...lines, target]
+  await manage.dislikeDataManage.overwirteDislikeInfo(next.join('\n'))
+  await manage.createSnapshot()
+  return !exists
+}
+/** 喜欢与不喜欢互斥：点喜欢时清掉同曲 dislike 规则（无规则时零写入） */
+const clearDislikeRule = async(userName: string, name: unknown, singer: unknown): Promise<void> => {
+  if (!dislikeNorm(name)) return
+  const target = dislikeRuleOf(name, singer)
+  const manage = getUserSpace(userName).dislikeManage
+  const lines = dislikeRuleLines(await loadDislikeRulesStable(userName))
+  const next = lines.filter(l => dislikeRuleOf(l.split('@')[0], l.split('@').slice(1).join('@')) != target)
+  if (next.length == lines.length) return
+  await manage.dislikeDataManage.overwirteDislikeInfo(next.join('\n'))
+  await manage.createSnapshot()
+}
+
 /**
  * MusicInfo → 带 NAS trackId 的 Web 视图（前端据此取封面/流）
  * missing：source=local 但曲库里已经没有这个 id（文件被删/改名/外部移动后重扫）。
@@ -1391,7 +1444,12 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
       const loved = online
         ? await toggleLoveOnline(userName, body)
         : await toggleLove(userName, String(body?.trackId ?? ''))
-      ok(res, { loved })
+      // 喜欢/不喜欢单值互斥（与 Android preference 语义一致）：喜欢成立即清同曲 dislike
+      if (loved) {
+        const track = online ? null : getTenantTrack(userName, String(body?.trackId ?? ''))
+        await clearDislikeRule(userName, online ? body?.name : track?.name, online ? body?.singer : track?.singer)
+      }
+      ok(res, { loved, disliked: false })
     } catch (err: any) {
       fail(res, 400, err?.message ?? String(err))
     }
@@ -1412,6 +1470,34 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     } catch (err: any) {
       fail(res, 400, err?.message ?? String(err))
     }
+    return true
+  }
+  // ---------------- 不喜欢（全屏播放独立按钮，v1.0.57） ----------------
+  // POST { name, singer, loveId? } 切换 dislike 规则；成立时同步移出「我喜欢」（互斥）。
+  if (method == 'POST' && p == '/web/api/dislike/toggle') {
+    let body: any
+    try {
+      body = parseJson(await readBody(req))
+    } catch {
+      return fail(res, 400, '请求体异常'), true
+    }
+    try {
+      const disliked = await toggleDislikeRule(userName, body?.name, body?.singer)
+      let loved: boolean | undefined
+      if (disliked && typeof body?.loveId == 'string' && body.loveId) {
+        await removeMusicIds(userName, LIST_IDS.LOVE, [body.loveId])
+        loved = false
+      }
+      ok(res, { disliked, loved })
+    } catch (err: any) {
+      fail(res, 400, err?.message ?? String(err))
+    }
+    return true
+  }
+  // 当前用户全部 dislike 规则行，前端据此判定当前曲目按钮初始态
+  if (method == 'GET' && p == '/web/api/dislike-rules') {
+    const rules = await loadDislikeRulesStable(userName)
+    ok(res, { rules: dislikeRuleLines(rules) })
     return true
   }
   if (method == 'GET' && p == '/web/api/love-ids') {

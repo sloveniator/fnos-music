@@ -4506,3 +4506,112 @@ body {
   .lyric-full .lf-panel .icon-btn { transition: none; }
 }
 /* ==== GUSI_V1056_PLAYER_PANEL_END ==== */
+
+/* ==== GUSI_V1057_PLAYER_SLIM_BEGIN ==== */
+/* v1.0.57 全屏播放第二轮（Apple HIG Layout）：
+   重要性排序——唱片/歌词是内容主体，控件退为材质层；喜欢/不喜欢从面板移出，
+   改唱片左下/右下两个独立悬浮玻璃圆钮（独立容器、独立状态色、微标签）；
+   底部面板瘦身：限宽 820→720、波形 36→28、播放键 64→52、次级键视觉 40（命中 44）、
+   标题 15→14；次级功能（模式/音效/音量）带可见微标签，选中态不只靠颜色。 */
+.lyric-full .lf-pref {
+  position: absolute; bottom: clamp(10px, 3vh, 26px); z-index: 6;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-width: 44px; min-height: 44px; padding: 8px 14px 8px 11px; border-radius: 99px;
+  color: rgba(236, 242, 255, .88);
+  background: linear-gradient(165deg, rgba(30, 38, 58, .72), rgba(12, 17, 30, .82));
+  border: 1px solid rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .28);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 18px 36px -16px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: transform .18s cubic-bezier(.23, 1, .32, 1), background .18s, color .18s, border-color .18s;
+}
+.lyric-full .lf-pref-dislike { left: clamp(8px, 2.5vw, 28px); }
+.lyric-full .lf-pref-love { right: clamp(8px, 2.5vw, 28px); }
+.lyric-full .lf-pref svg {
+  width: 20px; height: 20px; flex: 0 0 auto;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.lyric-full .lf-pref-label { font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
+.lyric-full .lf-pref:hover { color: #fff; background: linear-gradient(165deg, rgba(44, 54, 80, .8), rgba(18, 24, 42, .88)); }
+.lyric-full .lf-pref:active { transform: scale(.94); }
+.lyric-full .lf-pref:focus-visible { outline: 2px solid var(--g-brand); outline-offset: 2px; }
+/* 选中态：实心填充 + 底色 + 描边三重区分，不只靠颜色 */
+.lyric-full .lf-pref-love.on {
+  color: #FF8FA3; border-color: rgba(255, 143, 163, .55);
+  background: linear-gradient(165deg, rgba(120, 32, 52, .72), rgba(64, 16, 30, .85));
+}
+.lyric-full .lf-pref-love.on svg { fill: currentColor; }
+.lyric-full .lf-pref-dislike.on {
+  color: #FFB86B; border-color: rgba(255, 184, 107, .55);
+  background: linear-gradient(165deg, rgba(116, 64, 20, .72), rgba(62, 34, 10, .85));
+}
+.lyric-full .lf-pref-dislike.on svg { fill: currentColor; }
+@keyframes lf-pref-pop {
+  0% { transform: scale(1); } 35% { transform: scale(1.14); } 100% { transform: scale(1); }
+}
+.lyric-full .lf-pref.pop { animation: lf-pref-pop .32s cubic-bezier(.34, 1.56, .64, 1); }
+
+/* 面板瘦身：更窄、更矮，给唱片/歌词让空间（HIG：内容优先、控件材质区分） */
+.lyric-full .lf-ctrls { padding-bottom: calc(var(--safe-bottom) + 14px); }
+.lyric-full .lf-panel {
+  width: min(720px, 100%); gap: 2px; padding: 10px 16px 8px; border-radius: 24px;
+}
+.lyric-full .lf-panel .lf-dock-title { font-size: 14px; }
+.lyric-full .lf-panel #lf-seek {
+  height: 28px;
+  -webkit-mask-size: 81px 28px; mask-size: 81px 28px;
+}
+.lyric-full .lf-panel .lf-btns { margin-top: 0; }
+/* 次级键：命中区 44px，视觉圆 40px（::before），图标 19px */
+.lyric-full .lf-panel .icon-btn {
+  position: relative; width: 44px; height: 44px;
+  background: none; border: none;
+}
+.lyric-full .lf-panel .icon-btn::before {
+  content: ''; position: absolute; inset: 2px; border-radius: 50%;
+  background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .10);
+  transition: background .18s;
+}
+.lyric-full .lf-panel .icon-btn svg { position: relative; z-index: 1; width: 19px; height: 19px; }
+.lyric-full .lf-panel .icon-btn:hover { background: none; }
+.lyric-full .lf-panel .icon-btn:hover::before { background: rgba(255, 255, 255, .14); }
+.lyric-full .lf-panel .icon-btn.on::before {
+  background: color-mix(in srgb, var(--g-brand) 20%, transparent);
+  border-color: color-mix(in srgb, var(--g-brand) 45%, transparent);
+}
+/* 带微标签的次级键（模式/音效/音量）：胶囊形，图标+文字一眼可辨 */
+.lyric-full .lf-panel .icon-btn.lf-labelled {
+  width: auto; min-width: 44px; padding: 0 12px; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.lyric-full .lf-panel .icon-btn.lf-labelled::before { inset: 2px 0; border-radius: 99px; }
+.lyric-full .lf-panel .lf-mode-ico { position: relative; z-index: 1; display: inline-flex; }
+.lyric-full .lf-panel .lf-btn-label {
+  position: relative; z-index: 1; font-size: 12px; font-weight: 600; letter-spacing: .02em;
+}
+.lyric-full .lf-panel .icon-btn.play { width: 52px; height: 52px; }
+.lyric-full .lf-panel .icon-btn.play::before { content: none; }
+.lyric-full .lf-panel .icon-btn.play svg { width: 22px; height: 22px; }
+.lyric-full .lf-panel .lf-transport { gap: 10px; }
+.lyric-full .lf-panel .vol-wrap input { width: 72px; }
+
+@media (max-width: 680px) {
+  /* 窄屏：面板再收一档，微标签隐藏（title/aria 仍在，渐进披露），悬浮钮只留图标+小标签 */
+  .lyric-full .lf-panel { padding: 8px 12px 6px; border-radius: 20px; }
+  .lyric-full .lf-panel .lf-dock-title { font-size: 13.5px; }
+  .lyric-full .lf-panel .icon-btn { width: 44px; height: 44px; }
+  .lyric-full .lf-panel .icon-btn.play { width: 50px; height: 50px; }
+  .lyric-full .lf-panel .lf-btn-label { display: none; }
+  .lyric-full .lf-panel .icon-btn.lf-labelled { width: 44px; padding: 0; }
+  .lyric-full .lf-panel .vol-wrap input { display: none; }
+  .lyric-full .lf-pref { bottom: 8px; padding: 7px 11px 7px 9px; }
+  .lyric-full .lf-pref-label { font-size: 11.5px; }
+  .lyric-full .lf-pref svg { width: 18px; height: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-full .lf-pref { transition: none; }
+  .lyric-full .lf-pref.pop { animation: none; }
+}
+@media (min-width: 901px) {
+  .lyric-full .lf-pref { bottom: clamp(28px, 9vh, 84px); }
+}
+/* ==== GUSI_V1057_PLAYER_SLIM_END ==== */

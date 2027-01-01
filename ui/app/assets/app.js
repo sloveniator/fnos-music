@@ -208,6 +208,36 @@
     return t.id ? 'local_' + t.id : ''
   }
   const isLoved = (t) => { const k = loveKeyOf(t); return !!k && loveIds.has(k) }
+  // 不喜欢（v1.0.57）：服务端 dislike 规则「歌名@歌手」集合，与喜欢单值互斥
+  let dislikeRules = new Set()
+  const dislikeNorm = (v) => String(v ?? '').replaceAll('@', '#').toLowerCase().trim()
+  const dislikeRuleOf = (t) => {
+    if (!t || !dislikeNorm(t.name)) return ''
+    const sg = dislikeNorm(t.singer)
+    return sg ? dislikeNorm(t.name) + '@' + sg : dislikeNorm(t.name)
+  }
+  const isDisliked = (t) => {
+    const r = dislikeRuleOf(t)
+    return !!r && (dislikeRules.has(r) || dislikeRules.has(dislikeNorm(t.name)))
+  }
+  /** 切换不喜欢；服务端权威判定，成立时服务端同步移出「我喜欢」（互斥） */
+  async function toggleDislikeOf(t) {
+    if (!t || !dislikeRuleOf(t)) { toast('该曲目无法标记不喜欢', true); return false }
+    const d = await api('/api/dislike/toggle', {
+      method: 'POST',
+      body: { name: t.name, singer: t.singer || '', loveId: loveKeyOf(t) },
+    })
+    const r = dislikeRuleOf(t)
+    if (d.disliked) {
+      dislikeRules.add(r)
+      const k = loveKeyOf(t)
+      if (k) loveIds.delete(k)
+    } else {
+      dislikeRules.delete(r)
+      dislikeRules.delete(dislikeNorm(t.name))
+    }
+    return !!d.disliked
+  }
   /** 在线行时长字段名不统一（intervalMs / interval），取值统一定义为毫秒 */
   const loveIntervalMs = (t) => {
     const n = Number(t.intervalMs != null ? t.intervalMs : t.interval)
@@ -227,6 +257,9 @@
     const d = await api('/api/love/toggle', { method: 'POST', body })
     if (d.loved) {
       loveIds.add(k)
+      // 互斥：服务端已清同曲 dislike 规则，本地集合同步
+      dislikeRules.delete(dislikeRuleOf(t))
+      dislikeRules.delete(dislikeNorm(t.name))
       // C1：收藏来自推荐的曲目记一笔，用于推荐收藏率（失败静默）
       if (t._fromRecommend) {
         const key = isOnlineTrack(t)
@@ -327,6 +360,10 @@
       loveIds = new Set(d.ids || [])
     } catch {}
     try {
+      const d = await api('/api/dislike-rules')
+      dislikeRules = new Set(d.rules || [])
+    } catch {}
+    try {
       const d = await api('/api/online/sources')
       if (d.sources && d.sources.length) onlineSourcesCache = d.sources
     } catch {}
@@ -407,6 +444,7 @@
     me = null
     // 用户态缓存必须清：换个人登录不能看到上一位的收藏与音源配置
     loveIds = new Set()
+    dislikeRules = new Set()
     onlineSourcesCache = [{ id: 'kw', name: '酷我音乐' }]
     player.stopAll()
     showLogin()
@@ -4282,7 +4320,8 @@ kuwo.cn/playlist_detail/280301309</pre>
   const SVG_LOOP = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/><text x="12" y="15.5" font-size="9.5" text-anchor="middle" fill="currentColor">1</text></svg>'
   const SVG_SHUFFLE = '<svg viewBox="0 0 24 24"><path d="M3 7h3.6c1.5 0 2.9.8 3.6 2.1l1.5 2.7c.7 1.3 2.1 2.1 3.6 2.1H21"/><path d="M17.5 4.5 21 7l-3.5 2.5"/><path d="M3 17h3.6c1.5 0 2.9-.8 3.6-2.1l1.5-2.7c.7-1.3 2.1-2.1 3.6-2.1H21"/><path d="M17.5 14.5 21 17l-3.5 2.5"/></svg>'
   const MODE_ICONS = {
-    order: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/></svg>',
+    // 顺序：三行右向箭头（列表依次播放），与单曲循环的闭环、随机的交叉路径形态拉开
+    order: '<svg viewBox="0 0 24 24"><path d="M4 6h11M13 3l3 3-3 3"/><path d="M4 12h11M13 9l3 3-3 3"/><path d="M4 18h11M13 15l3 3-3 3"/></svg>',
     single: SVG_LOOP,
     shuffle: SVG_SHUFFLE,
   }
@@ -4293,9 +4332,14 @@ kuwo.cn/playlist_detail/280301309</pre>
     for (const id of ['btn-mode', 'lf-mode']) {
       const b = document.getElementById(id)
       if (!b) continue
-      b.innerHTML = html
+      // 全屏面板模式键带可见微标签（顺序/单曲/随机），不只靠图标猜
+      const short = { order: '顺序', single: '单曲', shuffle: '随机' }[mode] || '模式'
+      b.innerHTML = id === 'lf-mode'
+        ? '<span class="lf-mode-ico">' + html + '</span><span class="lf-btn-label">' + short + '</span>'
+        : html
       b.classList.toggle('on', mode !== 'order')
       b.title = labels[mode] || '播放模式'
+      b.setAttribute('aria-label', labels[mode] || '播放模式')
     }
   }
 
@@ -4822,18 +4866,37 @@ kuwo.cn/playlist_detail/280301309</pre>
       $('#btn-lyric').onclick = () => { togglePlayPage() }
       $('#lf-close').onclick = () => { togglePlayPage(false) }
       // 收藏当前曲目：本地与在线同一份「我喜欢」，只要行内有 source/rid 就能收藏
+      const prefPop = (id) => {
+        const b = document.getElementById(id)
+        if (!b) return
+        b.classList.remove('pop')
+        void b.offsetWidth
+        b.classList.add('pop')
+      }
       const loveCur = () => {
         const t = this.cur
         if (!t) return
         toggleLoveOf(t).then(v => {
           toast(v ? '已加入我喜欢' : '已取消喜欢')
+          prefPop('lf-love')
+          this.renderNp()
+        }).catch(e => toast(e.message, true))
+      }
+      const dislikeCur = () => {
+        const t = this.cur
+        if (!t) return
+        toggleDislikeOf(t).then(v => {
+          toast(v ? '已不喜欢，将显著减少推送这首歌' : '已取消不喜欢')
+          prefPop('lf-dislike')
           this.renderNp()
         }).catch(e => toast(e.message, true))
       }
       $('#np-love').onclick = loveCur
       $('#np-download').onclick = (e) => downloadCurrent(e.currentTarget)
-      // 播放页（歌词全屏）收藏/下载：与底栏共用逻辑
+      // 播放页（歌词全屏）喜欢/不喜欢独立悬浮钮 + 下载：与底栏共用逻辑，状态互斥同步
       $('#lf-love').onclick = loveCur
+      const lfDislikeBtn = document.getElementById('lf-dislike')
+      if (lfDislikeBtn) lfDislikeBtn.onclick = dislikeCur
       $('#lf-download').onclick = (e) => downloadCurrent(e.currentTarget)
       // UPGRADE_0019: 点击底栏封面拉起播放页（CD 旋转 + 歌词）
       const npCover = $('#np-cover')
@@ -5335,12 +5398,21 @@ kuwo.cn/playlist_detail/280301309</pre>
       $('#np-love').style.color = loved ? 'var(--danger)' : ''
       // 播放页同步：红心状态随底栏；在线/本地同规则显隐
       const lfLove = $('#lf-love')
+      const lfDislike = document.getElementById('lf-dislike')
       const lfDl = $('#lf-download')
       if (lfLove) {
-        lfLove.style.color = loved ? 'var(--danger)' : ''
         const canLove = !!loveKeyOf(t)
+        lfLove.classList.toggle('on', loved)
+        lfLove.setAttribute('aria-pressed', loved ? 'true' : 'false')
+        lfLove.title = loved ? '取消喜欢' : '喜欢'
         lfLove.style.visibility = canLove ? '' : 'hidden'
         lfLove.style.pointerEvents = canLove ? '' : 'none'
+      }
+      if (lfDislike) {
+        const disliked = isDisliked(t)
+        lfDislike.classList.toggle('on', disliked)
+        lfDislike.setAttribute('aria-pressed', disliked ? 'true' : 'false')
+        lfDislike.title = disliked ? '取消不喜欢' : '不喜欢'
       }
       if (lfDl) {
         const canDl = t.kind === 'online' ? !!t.rid : !!t.id

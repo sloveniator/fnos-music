@@ -104,9 +104,9 @@ class V1055ContractTest {
     fun versionIncrementedTo1045() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.45（code 46）",
-            gradle.contains("versionCode = 47") && gradle.contains("versionName = \"1.0.46\""))
+            gradle.contains("versionCode = 48") && gradle.contains("versionName = \"1.0.47\""))
         assertTrue("关于弹窗同步 1.0.45",
             read("java/com/gusi/music/local/ui/SettingsFragment.kt")
-                .contains(".setMessage(\"古四音乐 v1.0.46\")"))
+                .contains(".setMessage(\"古四音乐 v1.0.47\")"))
     }
 }

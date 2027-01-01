@@ -45,10 +45,10 @@ class V1032ContractTest {
         }
         val favPortrait = Regex("android:id=\"@\\+id/player_fav\"[\\s\\S]*?/>").find(read("res/layout/activity_player.xml"))?.groupValues?.get(0).orEmpty()
         val favLand = Regex("android:id=\"@\\+id/player_fav\"[\\s\\S]*?/>").find(read("res/layout-land/activity_player.xml"))?.groupValues?.get(0).orEmpty()
-        assertTrue("竖屏收藏按钮需与控制键同高", favPortrait.contains("android:layout_height=\"@dimen/player_control_big\""))
+        assertTrue("竖屏收藏按钮需与控制键同高", favPortrait.contains("android:layout_height=\"@dimen/player_control\""))
         assertTrue("横屏收藏按钮需与控制键同高", favLand.contains("android:layout_height=\"@dimen/player_control\""))
-        assertTrue("收藏按钮与不喜欢按钮同尺寸紧邻",
-            favPortrait.contains("android:layout_width=\"@dimen/player_control_big\"") &&
+        assertTrue("收藏按钮与不喜欢按钮同尺寸",
+            favPortrait.contains("android:layout_width=\"@dimen/player_control\"") &&
                 favLand.contains("android:layout_width=\"@dimen/player_control\""))
     }
 
@@ -107,9 +107,9 @@ class V1032ContractTest {
     @Test
     fun versionIs1032Code33() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 47"))
-        assertTrue(gradle.contains("versionName = \"1.0.46\""))
-        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.46"))
+        assertTrue(gradle.contains("versionCode = 48"))
+        assertTrue(gradle.contains("versionName = \"1.0.47\""))
+        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.47"))
         assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("1.0.45"))
     }
 }

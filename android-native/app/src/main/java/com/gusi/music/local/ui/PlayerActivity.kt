@@ -71,7 +71,7 @@ class PlayerActivity : AppCompatActivity() {
         setContentView(b.root)
         liquid = LiquidBackdrop.apply(this, b.root)
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
-        // v1.0.46 统一控制面板：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
+        // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
         listOf(b.playerMode, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
             b.playerDownloadSong, b.playerEq, b.playerDownload, b.playerQueue)
             .forEach { Motion.pressable(it) }
@@ -106,6 +106,9 @@ class PlayerActivity : AppCompatActivity() {
                 render(s)
             } else Ui.toast(this, "暂无可评价的曲目")
         }
+        // 喜欢/不喜欢悬浮钮：整颗胶囊（含微标签）可点，转发到图标按钮同一逻辑
+        b.playerFavWrap.setOnClickListener { b.playerFav.performClick() }
+        b.playerDislikeWrap.setOnClickListener { b.playerDislike.performClick() }
         b.playerQueue.setOnClickListener { showQueue() }
         b.playerEq.setOnClickListener { startActivity(Intent(this, AudioFxActivity::class.java)) }
         // 右上角为下载管理器入口；单曲下载在底部控制栏，喜欢/不喜欢在歌名下方偏好组，职责不混用。
@@ -198,6 +201,10 @@ class PlayerActivity : AppCompatActivity() {
             Skin.resolve(this, if (disliked) R.color.danger else R.color.text_main)
         )
         b.playerDislike.contentDescription = if (disliked) "取消不喜欢" else "不喜欢"
+        b.playerFav.contentDescription = if (favorited) "取消喜欢" else "喜欢"
+        // 选中态不只靠图标颜色：胶囊底色+描边同步切换
+        b.playerFavWrap.setBackgroundResource(if (favorited) R.drawable.bg_pref_fab_on_love else R.drawable.bg_pref_fab)
+        b.playerDislikeWrap.setBackgroundResource(if (disliked) R.drawable.bg_pref_fab_on_dislike else R.drawable.bg_pref_fab)
         b.playerMode.setImageResource(
             when (s.mode) {
                 PlayMode.SEQUENTIAL -> R.drawable.ic_mode_sequential

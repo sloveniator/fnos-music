@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.46 网页端交互契约：骨架屏、头像菜单、喜欢位置、音效面板与后台一键导入全部。 */
+/** v1.0.47 网页端交互契约：骨架屏、头像菜单、喜欢位置、音效面板与后台一键导入全部。 */
 class V1046ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -42,10 +42,12 @@ class V1046ContractTest {
             ctrls.contains("id=\"np-love\"") && ctrls.contains("id=\"btn-mode\"") &&
                 ctrls.indexOf("id=\"np-love\"") < ctrls.indexOf("id=\"btn-mode\""))
         val lfPanel = index.substring(index.indexOf("<div class=\"lf-panel\">"), index.indexOf("id=\"lf-vol\""))
-        // v1.0.56 统一面板经典三段：曲目行（标题+喜欢）→ 波形进度 → 传输行（模式/上首/播放/下首/音效/音量）
-        assertTrue("全屏喜欢键在面板曲目行内、位于进度与传输行之前",
-            lfPanel.contains("id=\"lf-love\"") && lfPanel.contains("id=\"lf-mode\"") &&
-                lfPanel.indexOf("id=\"lf-love\"") < lfPanel.indexOf("id=\"lf-seek\"") &&
+        // v1.0.57：喜欢/不喜欢为唱片周边独立悬浮钮（面板外）；面板经典三段：曲目行→波形进度→传输行
+        assertTrue("全屏喜欢/不喜欢独立悬浮钮在面板外、进度与传输行在面板内",
+            index.indexOf("id=\"lf-dislike\"") < index.indexOf("<div class=\"lf-panel\">") &&
+                index.indexOf("id=\"lf-love\"") < index.indexOf("<div class=\"lf-panel\">") &&
+                !lfPanel.contains("id=\"lf-love\"") && lfPanel.contains("id=\"lf-mode\"") &&
+                lfPanel.indexOf("id=\"lf-seek\"") < lfPanel.indexOf("id=\"lf-mode\"") &&
                 lfPanel.indexOf("id=\"lf-seek\"") < lfPanel.indexOf("id=\"lf-mode\"") &&
                 lfPanel.indexOf("id=\"lf-prev\"") < lfPanel.indexOf("id=\"lf-play\"") &&
                 lfPanel.indexOf("id=\"lf-play\"") < lfPanel.indexOf("id=\"lf-next\""))
@@ -86,6 +88,6 @@ class V1046ContractTest {
             adminJs.contains("btn-reg-import-all") && adminJs.contains("source-registries/apply") &&
                 adminJs.contains("enable: true"))
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v33", sw.contains("gusi-v33"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v34", sw.contains("gusi-v34"))
     }
 }

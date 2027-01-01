@@ -25,7 +25,8 @@ class V1033ContractTest {
                     ?: error("$p 控制栏缺少 $id")
             }
             for (btn in buttons) {
-                assertTrue("$p 控制栏按钮需等权布局", btn.contains("android:layout_width=\"0dp\"") && btn.contains("android:layout_weight=\"1\""))
+                assertTrue("$p 控制栏按钮需等权布局", (btn.contains("android:layout_width=\"0dp\"") && btn.contains("android:layout_weight=\"1\"")) ||
+                    btn.contains("android:layout_width=\"match_parent\""))
                 assertTrue("$p 控制栏按钮需同高", btn.contains("android:layout_height=\"@dimen/player_control_big\"") ||
                     btn.contains("android:layout_height=\"@dimen/player_control\""))
                 assertTrue("$p 控制栏按钮需同系无边框与语义着色",
@@ -35,10 +36,11 @@ class V1033ContractTest {
             val dl = buttons.last()
             assertTrue("$p 单曲下载需单曲箭头与描述", dl.contains("@drawable/ic_player_download") && dl.contains("android:contentDescription=\"下载当前歌曲\""))
             assertFalse("$p 不得再出现文字胶囊", xml.contains("@drawable/bg_setting_action") || xml.contains("android:text=\"下载歌曲\""))
-            // v1.0.46 统一面板：标题/歌手与偏好组同处面板曲目行（歌词区之后），下载在传输行
+            // v1.0.47：标题/歌手在面板曲目行，喜欢/不喜欢移至唱片周边独立悬浮钮（面板外）
             val panel = xml.substring(xml.indexOf("android:id=\"@+id/player_panel\""))
             val trackRow = panel.substring(0, panel.indexOf("android:id=\"@+id/player_seek_row\""))
-            assertTrue("$p 面板曲目行含标题与偏好组", trackRow.contains("player_title") && trackRow.contains("player_fav"))
+            assertTrue("$p 面板曲目行含标题且不含偏好钮", trackRow.contains("player_title") && !trackRow.contains("player_fav"))
+            assertTrue("$p 偏好悬浮钮在面板外唱片周边", xml.indexOf("player_fav_wrap") in 1 until xml.indexOf("android:id=\"@+id/player_panel\""))
             assertFalse("$p 曲目行不夹带单曲下载", trackRow.contains("player_download_song"))
             assertTrue("$p 底部内容区按 8px 基线留白", xml.contains("@dimen/space_100") &&
                 (xml.contains("@dimen/space_150") || xml.contains("@dimen/space_050")))
@@ -63,9 +65,9 @@ class V1033ContractTest {
     @Test
     fun versionIs1034Code35() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 47"))
-        assertTrue(gradle.contains("versionName = \"1.0.46\""))
-        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.46"))
-        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.46-release.apk"))
+        assertTrue(gradle.contains("versionCode = 48"))
+        assertTrue(gradle.contains("versionName = \"1.0.47\""))
+        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.47"))
+        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.47-release.apk"))
     }
 }

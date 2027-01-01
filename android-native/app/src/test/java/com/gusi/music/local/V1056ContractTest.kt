@@ -69,7 +69,7 @@ class V1056ContractTest {
                 css.contains("linear-gradient(135deg, var(--swatch-a"))
         assertTrue("全屏播放页胶囊三色渐变",
             js.contains("--dot-a") && css.contains("linear-gradient(135deg, var(--dot-a"))
-        assertTrue("Service Worker 缓存递增至 gusi-v33", root("ui/app/sw.js").contains("gusi-v33"))
+        assertTrue("Service Worker 缓存递增至 gusi-v34", root("ui/app/sw.js").contains("gusi-v34"))
         assertTrue("glass 不再内联覆盖静态 aux/amb",
             !root("ui/app/assets/glass.js").contains("set('--skin-aux', out.aux)"))
     }

@@ -1,0 +1,87 @@
+package com.gusi.music.local
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** v1.0.57 网页 / v1.0.47 Android：全屏播放喜欢/不喜欢独立悬浮钮 + 面板瘦身与图标可辨识（Apple HIG Layout）。 */
+class V1058ContractTest {
+
+    private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
+    private fun main(path: String): String = File("src/main/$path").readText(Charsets.UTF_8)
+
+    @Test
+    fun webPrefButtonsIndependentAroundDisc() {
+        val html = root("ui/app/index.html")
+        val css = root("ui/app/assets/app.css")
+        val js = root("ui/app/assets/app.js")
+        assertTrue("喜欢/不喜欢两个独立悬浮钮在唱片区、面板外",
+            html.contains("id=\"lf-dislike\"") && html.contains("lf-pref-dislike") &&
+                html.contains("id=\"lf-love\"") && html.contains("lf-pref-love") &&
+                html.indexOf("id=\"lf-dislike\"") < html.indexOf("<div class=\"lf-panel\">") &&
+                html.indexOf("id=\"lf-love\"") < html.indexOf("<div class=\"lf-panel\">"))
+        assertTrue("微标签 + aria 状态", html.contains("lf-pref-label\">不喜欢") &&
+            html.contains("lf-pref-label\">喜欢") && html.contains("aria-pressed=\"false\""))
+        assertTrue("左下不喜欢/右下喜欢 + 独立状态色 + pop 反馈",
+            css.contains("GUSI_V1057_PLAYER_SLIM_BEGIN") &&
+                css.contains(".lf-pref-dislike { left:") && css.contains(".lf-pref-love { right:") &&
+                css.contains(".lf-pref-love.on") && css.contains(".lf-pref-dislike.on") &&
+                css.contains("@keyframes lf-pref-pop"))
+        assertTrue("不喜欢真功能接线（服务端 dislike 规则 + 互斥）",
+            js.contains("/api/dislike/toggle") && js.contains("/api/dislike-rules") &&
+                js.contains("已不喜欢，将显著减少推送这首歌") && js.contains("已取消不喜欢"))
+        val api = root("server/src/web/api.ts")
+        assertTrue("服务端 dislike toggle/rules 路由 + 快照落盘 + 喜欢互斥清规则",
+            api.contains("'/web/api/dislike/toggle'") && api.contains("'/web/api/dislike-rules'") &&
+                api.contains("createSnapshot()") && api.contains("clearDislikeRule"))
+    }
+
+    @Test
+    fun webPanelSlimAndIconsRecognizable() {
+        val css = root("ui/app/assets/app.css")
+        val js = root("ui/app/assets/app.js")
+        val html = root("ui/app/index.html")
+        assertTrue("面板瘦身：限宽 720、波形 28、播放键 52、标题 14",
+            css.contains("width: min(720px, 100%)") && css.contains("height: 28px") &&
+                css.contains(".icon-btn.play { width: 52px; height: 52px; }") &&
+                css.contains(".lf-dock-title { font-size: 14px; }"))
+        assertTrue("次级键命中 44/视觉 40 + 微标签（模式/音效/音量）",
+            css.contains("width: 44px; height: 44px") && css.contains("inset: 2px") &&
+                html.contains("lf-btn-label\">音效") && html.contains("lf-btn-label\">音量") &&
+                js.contains("lf-btn-label\">' + short"))
+        assertTrue("顺序图标为三行右箭头，与单曲闭环/随机交叉形态区分",
+            js.contains("M4 6h11M13 3l3 3-3 3") && js.contains("SVG_LOOP") && js.contains("SVG_SHUFFLE"))
+        assertTrue("Service Worker 缓存递增至 gusi-v34", root("ui/app/sw.js").contains("gusi-v34"))
+    }
+
+    @Test
+    fun androidPrefFabsAndSlimPanel() {
+        for (p in listOf("res/layout/activity_player.xml", "res/layout-land/activity_player.xml")) {
+            val xml = main(p)
+            assertTrue("$p 喜欢/不喜欢独立悬浮胶囊在面板外带微标签",
+                xml.contains("player_dislike_wrap") && xml.contains("player_fav_wrap") &&
+                    xml.indexOf("player_dislike_wrap") < xml.indexOf("player_panel") &&
+                    xml.contains("@drawable/bg_pref_fab") &&
+                    xml.contains("android:text=\"不喜欢\"") && xml.contains("android:text=\"喜欢\""))
+            val panel = xml.substring(xml.indexOf("player_panel"))
+            assertFalse("$p 面板内不再含偏好钮", panel.contains("player_fav\"") || panel.contains("player_dislike\""))
+            assertTrue("$p 模式/下载微标签", xml.contains("android:text=\"模式\"") && xml.contains("android:text=\"下载\""))
+            assertTrue("$p 触控目标 48dp", xml.contains("@dimen/player_control"))
+        }
+        val act = main("java/com/gusi/music/local/ui/PlayerActivity.kt")
+        assertTrue("整颗胶囊可点 + 选中态底色描边同步",
+            act.contains("b.playerFavWrap.setOnClickListener") &&
+                act.contains("bg_pref_fab_on_love") && act.contains("bg_pref_fab_on_dislike"))
+        assertTrue("悬浮钮 drawable 令牌化",
+            main("res/drawable/bg_pref_fab.xml").contains("@color/card") &&
+                main("res/drawable/bg_pref_fab_on_love.xml").contains("?attr/gusiAccentSoft") &&
+                main("res/drawable/bg_pref_fab_on_dislike.xml").contains("@color/danger_soft"))
+    }
+
+    @Test
+    fun versionsBumped() {
+        val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
+        assertTrue(gradle.contains("versionCode = 48") && gradle.contains("versionName = \"1.0.47\""))
+    }
+}
