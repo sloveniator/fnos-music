@@ -7601,3 +7601,30 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
   #player{padding:28px 8px 8px 10px}
   #player .seek-row{left:10px;right:10px}
 }
+
+/* GUSI_V1078_R22 第二十二轮：···折叠原则（推翻第十轮底部五钮全展开，用户定版）
+   参考网易云三个点：次要功能全折叠进···，外露只留主行动+高频音量，腾空间留白。
+   全屏底部行：左音量 / 右···；队列/加入歌单/云端下载/下载到本地/分享/歌手/专辑/
+   音效/减少推荐全在菜单。迷你右簇加入歌单同步入菜单。车机再收一档。 */
+.lyric-full .lf-bottom-row{width:min(720px,100%);justify-content:space-between;padding:0 14px}
+.lyric-full .lf-act{min-width:48px;min-height:48px;padding:8px}
+.lyric-full .lf-act svg{width:25px;height:25px}
+.lyric-full .lf-more svg{fill:currentColor;stroke:none}
+.np-menu{max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain}
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full .lf-orb{width:44px;height:44px}
+  .lyric-full .lf-orb svg{width:20px;height:20px}
+  .lyric-full .lf-orb.play{width:56px;height:56px}
+  .lyric-full .lf-orb.play svg{width:24px;height:24px}
+  .lyric-full .lf-pref-duo .lf-pref{width:44px;height:44px;min-width:44px;min-height:44px}
+  .lyric-full .lf-pref-duo .lf-pref svg{width:20px;height:20px}
+  .lyric-full #lf-title{font-size:20px}
+  .lyric-full .lf-bottom-row{padding:0 2px}
+  .lyric-full .lf-act{min-width:44px;min-height:44px;padding:6px}
+  .lyric-full .lf-act svg{width:22px;height:22px}
+  .lyric-full .lf-ctrls.lf-borderless{gap:10px;padding-bottom:calc(14px + var(--safe-bottom))}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .np-menu{left:auto!important;right:16px!important;width:320px;min-width:0;padding:6px}
+  .np-menu-item{min-height:38px;padding:7px 12px;font-size:13.5px}
+}

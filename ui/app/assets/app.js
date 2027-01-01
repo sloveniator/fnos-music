@@ -1033,10 +1033,12 @@
     artist: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/><circle class="ic-duo" cx="17.8" cy="5.2" r="1.4"/></svg>',
     album: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="2.6"/><circle class="ic-duo" cx="17.9" cy="6.1" r="1.4"/></svg>',
     sfx: '<svg viewBox="0 0 24 24"><path d="M5 5v14M12 5v14M19 5v14"/><circle cx="5" cy="14.5" r="2.1"/><circle class="ic-duo" cx="12" cy="9" r="2.1"/><circle cx="19" cy="16.5" r="2.1"/></svg>',
+    queue: '<svg viewBox="0 0 24 24"><path d="M10 6.4h10M10 12h10M10 17.6h10"/><path class="ic-duo-s" d="M3.6 9.6v4.8M6.6 7.4v9.2"/></svg>',
+    add: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 8.6v6.8M8.6 12h6.8"/><circle class="ic-duo" cx="18.4" cy="5.6" r="1.4"/></svg>',
     reduce: '<svg viewBox="0 0 24 24"><path d="M12 20.4s-7.6-4.8-7.6-9.9A4.35 4.35 0 0 1 12 7.7a4.35 4.35 0 0 1 7.6 2.8c0 5.1-7.6 9.9-7.6 9.9Z"/><path class="ic-duo-s" d="M4.6 4.6 19.4 19.4"/></svg>',
   }
   /** 迷你栏更多菜单：玻璃拟态+霓虹描边，向上 sheet 弹出；每项都是真功能（无一起听假项） */
-  function openNpMore(anchor) {
+  function openNpMore(anchor, full) {
     const t = player.cur
     if (!t) return toast('当前无曲目', true)
     const old = document.querySelector('.np-menu')
@@ -1056,6 +1058,9 @@
       return b
     }
     const canDl = t.kind === 'online' ? !!t.rid : !!t.id
+    // 第二十二轮 ···折叠原则：次要功能全进菜单，外露只留主行动+音量
+    if (full) item('queue', '播放队列', () => { const panel = $('#queue'); panel.hidden = false; panel.classList.remove('sheet-in'); void panel.offsetWidth; panel.classList.add('sheet-in'); player.renderQueue() })
+    item('add', '加入歌单', () => openAddToPlaylist())
     item('cloud', '云端下载（到 NAS 曲库）', () => saveToCloud([t]), canDl ? null : { disabled: '该曲目无法下载' })
     item('local', '下载到本地（本机设备）', () => downloadLocal([t]), canDl ? null : { disabled: '该曲目无法下载' })
     item('share', '分享', () => {
@@ -1078,7 +1083,9 @@
     document.body.appendChild(menu)
     const r = anchor.getBoundingClientRect()
     menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px'
-    menu.style.bottom = (window.innerHeight - r.top + 10) + 'px'
+    // 矮横屏九项菜单：bottom 钳制保证菜单顶不推出视口（首项可见，余下内滚）
+    menu.style.bottom = Math.max(8, Math.min(window.innerHeight - r.top + 10,
+      window.innerHeight - menu.offsetHeight - 8)) + 'px'
     anchor.setAttribute('aria-expanded', 'true')
     setTimeout(() => document.addEventListener('click', onDoc, true), 0)
   }
@@ -5345,7 +5352,6 @@
       $('#lf-love').onclick = loveCur
       const lfDislikeBtn = document.getElementById('lf-dislike')
       if (lfDislikeBtn) lfDislikeBtn.onclick = dislikeCur
-      $('#lf-download').onclick = (e) => downloadCurrent(e.currentTarget)
       // UPGRADE_0019: 点击底栏封面拉起播放页（CD 旋转 + 歌词）
       const npCover = $('#np-cover')
       if (npCover) {
@@ -5947,7 +5953,6 @@
       // 播放页同步：红心状态随底栏；在线/本地同规则显隐
       const lfLove = $('#lf-love')
       const lfDislike = document.getElementById('lf-dislike')
-      const lfDl = $('#lf-download')
       if (lfLove) {
         const canLove = !!loveKeyOf(t)
         lfLove.classList.toggle('on', loved)
@@ -5961,11 +5966,6 @@
         lfDislike.classList.toggle('on', disliked)
         lfDislike.setAttribute('aria-pressed', disliked ? 'true' : 'false')
         lfDislike.title = disliked ? '取消不喜欢' : '不喜欢'
-      }
-      if (lfDl) {
-        const canDl = t.kind === 'online' ? !!t.rid : !!t.id
-        lfDl.style.visibility = canDl ? '' : 'hidden'
-        lfDl.style.pointerEvents = canDl ? '' : 'none'
       }
       if ('mediaSession' in navigator) {
         try {
@@ -6088,7 +6088,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.76')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.77')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6388,21 +6388,10 @@
     window.addEventListener('online', paintOffline)
     window.addEventListener('offline', paintOffline)
     paintOffline()
-    const add = document.getElementById('lf-add'); if (add) add.onclick = openAddToPlaylist
-    const shareCur = () => {
-      const t = player.cur
-      if (!t) { toast('还没有正在播放的曲目', true); return }
-      if (t.kind === 'online') { toast('在线曲目请先下载到曲库再分享', true); return }
-      shareDialog({ type: 'track', ids: [String(t.id)], title: t.name, subtitle: t.singer || '', count: 1 })
-    }
-    const share = document.getElementById('lf-share')
-    if (share) share.onclick = shareCur
-    const npAdd = document.getElementById('np-add')
-    if (npAdd) npAdd.onclick = openAddToPlaylist
     const npMore = document.getElementById('np-more')
     if (npMore) npMore.onclick = (e) => { e.stopPropagation(); openNpMore(npMore) }
-    const q = document.getElementById('lf-queue')
-    if (q) q.onclick = () => { const panel = $('#queue'); panel.hidden = !panel.hidden; if (!panel.hidden) { panel.classList.remove('sheet-in'); void panel.offsetWidth; panel.classList.add('sheet-in') } player.renderQueue() }
+    const lfMore = document.getElementById('lf-more')
+    if (lfMore) lfMore.onclick = (e) => { e.stopPropagation(); openNpMore(lfMore, true) }
     const artist = document.getElementById('lf-artist')
     if (artist) { artist.style.cursor = 'pointer'; artist.title = '搜索这位歌手'; artist.onclick = () => { const name = (artist.textContent || '').trim(); if (!name) return; togglePlayPage(false); location.hash = '#/search?q=' + encodeURIComponent(name) } }
     const qc = document.getElementById('queue-clear')

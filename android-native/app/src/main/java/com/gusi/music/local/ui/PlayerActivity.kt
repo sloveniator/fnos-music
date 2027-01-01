@@ -106,7 +106,7 @@ class PlayerActivity : AppCompatActivity() {
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
         listOf(b.playerMode, b.playerShuffle, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
-            b.playerDownloadSong, b.playerVolume, b.playerDownload, b.playerQueue, b.playerBack, b.playerAdd, b.playerShare)
+            b.playerVolume, b.playerBack, b.playerMore)
             .forEach { Motion.pressable(it) }
         // 第七轮顶栏真平衡：左返回 / 中眉题 / 右下载管理（歌词、队列已移入底部 7 槽）
         b.playerBack.setOnClickListener { finish() }
@@ -137,8 +137,8 @@ class PlayerActivity : AppCompatActivity() {
             Motion.springTap(b.playerMode)
             Ui.toast(this, next.label)
         }
-        b.playerAdd.setOnClickListener { addCurrentToPlaylist() }
-        b.playerShare.setOnClickListener { shareCurrent() }
+        // 第二十二轮 ···折叠：队列/加入歌单/下载/分享/下载管理全进更多菜单
+        b.playerMore.setOnClickListener { showPlayerMore() }
         if (intent?.getBooleanExtra("open_queue", false) == true) b.root.post { showQueue() }
         b.playerFav.setOnClickListener {
             val s = PlaybackManager.snapshot()
@@ -163,7 +163,6 @@ class PlayerActivity : AppCompatActivity() {
             } else Ui.toast(this, "暂无可评价的曲目")
         }
         // v1.0.50 喜欢/不喜欢两个独立圆形钮（喜欢左、不喜欢右）：紧贴专辑下方，显隐按形态规则
-        b.playerQueue.setOnClickListener { showQueue() }
         // v1.0.49 音效移入设置页「播放与交互」；第七轮歌词切换钮移入底部 7 槽第 2 槽（与下载镜像）
         // v1.0.50 默认值按形态：竖屏默认显示专辑+双钮，横屏默认显示歌词列；
         // 已手动切换过的持久化状态优先，旋转/形态变化时 applyLyricsMode 按新形态重算显隐。
@@ -199,9 +198,6 @@ class PlayerActivity : AppCompatActivity() {
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
         }
         applyLyricsMode(animate = false)
-        // 右上角为下载管理器入口；单曲下载在底部 7 槽第 6 槽，队列第 7 槽，职责不混用。
-        b.playerDownload.setOnClickListener { startActivity(Intent(this, DownloadManagerActivity::class.java)) }
-        b.playerDownloadSong.setOnClickListener { downloadCurrent() }
         b.playerSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) b.playerCur.text = Ui.time(progress.toLong())
@@ -455,6 +451,20 @@ class PlayerActivity : AppCompatActivity() {
         b.playerLyrics.visibility = if (lyrics.isEmpty()) View.GONE else View.VISIBLE
         b.playerLyricsEmpty.visibility = if (lyrics.isEmpty()) View.VISIBLE else View.GONE
         lyricAdapter.notifyDataSetChanged()
+    }
+
+    private fun showPlayerMore() {
+        val items = arrayOf("播放队列", "加入歌单", "下载到本地（本机设备）", "分享", "下载管理")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showQueue()
+                    1 -> addCurrentToPlaylist()
+                    2 -> downloadCurrent()
+                    3 -> shareCurrent()
+                    4 -> startActivity(Intent(this, DownloadManagerActivity::class.java))
+                }
+            }.show()
     }
 
     private fun showQueue() {
