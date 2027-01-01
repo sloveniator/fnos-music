@@ -14,7 +14,7 @@ import { saveTenantSettings, safeUserName } from '@/library/tenant'
 import {
   type RegisteredUser,
   listAccounts, findAccount, countAccounts,
-  emailTaken as dbEmailTaken, insertAccount,
+  emailTaken as dbEmailTaken, insertAccount, findAccountByEmail, updateAccountEmail,
   updateAccountMaxGb as dbUpdateAccountMaxGb,
   updateAccountPassword, removeAccount as dbRemoveAccount,
 } from '@/db/accounts'
@@ -101,13 +101,13 @@ export const registerUser = async (
   // 密码规范：只要求 6 位以上（上限 128 位仅为哈希/传输的工程边界），不强制大小写/数字/符号组合
   if (password.length < 6 || password.length > 128) return { ok: false, reason: '密码需 6-128 位' }
   email = email.trim()
-  if (!email) return { ok: false, reason: '请填写邮箱' }
-  if (email.length > 128 || !EMAIL_RE.test(email)) return { ok: false, reason: '邮箱格式不正确' }
+  // 第三十四轮追加：邮箱改可选填（填了用于找回密码；没填的之后在设置里补绑）
+  if (email && (email.length > 128 || !EMAIL_RE.test(email))) return { ok: false, reason: '邮箱格式不正确' }
   // 与 config 用户/已注册用户冲突
   const cfgUsers = global.lx.config.users || []
   if (cfgUsers.some(u => u.name === name)) return { ok: false, reason: '用户名已被占用' }
   if (findRegisteredUser(name)) return { ok: false, reason: '用户名已被占用' }
-  if (emailTaken(email)) return { ok: false, reason: '该邮箱已被注册' }
+  if (email && emailTaken(email)) return { ok: false, reason: '该邮箱已被注册' }
 
   const salt = crypto.randomBytes(16).toString('hex')
   const passwordHash = await hashPassword(password, salt)
@@ -154,3 +154,20 @@ export const setRegisteredPassword = async (name: string, password: string): Pro
 }
 
 export const removeRegisteredUser = (name: string): boolean => dbRemoveAccount(name)
+
+/** 按邮箱找账号（忘记密码申请时用；大小写不敏感） */
+export const findUserByEmail = (email: string): RegisteredUser | undefined =>
+  findAccountByEmail(String(email ?? '').trim())
+
+/** 设置页绑定/更换邮箱：格式与唯一性校验后落库。 */
+export const bindUserEmail = (
+  name: string,
+  email: string,
+): { ok: true, email: string } | { ok: false, reason: string } => {
+  email = String(email ?? '').trim()
+  if (!findRegisteredUser(name)) return { ok: false, reason: '内置账号不支持绑定邮箱' }
+  if (!email || email.length > 128 || !EMAIL_RE.test(email)) return { ok: false, reason: '邮箱格式不正确' }
+  if (emailTaken(email, name)) return { ok: false, reason: '该邮箱已被其他账号使用' }
+  if (!updateAccountEmail(name, email)) return { ok: false, reason: '该邮箱已被其他账号使用' }
+  return { ok: true, email }
+}

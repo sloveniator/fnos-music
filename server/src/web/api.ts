@@ -12,7 +12,7 @@ import {
   tenantListAlbums, tenantListArtists, tenantAlbumTracks, tenantArtistAlbums, tenantArtistTracks,
 } from './grouping'
 import {
-  loginBlocked, loginFail, loginSuccess, createSession, verifySession, destroySession,
+  loginBlocked, loginFail, loginSuccess, createSession, verifySession, destroySession, dropUserSessions,
 } from './session'
 import {
   createPlaylist, renamePlaylist, removePlaylists, addTrackIds, addSharedTracks, addOnlineTracks, removeMusicIds,
@@ -47,7 +47,9 @@ import { dedupReportFor, startUpgrade, getUpgradeJob } from '@/library/governanc
 import {
   isRegisterOpen, registerUser, findRegisteredUser, verifyPassword,
   regBlocked, regFail, regSuccess, countRegisteredUsers,
+  findUserByEmail, bindUserEmail, setRegisteredPassword,
 } from '@/user/register'
+import { mailConfigured, issueResetToken, consumeResetToken, sendMail, resetLink } from '@/user/password-reset'
 import { getQuota, canAcceptBytes } from '@/user/quota'
 import {
   createShare, updateShare, removeShares, getShare, listSharesByOwner, isExpired as isShareExpired,
@@ -200,6 +202,8 @@ const PIC_HOST_ALLOW = [
 ]
 const PIC_TTL = 6 * 60 * 60 * 1000
 const picCache = new Map<string, { ct: string, buf: Buffer, ts: number }>()
+// 忘记密码申请限流（内存滑动窗）：防拿重置邮件轰炸别人邮箱
+const forgotHits = new Map<string, number[]>()
 
 export const handleWebRequest = async(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<boolean> => {
   const p = url.pathname
@@ -210,7 +214,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
   if (method == 'GET' && p == '/web/login-state') {
     // firstRun：还没有任何账号（内置 + 网页注册都为 0）—— 此时前端直接进注册表单
     const firstRun = countRegisteredUsers() === 0 && (global.lx.config.users || []).length === 0
-    ok(res, { registerOpen: isRegisterOpen(), firstRun })
+    ok(res, { registerOpen: isRegisterOpen(), firstRun, mailConfigured: mailConfigured() })
     return true
   }
 
@@ -233,6 +237,67 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     // 注册成功后自动登录
     const token = createSession(r.user.name)
     ok(res, { token, name: r.user.name })
+    return true
+  }
+
+
+  // ---------------- 忘记密码（第三十四轮追加：邮箱重置链接） ----------------
+  // 防枚举：无论邮箱是否注册，统一回同一句话；只有真有账号才真发信。
+  // 邮件未配置时诚实说未配置（同样与邮箱是否存在无关），不假装已发送。
+  if (method == 'POST' && p == '/web/forgot') {
+    let body: any
+    try { body = parseJson(await readBody(req)) }
+    catch { return fail(res, 400, '请求体异常'), true }
+    const email = String(body?.email ?? '').trim()
+    if (!mailConfigured()) {
+      ok(res, { configured: false, message: '邮件服务尚未配置，暂时无法发送重置链接，请联系管理员配置 SMTP（GS_SMTP_HOST/GS_SMTP_FROM）后再试。' })
+      return true
+    }
+    const uniform = '若该邮箱已注册，重置链接已发送到邮箱，请在 30 分钟内打开链接设置新密码（没收到请检查垃圾邮件）。'
+    // 限流：同 IP / 同邮箱每小时各限次，超限也回统一提示（不暴露、不真发）
+    const ip = clientIp(req)
+    const now = Date.now()
+    const hit = (key: string, limit: number): boolean => {
+      const arr = (forgotHits.get(key) ?? []).filter((t) => now - t < 3600_000)
+      arr.push(now)
+      forgotHits.set(key, arr)
+      return arr.length > limit
+    }
+    const limited = hit('ip:' + ip, 10) || hit('em:' + email.toLowerCase(), 3)
+    const user = !limited && email ? findUserByEmail(email) : undefined
+    if (user && user.email) {
+      try {
+        const token = issueResetToken(user.name, user.email)
+        const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() || 'http'
+        const origin = String(req.headers.origin ?? '') || `${proto}://${String(req.headers.host ?? '')}`
+        const link = resetLink(origin, token)
+        await sendMail(user.email, '古四音乐 · 重置密码',
+          `你好 ${user.name}：\n\n有人（希望是你）申请重置古四音乐账号密码。打开下面链接设置新密码，链接 30 分钟内有效、只能用一次：\n\n${link}\n\n如果不是你申请的，忽略这封邮件即可，你的密码不会被改动。\n`)
+      } catch (err: any) {
+        // 发信失败只记日志，对外仍统一提示（不暴露邮箱是否存在/服务端细节）
+        accessLog.warn('忘记密码发信失败: ' + (err?.message ?? String(err)))
+      }
+    }
+    ok(res, { configured: true, message: uniform })
+    return true
+  }
+
+  // 重置页提交：token 一次性消费 → 改密码 → 旧会话全部失效
+  if (method == 'POST' && p == '/web/reset-password') {
+    let body: any
+    try { body = parseJson(await readBody(req)) }
+    catch { return fail(res, 400, '请求体异常'), true }
+    const token = String(body?.token ?? '')
+    const password = String(body?.password ?? '')
+    const confirm = String(body?.confirm ?? '')
+    if (password !== confirm) return fail(res, 400, '两次输入的密码不一致'), true
+    if (password.length < 6 || password.length > 128) return fail(res, 400, '密码需 6-128 位'), true
+    const name = consumeResetToken(token)
+    if (!name) return fail(res, 400, '重置链接无效或已过期，请重新申请'), true
+    const done = await setRegisteredPassword(name, password)
+    if (!done) return fail(res, 400, '重置链接无效或已过期，请重新申请'), true
+    dropUserSessions(name)
+    ok(res, { name })
     return true
   }
 
@@ -1693,6 +1758,28 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     ok(res, { ids: data.loveList.map(m => m.id) })
     return true
   }
+
+  // ---------------- 绑定邮箱（第三十四轮追加：设置页补绑/更换，找回密码用） ----------------
+  if (method == 'GET' && p == '/web/api/account/email') {
+    const u = findRegisteredUser(userName)
+    ok(res, { email: u?.email ?? '', builtin: !u, mailConfigured: mailConfigured() })
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/account/email') {
+    let body: any
+    try { body = parseJson(await readBody(req)) }
+    catch { return fail(res, 400, '请求体异常'), true }
+    const u = findRegisteredUser(userName)
+    if (!u) return fail(res, 400, '内置账号不支持绑定邮箱'), true
+    // 改绑定邮箱等于改找回密码的钥匙：必须验当前密码，防会话被借用后偷换邮箱
+    const good = await verifyPassword(String(body?.password ?? ''), u.salt, u.passwordHash).catch(() => false)
+    if (!good) return fail(res, 401, '当前密码不正确'), true
+    const r = bindUserEmail(userName, String(body?.email ?? ''))
+    if (!r.ok) return fail(res, 400, r.reason), true
+    ok(res, { email: r.email })
+    return true
+  }
+
   // ---------------- 音乐风格偏好（第三十四轮入场流程） ----------------
   // GET → { styles, chosen }：chosen=false 表示从未选过，登录后弹全屏多选；
   // POST { styles:[...] } 白名单校验后保存，空数组 = 跳过（同样算 chosen）。

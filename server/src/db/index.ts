@@ -127,6 +127,16 @@ const migrate = (db: DatabaseSync): void => {
       at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_listen_events_user_at ON listen_events(user_name, at);
+    -- 第三十四轮追加：忘记密码重置 token（只存 SHA-256 哈希，30 分钟时效、一次性）。
+    CREATE TABLE IF NOT EXISTS password_resets (
+      token_hash TEXT PRIMARY KEY NOT NULL,
+      user_name TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      expires_at INTEGER NOT NULL,
+      used_at INTEGER,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_name);
   `)
 }
 

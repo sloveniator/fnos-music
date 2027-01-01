@@ -8161,3 +8161,8 @@ input[type=checkbox],input[type=radio],input[type=range]{border:none;background:
   .login-card label{margin:8px 0 4px}
   .login-card button{margin-top:12px;padding:10px}
 }
+
+/* ============ 第三十四轮追加 GUSI_V1090_FORGOT：忘记密码/重置表单 ============ */
+#forgot-form .login-hint,#reset-form .login-hint{min-height:20px;line-height:1.55}
+#forgot-msg{color:var(--muted)}
+.login-switch button{cursor:pointer}

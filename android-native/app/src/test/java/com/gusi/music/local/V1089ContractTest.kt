@@ -26,8 +26,8 @@ class V1089ContractTest {
         // 下载中心搜索框装饰放大镜已删（搜索按钮保留）
         assertTrue("装饰放大镜已删", !js.contains("dl-hero-ic") && !js.contains("⌕") && !css.contains("dl-hero-ic"))
         // 版本
-        assertTrue(root("ui/app/sw.js").contains("gusi-v66"))
-        assertTrue(js.contains("网页 v1.0.89"))
+        assertTrue(root("ui/app/sw.js").contains("gusi-v67"))
+        assertTrue(js.contains("网页 v1.0.90"))
         assertTrue("r34 标记", css.contains("GUSI_V1089_R34"))
         assertTrue("登录卡限宽", css.contains(".login-card{width:min(480px,100%)"))
         assertTrue("风格覆盖层样式", css.contains(".style-picker{position:fixed") && css.contains(".style-chip.on"))
@@ -47,5 +47,17 @@ class V1089ContractTest {
         val quick = root("android-native/app/src/main/java/com/gusi/music/local/ui/QuickLoginActivity.kt")
         assertTrue("Android 登录后多选", quick.contains("StylePicker.showIfNeeded"))
         assertTrue(root("android-native/app/build.gradle.kts").contains("versionName = \"1.0.77\""))
+        // 第三十四轮追加：忘记密码邮箱重置全链
+        assertTrue("忘记密码入口", html.contains("to-forgot") && html.contains("forgot-form") && html.contains("reset-form"))
+        assertTrue("注册邮箱可选", !html.contains("reg-email\" type=\"email\" autocomplete=\"email\" maxlength=\"128\" placeholder=\"you@example.com\" required"))
+        assertTrue("重置 token 收进内存", js.contains("resetToken") && js.contains("/reset-password") && js.contains("/forgot"))
+        assertTrue("设置绑定邮箱", js.contains("绑定邮箱") && js.contains("/api/account/email"))
+        val pr = root("server/src/user/password-reset.ts")
+        assertTrue("token 哈希落库", pr.contains("createHash('sha256')") && pr.contains("RESET_TTL_MS") && pr.contains("used_at IS NULL"))
+        assertTrue("SMTP env 配置位", pr.contains("GS_SMTP_HOST") && pr.contains("GS_MAIL_CAPTURE_FILE") && pr.contains("mailConfigured"))
+        assertTrue("防枚举统一提示", api.contains("若该邮箱已注册") && api.contains("dropUserSessions(name)"))
+        assertTrue("未配置诚实提示", api.contains("邮件服务尚未配置"))
+        val reg = root("server/src/user/register.ts")
+        assertTrue("邮箱可选+补绑", reg.contains("bindUserEmail") && reg.contains("findUserByEmail"))
     }
 }

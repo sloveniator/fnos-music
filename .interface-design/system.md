@@ -346,3 +346,9 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
 - 设置页「音乐风格」行重开多选（预选已存）；Android AccountActivity/QuickLoginActivity 同步 StylePicker（SharedPreferences 按账号存，本机账号体系不调服务端）。
 - 下载中心搜索框删装饰放大镜（审计同类 dl-hero-ic）；登录/注册卡居中限宽 480 限高收身（GUSI_V1089_R34）。
 - 对位移植：r34 原在旧源码 v1.0.83 实施，移植到真基线 v1.0.88 时冲突以现版为准，r29-r33（舞台统一/波形限宽/logo/下载卡/零重叠/去框/歌单平台/首页内容区/播放提速）全保留。
+
+## 第三十四轮追加（v1.0.90 / SW gusi-v67）：忘记密码邮箱重置
+- 登录页「忘记密码？」→ 填绑定邮箱 → 重置链接邮件（token 32 字节随机、库里只存 SHA-256 哈希、30 分钟时效、一次性、新申请作废旧链接）→ 重置页设新密码 → 该账号旧会话全部失效。
+- 防枚举：申请接口无论邮箱是否注册统一提示；限流同 IP 10 次/时、同邮箱 3 次/时，超限同样统一提示不真发。
+- 服务端原无邮件能力：SMTP 走 env 配置位（GS_SMTP_HOST/PORT/SECURE/USER/PASS/FROM、GS_PUBLIC_BASE_URL），零依赖 SMTP 客户端（STARTTLS/AUTH LOGIN）；未配置时诚实提示联系管理员配置，不假装已发送。GS_MAIL_CAPTURE_FILE 仅供本地/演练捕获验证。
+- 账号绑邮箱：注册邮箱改可选填，设置页「绑定邮箱」补绑/更换（验当前密码防偷换，唯一性校验）；内置 config 账号不支持。

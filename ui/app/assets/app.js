@@ -321,14 +321,23 @@
     $('#shell').hidden = true
     loadLoginState()
   }
-  /** 登录 ⇄ 注册 两个表单互切 */
+  // 第三十四轮追加：忘记密码。重置链接 ?reset=TOKEN 进站时先把 token 收进内存
+  // 并从地址栏抹掉（防截图/历史泄露），再直达重置表单，不受已有登录态影响。
+  let resetToken = ''
+  try {
+    const u = new URL(location.href)
+    resetToken = u.searchParams.get('reset') || ''
+    if (resetToken) { u.searchParams.delete('reset'); history.replaceState(null, '', u.pathname + u.search + u.hash) }
+  } catch {}
+  /** 登录 ⇄ 注册 ⇄ 忘记密码 ⇄ 重置 四个表单互切 */
   function authForm(mode) {
-    const reg = mode === 'register'
-    $('#login-form').hidden = reg
-    $('#register-form').hidden = !reg
-    $('#to-login-wrap').hidden = !reg
-    if (reg) $('#reg-name').focus()
-    else $('#login-name').focus()
+    $('#login-form').hidden = mode !== 'login'
+    $('#register-form').hidden = mode !== 'register'
+    $('#forgot-form').hidden = mode !== 'forgot'
+    $('#reset-form').hidden = mode !== 'reset'
+    $('#to-login-wrap').hidden = mode !== 'register'
+    const focusId = { login: '#login-name', register: '#reg-name', forgot: '#forgot-email', reset: '#reset-pass' }[mode]
+    if (focusId && $(focusId)) $(focusId).focus()
   }
   /**
    * 拉取注册开关，决定 UI 分支：
@@ -337,6 +346,7 @@
    *   都不满足 → 只留登录表单。
    */
   async function loadLoginState() {
+    if (resetToken) { authForm('reset'); return }
     try {
       const d = await api('/login-state', { skipAuth: true })
       const open = !!(d && d.registerOpen)
@@ -350,6 +360,41 @@
   }
   $('#to-register').onclick = () => { $('#login-err').textContent = ''; authForm('register') }
   $('#to-login').onclick = () => { $('#reg-err').textContent = ''; authForm('login') }
+  $('#to-forgot').onclick = () => { $('#login-err').textContent = ''; $('#forgot-msg').textContent = ''; authForm('forgot') }
+  $('#forgot-to-login').onclick = () => authForm('login')
+  $('#reset-to-login').onclick = () => { resetToken = ''; authForm('login') }
+  $('#forgot-form').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const btn = $('#forgot-btn'); btn.disabled = true
+    $('#forgot-msg').textContent = '发送中…'
+    try {
+      // 服务端防枚举统一提示；邮件未配置时也会诚实说明，不假装已发送
+      const d = await api('/forgot', { method: 'POST', body: { email: $('#forgot-email').value.trim() }, skipAuth: true })
+      $('#forgot-msg').textContent = (d && d.message) || '若该邮箱已注册，重置链接已发送到邮箱。'
+    } catch (err) {
+      $('#forgot-msg').textContent = err.message || '发送失败，请稍后再试'
+    } finally { btn.disabled = false }
+  })
+  $('#reset-form').addEventListener('submit', async (e) => {
+    e.preventDefault()
+    $('#reset-err').textContent = ''
+    const pw = $('#reset-pass').value
+    const cf = $('#reset-pass2').value
+    if (pw !== cf) { $('#reset-err').textContent = '两次输入的密码不一致'; return }
+    if (pw.length < 6) { $('#reset-err').textContent = '密码至少 6 位'; return }
+    const btn = $('#reset-btn'); btn.disabled = true
+    try {
+      await api('/reset-password', { method: 'POST', body: { token: resetToken, password: pw, confirm: cf }, skipAuth: true })
+      resetToken = ''
+      $('#reset-pass').value = ''; $('#reset-pass2').value = ''
+      // 旧会话已被服务端全部失效，本机 token 一并清掉，用新密码重新登录
+      localStorage.removeItem('gusi-web-token'); token = ''
+      authForm('login')
+      $('#login-hint').textContent = '密码已重置，请用新密码登录'
+    } catch (err) {
+      $('#reset-err').textContent = err.message || '重置失败，请重新申请链接'
+    } finally { btn.disabled = false }
+  })
   /**
    * 登录态相关的全局缓存：喜欢 id 集合 + 在线音源能力表。
    * boot() 与「登录/注册成功」都必须走一遍 —— 只在 boot 里拉的话，首次在登录页
@@ -504,7 +549,7 @@
       const email = $('#reg-email').value.trim()
       if (pw !== cf) throw new Error('两次输入的密码不一致')
       // 与后端同规则的前置校验：早提示，别等服务端绕一圈
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('邮箱格式不正确')
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('邮箱格式不正确')
       if (pw.length < 6) throw new Error('密码至少 6 位')
       const d = await api('/register', { method: 'POST', body: { name, password: pw, confirm: cf, email }, skipAuth: true })
       token = d.token
@@ -6227,13 +6272,36 @@
       openStylePicker(cur, (styles) => { paintStyleBtn(styles); toast(styles.length ? '音乐风格：' + styles.join(' · ') : '已清空音乐风格') })
     }
     r9Row(grid, '音乐风格', styleBtn)
+    // 第三十四轮追加：绑定邮箱（找回密码用；注册没填的在这里补绑，更换需验当前密码）
+    const emailBtn = el('button', 'btn', '加载中…')
+    emailBtn.type = 'button'
+    const paintEmailBtn = (email, builtin) => {
+      emailBtn.textContent = builtin ? '内置账号不支持' : (email ? email + ' · 点此更换' : '未绑定 · 点此绑定')
+      emailBtn.disabled = !!builtin
+    }
+    api('/api/account/email').then(d => paintEmailBtn(d && d.email, d && d.builtin)).catch(() => paintEmailBtn('', false))
+    emailBtn.onclick = async () => {
+      const email = await prompt2('绑定邮箱（用于找回密码）', '', '下一步')
+      if (!email) return
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('邮箱格式不正确', true); return }
+      const inp = $('#dlg-input'); inp.type = 'password'
+      const password = await prompt2('输入当前密码确认', '', '绑定')
+      inp.type = 'text'
+      if (!password) return
+      try {
+        const d = await api('/api/account/email', { method: 'POST', body: { email, password } })
+        paintEmailBtn(d.email, false)
+        toast('邮箱已绑定：' + d.email)
+      } catch (e) { toast(e.message || '绑定失败', true) }
+    }
+    r9Row(grid, '绑定邮箱', emailBtn)
     const updBtn = el('button', 'btn', '检查更新')
     updBtn.onclick = async () => {
       updBtn.disabled = true
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.89')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.90')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6806,6 +6874,7 @@
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {})
     }
+    if (resetToken) return showLogin()
     if (!token) return showLogin()
     // 冷启动重试：只有 401 才算「会话过期」（api() 已经顺手清掉 token），
     // 其它错（fetch 直接抛的网络错误、5xx、超时）退避重试，重试完还不行就

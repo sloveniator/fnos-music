@@ -157,3 +157,23 @@ export const removeAccount = (name: string): boolean => {
     return info.changes > 0
   })
 }
+
+export const findAccountByEmail = (email: string): RegisteredUser | undefined => {
+  ensureAccountsMigrated()
+  if (!email) return undefined
+  const row = getDb().prepare('SELECT * FROM accounts WHERE lower(email) = lower(?)').get(email) as AccountRow | undefined
+  return row ? toUser(row) : undefined
+}
+
+/** 绑定/更换邮箱（设置页补绑）。唯一索引冲突（邮箱已被别人用）返回 false。 */
+export const updateAccountEmail = (name: string, email: string): boolean => {
+  ensureAccountsMigrated()
+  try {
+    return withTransaction(() => {
+      const info = getDb().prepare('UPDATE accounts SET email = ? WHERE name = ?').run(email, name)
+      return info.changes > 0
+    })
+  } catch {
+    return false
+  }
+}
