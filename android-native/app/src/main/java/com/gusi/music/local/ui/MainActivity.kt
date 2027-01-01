@@ -317,13 +317,18 @@ class MainActivity : AppCompatActivity(), Refreshable {
         val s = currentSnapshot
         if (!s.hasTrack) return
         val disliked = App.db.preferenceOf(s.trackId) == Database.PREF_DISLIKE
-        val items = arrayOf("播放队列", "下载到本地（本机设备）", "分享", "音效", if (disliked) "取消减少推荐" else "减少推荐")
+        val items = arrayOf("播放队列", "播放模式：" + s.mode.label + "（点击切换）", "下载到本地（本机设备）", "分享", "音效", if (disliked) "取消减少推荐" else "减少推荐")
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(s.title)
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> startActivity(Intent(this, PlayerActivity::class.java).putExtra("open_queue", true))
                     1 -> {
+                        val next = s.mode.next()
+                        PlaybackManager.setMode(next)
+                        Ui.toast(this, next.label)
+                    }
+                    2 -> {
                         val track = App.db.getTrack(s.trackId)
                         if (track == null || track.source != Track.SOURCE_ONLINE) {
                             Ui.toast(this, "该曲目已在本地曲库中")
@@ -338,7 +343,7 @@ class MainActivity : AppCompatActivity(), Refreshable {
                             }
                         }
                     }
-                    2 -> {
+                    3 -> {
                         val send = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_SUBJECT, s.title)
@@ -346,8 +351,8 @@ class MainActivity : AppCompatActivity(), Refreshable {
                         }
                         startActivity(Intent.createChooser(send, "分享当前曲目"))
                     }
-                    3 -> startActivity(Intent(this, AudioFxActivity::class.java))
-                    4 -> {
+                    4 -> startActivity(Intent(this, AudioFxActivity::class.java))
+                    5 -> {
                         App.db.setPreference(s.trackId, if (disliked) Database.PREF_NONE else Database.PREF_DISLIKE)
                         Ui.toast(this, if (disliked) "已取消减少推荐" else "已减少推荐，将显著减少推送这首歌")
                         renderMini(currentSnapshot)

@@ -7628,3 +7628,8 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
   .np-menu{left:auto!important;right:16px!important;width:320px;min-width:0;padding:6px}
   .np-menu-item{min-height:38px;padding:7px 12px;font-size:13.5px}
 }
+
+/* GUSI_V1079_R23 第二十三轮：单模式钮四态循环（推翻第九轮随机+循环两钮拆分）
+   全屏传输行 [模式][上一首][播放][下一首][等宽占位]，播放真居中、留白优先；
+   占位与模式钮同尺寸（继承 lf-orb 各形态尺寸），不可见不可点。 */
+.lyric-full .lf-orb-spacer{visibility:hidden;pointer-events:none}

@@ -135,13 +135,14 @@
                 android:layout_width="match_parent" android:layout_height="@dimen/player_transport_height"
                 android:orientation="horizontal" android:gravity="center"
                 android:layout_marginTop="12dp">
-                <ImageButton android:id="@+id/player_shuffle"
+                <!-- 第二十三轮单模式钮：点击四态循环 列表循环→随机→单曲→顺序 -->
+                <ImageButton android:id="@+id/player_mode"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
                         android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
                         android:padding="@dimen/space_100" android:scaleType="fitCenter"
                         android:background="@drawable/bg_slot_circle"
-                        android:src="@drawable/ic_mode_shuffle" android:tint="@color/text_main"
-                        android:contentDescription="随机播放" />
+                        android:src="@drawable/ic_mode_loop_all" android:tint="@color/text_main"
+                        android:contentDescription="播放模式：列表循环" />
                 <ImageButton android:id="@+id/player_prev"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
                         android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
@@ -163,13 +164,10 @@
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
                         android:contentDescription="下一首" />
-                <ImageButton android:id="@+id/player_mode"
-                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                <!-- 右槽等宽占位保播放真居中（队列已折叠进···，不外露） -->
+                <View android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
                         android:layout_marginStart="11dp" android:layout_marginEnd="11dp"
-                        android:padding="@dimen/space_100" android:scaleType="fitCenter"
-                        android:background="@drawable/bg_slot_circle"
-                        android:src="@drawable/ic_mode_loop_all" android:tint="@color/text_main"
-                        android:contentDescription="循环模式" />
+                        android:importantForAccessibility="no" />
             </LinearLayout>
             <!-- 第九轮底部行（openspot bottomControls）：图标+标签无框均布 -->
             <LinearLayout android:id="@+id/player_bottom_row"

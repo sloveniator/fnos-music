@@ -105,7 +105,7 @@ class PlayerActivity : AppCompatActivity() {
         liquid = LiquidBackdrop.apply(this, b.root)
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
-        listOf(b.playerMode, b.playerShuffle, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
+        listOf(b.playerMode, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
             b.playerVolume, b.playerBack, b.playerMore)
             .forEach { Motion.pressable(it) }
         // 第七轮顶栏真平衡：左返回 / 中眉题 / 右下载管理（歌词、队列已移入底部 7 槽）
@@ -118,21 +118,10 @@ class PlayerActivity : AppCompatActivity() {
         }
         b.playerPrev.setOnClickListener { PlaybackManager.prev() }
         b.playerNext.setOnClickListener { PlaybackManager.next() }
-        // 第九轮 openspot 框架：随机开关与循环三态拆分（控制行两端镜像）
-        b.playerShuffle.setOnClickListener {
-            val s = PlaybackManager.snapshot()
-            val next = if (s.mode == PlayMode.SHUFFLE) PlayMode.LOOP_ALL else PlayMode.SHUFFLE
-            PlaybackManager.setMode(next)
-            Motion.springTap(b.playerShuffle)
-            Ui.toast(this, if (next == PlayMode.SHUFFLE) "随机播放：开" else "随机播放：关")
-        }
+        // 第二十三轮单模式钮四态循环（推翻第九轮随机/循环两钮拆分）：
+        // 列表循环→随机播放→单曲循环→顺序播放（播完停），图标随态变，toast 报当前模式
         b.playerMode.setOnClickListener {
-            val s = PlaybackManager.snapshot()
-            val next = when (s.mode) {
-                PlayMode.SEQUENTIAL -> PlayMode.LOOP_ALL
-                PlayMode.LOOP_ALL -> PlayMode.LOOP_ONE
-                else -> PlayMode.SEQUENTIAL
-            }
+            val next = PlaybackManager.snapshot().mode.next()
             PlaybackManager.setMode(next)
             Motion.springTap(b.playerMode)
             Ui.toast(this, next.label)
@@ -379,16 +368,16 @@ class PlayerActivity : AppCompatActivity() {
         else b.playerDislike.setBackgroundResource(R.drawable.bg_pref_fab)
         b.playerMode.setImageResource(
             when (s.mode) {
+                PlayMode.LOOP_ALL -> R.drawable.ic_mode_loop_all
+                PlayMode.SHUFFLE -> R.drawable.ic_mode_shuffle
                 PlayMode.LOOP_ONE -> R.drawable.ic_mode_loop_one
-                else -> R.drawable.ic_mode_loop_all
+                PlayMode.SEQUENTIAL -> R.drawable.ic_mode_sequential
             }
         )
         b.playerMode.imageTintList = android.content.res.ColorStateList.valueOf(
-            Skin.resolve(this, if (s.mode == PlayMode.LOOP_ALL || s.mode == PlayMode.LOOP_ONE) R.color.accent else R.color.muted)
+            Skin.resolve(this, if (s.mode == PlayMode.SEQUENTIAL) R.color.muted else R.color.accent)
         )
-        b.playerShuffle.imageTintList = android.content.res.ColorStateList.valueOf(
-            Skin.resolve(this, if (s.mode == PlayMode.SHUFFLE) R.color.accent else R.color.text_main)
-        )
+        b.playerMode.contentDescription = "播放模式：" + s.mode.label
         b.playerCur.text = Ui.time(s.positionMs)
         b.playerDur.text = Ui.time(s.durationMs)
         if (!seeking) b.playerSeek.max = s.durationMs.toInt().coerceAtLeast(1)
@@ -538,10 +527,13 @@ class PlayerActivity : AppCompatActivity() {
                 w.attributes = lp
             }
             view.findViewById<View>(R.id.queue_close).setOnClickListener { dismiss() }
-            view.findViewById<View>(R.id.queue_shuffle).setOnClickListener {
-                val cur = PlaybackManager.snapshot().mode
-                PlaybackManager.setMode(if (cur == PlayMode.SHUFFLE) PlayMode.LOOP_ALL else PlayMode.SHUFFLE)
-                Ui.toast(this@PlayerActivity, "随机播放已切换")
+            val queueModeBtn = view.findViewById<android.widget.Button>(R.id.queue_mode)
+            queueModeBtn.text = PlaybackManager.snapshot().mode.label
+            queueModeBtn.setOnClickListener {
+                val next = PlaybackManager.snapshot().mode.next()
+                PlaybackManager.setMode(next)
+                queueModeBtn.text = next.label
+                Ui.toast(this@PlayerActivity, next.label)
             }
             view.findViewById<View>(R.id.queue_clear).setOnClickListener {
                 androidx.appcompat.app.AlertDialog.Builder(this@PlayerActivity)

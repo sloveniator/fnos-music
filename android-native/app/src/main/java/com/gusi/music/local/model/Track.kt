@@ -64,12 +64,18 @@ data class LibraryStats(
     val totalBytes: Long = 0,
 )
 
-/** 播放模式：顺序播放 / 列表循环 / 单曲循环 / 随机播放，四态均配统一风格矢量图标。 */
+/** 播放模式单钮四态循环（第二十三轮推翻第九轮随机/循环两钮拆分，用户定版）：
+ *  点击循环顺序与网易云惯例一致：列表循环→随机播放→单曲循环→顺序播放（播完停）。 */
 enum class PlayMode(val label: String) {
     SEQUENTIAL("顺序播放"),
     LOOP_ALL("列表循环"),
     LOOP_ONE("单曲循环"),
     SHUFFLE("随机播放");
 
-    fun next(): PlayMode = values()[(ordinal + 1) % values().size]
+    fun next(): PlayMode = when (this) {
+        LOOP_ALL -> SHUFFLE
+        SHUFFLE -> LOOP_ONE
+        LOOP_ONE -> SEQUENTIAL
+        SEQUENTIAL -> LOOP_ALL
+    }
 }

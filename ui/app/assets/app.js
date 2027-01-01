@@ -4545,7 +4545,7 @@
     clearQ.textContent = '清除保存的队列'
     clearQ.onclick = () => {
       localStorage.removeItem('gusi-q'); localStorage.removeItem('gusi-queue')
-      localStorage.removeItem('gusi-mode'); localStorage.removeItem('gusi_shuffle'); localStorage.removeItem('gusi_repeat')
+      localStorage.removeItem('gusi-mode'); localStorage.removeItem('gusi_shuffle'); localStorage.removeItem('gusi_repeat'); localStorage.removeItem('gusi_play_mode')
       toast('播放队列已清除')
     }
     dataGrid.appendChild(el('span', 'set-v', ''))
@@ -4660,36 +4660,39 @@
   }
 
   // ---------------- 播放器 ----------------
-  const MODES = ['order', 'single', 'shuffle'] // 旧三态（兼容存储），第九轮拆为随机开关+循环三态
-  const REPEATS = ['off', 'all', 'one']
-  const SVG_LOOP = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/><text x="12" y="15.5" font-size="9.5" text-anchor="middle" fill="currentColor">1</text></svg>'
+  // 第二十三轮：单模式钮四态循环（推翻第九轮照搬 openspot 拆随机开关+循环两钮，用户定版：
+  // 随机和循环不该是两个按钮，一个钮点击循环切换）。顺序与网易云惯例一致：
+  // 列表循环→随机播放→单曲循环→顺序播放（播完停）→列表循环。playMode 为唯一状态源，
+  // shuffle/repeat/mode 均为其派生（旧逻辑与旧存储键同步保留，仅作兼容）。
+  const PLAY_MODES = ['all', 'shuffle', 'one', 'off']
+  const PLAY_MODE_LABEL = { all: '列表循环', shuffle: '随机播放', one: '单曲循环', off: '顺序播放' }
+  const SVG_LOOP_ALL = '<svg viewBox="0 0 24 24"><path d="M17 2.5 21 6.5l-4 4"/><path d="M3 12.5v-1a5 5 0 0 1 5-5h13"/><path d="m7 21.5-4-4 4-4"/><path d="M21 11.5v1a5 5 0 0 1-5 5H3"/></svg>'
+  const SVG_LOOP_ONE = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/><text x="12" y="16" font-size="11" text-anchor="middle" fill="currentColor" stroke="none">1</text></svg>'
   const SVG_SHUFFLE = '<svg viewBox="0 0 24 24"><path d="M3 7h3.6c1.5 0 2.9.8 3.6 2.1l1.5 2.7c.7 1.3 2.1 2.1 3.6 2.1H21"/><path d="M17.5 4.5 21 7l-3.5 2.5"/><path d="M3 17h3.6c1.5 0 2.9-.8 3.6-2.1l1.5-2.7c.7-1.3 2.1-2.1 3.6-2.1H21"/><path d="M17.5 14.5 21 17l-3.5 2.5"/></svg>'
-  const MODE_ICONS = {
-    // 顺序：三行右向箭头（列表依次播放），与单曲循环的闭环、随机的交叉路径形态拉开
-    order: '<svg viewBox="0 0 24 24"><path d="M4 6h11M13 3l3 3-3 3"/><path d="M4 12h11M13 9l3 3-3 3"/><path d="M4 18h11M13 15l3 3-3 3"/></svg>',
-    single: SVG_LOOP,
+  const PLAY_MODE_ICONS = {
+    all: SVG_LOOP_ALL,
     shuffle: SVG_SHUFFLE,
+    one: SVG_LOOP_ONE,
+    // 顺序：三行右向箭头，与循环闭环、随机交叉路径形态拉开
+    off: '<svg viewBox="0 0 24 24"><path d="M4 6h11M13 3l3 3-3 3"/><path d="M4 12h11M13 9l3 3-3 3"/><path d="M4 18h11M13 15l3 3-3 3"/></svg>',
   }
   function paintModeBtns() {
-    const sh = !!(window.__playerRef && window.__playerRef.shuffle)
-    const rp = (window.__playerRef && window.__playerRef.repeat) || 'off'
-    for (const id of ['btn-shuffle', 'lf-shuffle']) {
+    const mode = (window.__playerRef && window.__playerRef.playMode) || 'all'
+    const label = PLAY_MODE_LABEL[mode] || PLAY_MODE_LABEL.all
+    for (const id of ['btn-mode', 'lf-mode']) {
       const b = document.getElementById(id); if (!b) continue
-      b.innerHTML = SVG_SHUFFLE
-      b.classList.toggle('on', sh)
-      b.setAttribute('aria-pressed', sh ? 'true' : 'false')
-      b.title = sh ? '随机播放：开' : '随机播放：关'
+      b.innerHTML = PLAY_MODE_ICONS[mode] || PLAY_MODE_ICONS.all
+      b.classList.toggle('on', mode !== 'off')
+      b.title = '播放模式：' + label + '（点击切换）'
+      b.setAttribute('aria-label', '播放模式：' + label)
     }
-    const rpIcon = rp === 'one' ? SVG_LOOP : '<svg viewBox="0 0 24 24"><path d="M17 2.5 21 6.5l-4 4"/><path d="M3 12.5v-1a5 5 0 0 1 5-5h13"/><path d="m7 21.5-4-4 4-4"/><path d="M21 11.5v1a5 5 0 0 1-5 5H3"/></svg>'
-    const rpLabel = { off: '循环：关（播完停止）', all: '列表循环', one: '单曲循环' }[rp]
-    for (const id of ['btn-mode', 'lf-repeat']) {
-      const b = document.getElementById(id); if (!b) continue
-      b.innerHTML = rpIcon + (id === 'lf-repeat' && rp === 'all' ? '<span class="lf-badge">∞</span>' : '')
-      b.classList.toggle('on', rp !== 'off')
-      b.title = rpLabel; b.setAttribute('aria-label', rpLabel)
+    const qm = document.getElementById('queue-mode')
+    if (qm) {
+      qm.textContent = label
+      qm.classList.toggle('on', mode !== 'off')
+      qm.title = '播放模式：' + label + '（点击切换）'
+      qm.setAttribute('aria-label', '播放模式：' + label)
     }
-    const qs = document.getElementById('queue-shuffle')
-    if (qs) { qs.classList.toggle('on', sh); qs.setAttribute('aria-pressed', sh ? 'true' : 'false') }
   }
   function setModeIcon() { paintModeBtns() }
 
@@ -5227,9 +5230,15 @@
   }
 
   const player = {
-    audio: null, queue: [], index: -1, mode: localStorage.getItem('gusi-mode') || 'order',
-    shuffle: localStorage.getItem('gusi_shuffle') != null ? localStorage.getItem('gusi_shuffle') === 'on' : localStorage.getItem('gusi-mode') === 'shuffle',
-    repeat: REPEATS.includes(localStorage.getItem('gusi_repeat')) ? localStorage.getItem('gusi_repeat') : (localStorage.getItem('gusi-mode') === 'single' ? 'one' : 'all'),
+    audio: null, queue: [], index: -1, mode: 'order', shuffle: false, repeat: 'all',
+    playMode: (() => {
+      const saved = localStorage.getItem('gusi_play_mode')
+      if (PLAY_MODES.includes(saved)) return saved
+      if (localStorage.getItem('gusi_shuffle') === 'on' || localStorage.getItem('gusi-mode') === 'shuffle') return 'shuffle'
+      if (localStorage.getItem('gusi_repeat') === 'one' || localStorage.getItem('gusi-mode') === 'single') return 'one'
+      if (localStorage.getItem('gusi_repeat') === 'off') return 'off'
+      return 'all'
+    })(),
     cur: null, lyric: null, lyricIdx: -1,
     // FM 电台状态：{ key, name, rate, played:Set<rid>, playedCount, refilling, poolSize }
     // 非 FM 播放（本地曲库/搜索列表）时为 null
@@ -5275,15 +5284,16 @@
       $('#btn-next').onclick = () => this.next(false)
       window.__playerRef = this
       this.syncMode = () => {
-        this.mode = this.shuffle ? 'shuffle' : (this.repeat === 'one' ? 'single' : 'order')
+        this.shuffle = this.playMode === 'shuffle'
+        this.repeat = this.playMode === 'one' ? 'one' : this.playMode === 'off' ? 'off' : 'all'
+        this.mode = this.playMode === 'shuffle' ? 'shuffle' : this.playMode === 'one' ? 'single' : 'order'
+        localStorage.setItem('gusi_play_mode', this.playMode)
         localStorage.setItem('gusi-mode', this.mode)
         localStorage.setItem('gusi_shuffle', this.shuffle ? 'on' : 'off')
         localStorage.setItem('gusi_repeat', this.repeat)
         paintModeBtns()
       }
-      $('#btn-mode').onclick = () => { this.repeat = REPEATS[(REPEATS.indexOf(this.repeat) + 1) % REPEATS.length]; this.syncMode() }
-      const shBtn = document.getElementById('btn-shuffle')
-      if (shBtn) shBtn.onclick = () => { this.shuffle = !this.shuffle; this._visited = null; this.syncMode() }
+      $('#btn-mode').onclick = () => this.cycleMode()
       this.syncMode()
       $('#btn-queue').onclick = () => { const q = $('#queue'); q.hidden = !q.hidden; if (!q.hidden) { q.classList.remove('sheet-in'); void q.offsetWidth; q.classList.add('sheet-in') } this.renderQueue() }
       $('#queue-close').onclick = () => { $('#queue').hidden = true }
@@ -5469,10 +5479,8 @@
           lfShowTimes(true, true); lfAria(this.audio.currentTime / d); this.tick()
         })
       }
-      const lfSh = document.getElementById('lf-shuffle')
-      if (lfSh) lfSh.onclick = () => { this.shuffle = !this.shuffle; this._visited = null; this.syncMode() }
-      const lfRp = document.getElementById('lf-repeat')
-      if (lfRp) lfRp.onclick = () => $('#btn-mode').click()
+      const lfMode = document.getElementById('lf-mode')
+      if (lfMode) lfMode.onclick = () => this.cycleMode()
       $('#lf-prev').onclick = () => this.prev()
       $('#lf-next').onclick = () => this.next(false)
       $('#lf-play').onclick = () => this.toggle()
@@ -5601,7 +5609,7 @@
       this._visited = null
       this._errSeq = 0
       this._skips = []
-      this.shuffle = false; this.repeat = 'all'; if (this.syncMode) this.syncMode()
+      this.playMode = 'all'; if (this.syncMode) this.syncMode()
       this.saveQ(0)
       this.start()
       paintFmCurrent()
@@ -5647,7 +5655,7 @@
       }
       this.queue = arr
       this.index = 0
-      this.shuffle = true; if (this.syncMode) this.syncMode()
+      this.playMode = 'shuffle'; if (this.syncMode) this.syncMode()
       this._errSeq = 0
       this._skips = []
       this.saveQ(0)
@@ -5836,6 +5844,16 @@
           '&dur=' + encodeURIComponent(String(t.interval || 0))
         setTimeout(() => { api(path).catch(() => {}) }, off === 1 ? 300 : 4000)
       })
+    },
+    setPlayMode(m, announce) {
+      if (!PLAY_MODES.includes(m)) return
+      this.playMode = m
+      this._visited = null
+      if (this.syncMode) this.syncMode()
+      if (announce) toast(PLAY_MODE_LABEL[m])
+    },
+    cycleMode() {
+      this.setPlayMode(PLAY_MODES[(PLAY_MODES.indexOf(this.playMode) + 1) % PLAY_MODES.length], true)
     },
     toggle() {
       if (!this.cur) return
@@ -6088,7 +6106,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.77')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.78')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6403,8 +6421,8 @@
       player.renderQueue(); player.saveQ(0)
       toast('队列已清空')
     }
-    const qs = document.getElementById('queue-shuffle')
-    if (qs) qs.onclick = () => { player.shuffle = !player.shuffle; player._visited = null; player.syncMode() }
+    const qm = document.getElementById('queue-mode')
+    if (qm) qm.onclick = () => player.cycleMode()
     // 首次运行引导（主题/语言/地区）
     if (!localStorage.getItem('gusi_first_run_done') && token) {
       const dlg = $('#firstrun-dialog'), body = $('#firstrun-body')

@@ -102,7 +102,7 @@
 
     <!-- 队列抽屉 -->
     <div id="queue" class="queue" hidden>
-      <div class="queue-head"><b>播放队列</b><span id="queue-count"></span><button id="queue-shuffle" class="q-head-btn" title="随机播放开关" aria-pressed="false">随机</button><button id="queue-clear" class="q-head-btn" title="清空队列">清空</button><button id="queue-close" title="关闭">×</button></div>
+      <div class="queue-head"><b>播放队列</b><span id="queue-count"></span><button id="queue-mode" class="q-head-btn" title="播放模式：列表循环（点击切换）" aria-label="播放模式：列表循环">列表循环</button><button id="queue-clear" class="q-head-btn" title="清空队列">清空</button><button id="queue-close" title="关闭">×</button></div>
       <div id="queue-body" class="queue-body"></div>
     </div>
 
@@ -150,11 +150,11 @@
           <div class="lf-seek-times" aria-hidden="true"><span id="lf-t-cur" class="time">0:00</span><span class="lf-seek-sep">/</span><span id="lf-t-dur" class="time">0:00</span></div>
         </div>
         <div class="lf-btns lf-transport">
-          <button id="lf-shuffle" class="icon-btn lf-orb" title="随机播放" aria-label="随机播放" aria-pressed="false"></button>
+          <button id="lf-mode" class="icon-btn lf-orb" title="播放模式：列表循环（点击切换）" aria-label="播放模式：列表循环"></button>
           <button id="lf-prev" class="icon-btn lf-orb" title="上一首" aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
           <button id="lf-play" class="icon-btn lf-orb play" title="播放/暂停" aria-label="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
           <button id="lf-next" class="icon-btn lf-orb" title="下一首" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
-          <button id="lf-repeat" class="icon-btn lf-orb" title="循环模式" aria-label="循环模式"></button>
+          <!-- 第二十三轮：单模式钮在左，右槽等宽占位保播放真居中（队列已折叠进···，不外露） --><span class="lf-orb lf-orb-spacer" aria-hidden="true"></span>
         </div>
         <!-- v1.0.68 第十三轮：歌单页纯净化（只管自己的歌单）+导入整合到设置页+下载设置打勾chips紧凑化；v1.0.67 第十二轮（LenoMusic 吸收批次二）：设置页曲库治理（查重报告/清理进回收站/一键升级）+ 下载设置（目录文件名模板实时预览/冲突策略/并行数）+ 下载暂停继续断点续传；v1.0.66 逐字歌词+清单导入保留 -->
         <div class="lf-bottom-row">
@@ -184,7 +184,7 @@
       </div>
       <div class="center">
         <div class="ctrls">
-          <button id="btn-mode" class="icon-btn np-ico" title="循环模式" aria-label="循环模式"></button>
+          <button id="btn-mode" class="icon-btn np-ico" title="播放模式：列表循环（点击切换）" aria-label="播放模式：列表循环"></button>
           <button id="btn-prev" class="icon-btn np-ico" title="上一首" aria-label="上一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5.6v12.8"/><path d="M18.6 6.8 9.4 12l9.2 5.2Z"/><circle class="ic-duo" cx="6.4" cy="12" r="1.4"/></svg></button>
           <button id="btn-play" class="icon-btn play" title="播放/暂停" aria-label="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
           <button id="btn-next" class="icon-btn np-ico" title="下一首" aria-label="下一首"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 5.6v12.8"/><path d="M5.4 6.8 14.6 12l-9.2 5.2Z"/><circle class="ic-duo" cx="17.6" cy="12" r="1.4"/></svg></button>
