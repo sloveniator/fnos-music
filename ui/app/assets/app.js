@@ -18,30 +18,37 @@
   const BASE = location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '')
   let token = localStorage.getItem('gusi-web-token') || ''
 
-  // 皮肤（v1.0.30）：仅覆盖品牌主色，浅/深色仍由 prefers-color-scheme 自动决定
+  // 皮肤（v1.0.55）：6 款与 Android 端同步（黑胶暖金/克莱因蓝/勃艮第/薄荷苏打/落日珊瑚/极光紫绿），
+  // 色值以 palette.json 为准；仅覆盖品牌主色系，浅/深色仍由 prefers-color-scheme 自动决定。
+  // swatch = 浅色 accent，liquid = liquid_a/accent/liquid_c 三色（与 Android 设置页色卡一致）。
   const SKINS = [
-    { id: 'teal', name: '青绿', swatch: '#00695C', dot: '#12B5A4' },
-    { id: 'blue', name: '海洋蓝', swatch: '#1A73E8', dot: '#2F86FF' },
-    { id: 'indigo', name: '暮靛紫', swatch: '#3949AB', dot: '#5B6CFF' },
-    { id: 'rose', name: '蔷薇粉', swatch: '#B3265A', dot: '#FF5C8A' },
-    { id: 'amber', name: '琥珀金', swatch: '#8A4B00', dot: '#F5A524' },
+    { id: 'vinyl', name: '黑胶暖金', swatch: '#8A5A00', dot: '#E8A683', liquid: ['#E8A683', '#8A5A00', '#E9CCA2'] },
+    { id: 'klein', name: '克莱因蓝', swatch: '#002FA7', dot: '#1ED1CE', liquid: ['#1ED1CE', '#002FA7', '#9B8BFA'] },
+    { id: 'burgundy', name: '勃艮第', swatch: '#6E1423', dot: '#F09BB0', liquid: ['#F09BB0', '#6E1423', '#F8C5A4'] },
+    { id: 'mint', name: '薄荷苏打', swatch: '#157665', dot: '#5DC9DF', liquid: ['#5DC9DF', '#157665', '#99E1D9'] },
+    { id: 'coral', name: '落日珊瑚', swatch: '#B63506', dot: '#FD93A7', liquid: ['#FD93A7', '#B63506', '#FFBFB5'] },
+    { id: 'aurora', name: '极光紫绿', swatch: '#6B3AE7', dot: '#59D754', liquid: ['#59D754', '#6B3AE7', '#35EFD9'] },
   ]
-  // 默认主题：谷歌蓝（v1.0.44）。旧版本把默认 teal 写进了 gusi_skin，无法区分是否用户主动选择，
-  // 因此升级后首次读取时把「未设置或 teal」一次性迁移到 Google Blue，此后完全尊重用户的选择。
-  const DEFAULT_SKIN = 'blue'
+  // 默认款与 Android 对齐为黑胶暖金 vinyl：无 data-skin 属性即 vinyl（三入口统一，CSS :root 即默认款）。
+  const DEFAULT_SKIN = 'vinyl'
+  // 旧 5 款 id 迁移（与 Android Skin.kt LEGACY 一致）：已选旧皮肤映射到气质最接近的新款，不重置。
+  const LEGACY_SKINS = { teal: 'mint', blue: 'klein', indigo: 'aurora', rose: 'burgundy', amber: 'vinyl' }
   const SKIN_MIGRATED = 'gusi_skin_default_v2'
   const readStoredSkin = () => {
     const raw = localStorage.getItem('gusi_skin')
-    let id = SKINS.some(s => s.id === raw) ? raw : ''
+    let id = SKINS.some(s => s.id === raw) ? raw : (LEGACY_SKINS[raw] || '')
     if (!localStorage.getItem(SKIN_MIGRATED)) {
+      // v1.0.44 一次性迁移的延续：从未跑过 v2 且存有旧默认 teal 的用户（无法区分是否主动选择）
+      // 按旧逻辑本应落到谷歌蓝，现落到其继任款克莱因蓝，保持观感连续；
+      // 全新用户（无存值）落默认 vinyl，其余已选旧款按 LEGACY_SKINS 映射。
       localStorage.setItem(SKIN_MIGRATED, '1')
-      if (!id || id === 'teal') id = DEFAULT_SKIN
+      if (raw === 'teal') id = 'klein'
     }
     return id || DEFAULT_SKIN
   }
   const applySkin = (id) => {
-    const valid = SKINS.some(s => s.id === id) ? id : DEFAULT_SKIN
-    if (valid === 'teal') delete document.documentElement.dataset.skin
+    const valid = SKINS.some(s => s.id === id) ? id : (LEGACY_SKINS[id] || DEFAULT_SKIN)
+    if (valid === 'vinyl') delete document.documentElement.dataset.skin
     else document.documentElement.dataset.skin = valid
     localStorage.setItem('gusi_skin', valid)
     // v1.0.50：皮肤切换后让 chroma 重新从 --accent 派生极光/玻璃令牌
@@ -62,7 +69,7 @@
   function syncLfSkins() {
     const box = document.getElementById('lf-skins')
     if (!box) return
-    const cur = document.documentElement.dataset.skin || 'teal'
+    const cur = document.documentElement.dataset.skin || 'vinyl'
     box.querySelectorAll('.lf-skin').forEach((b) => {
       const on = b.dataset.skin === cur
       b.classList.toggle('on', on)
@@ -79,7 +86,9 @@
       b.dataset.skin = s.id
       b.title = s.name
       b.setAttribute('aria-label', s.name)
-      b.style.setProperty('--dot', s.dot || s.swatch)
+      b.style.setProperty('--dot', s.swatch)
+      b.style.setProperty('--dot-a', s.liquid[0])
+      b.style.setProperty('--dot-c', s.liquid[2])
       b.addEventListener('click', () => applySkin(s.id))
       box.appendChild(b)
     })
@@ -4038,10 +4047,12 @@ kuwo.cn/playlist_detail/280301309</pre>
     skinSec.appendChild(el('h3', 'set-sec-h', '外观与皮肤'))
     skinSec.appendChild(el('p', 'set-hint', '浅色与深色随系统自动切换；每套皮肤有独立的主色、辅助色与背景氛围，结构一致。'))
     const swatches = el('div', 'skin-swatches')
-    const currentSkin = localStorage.getItem('gusi_skin') || DEFAULT_SKIN
+    const currentSkin = readStoredSkin()
     SKINS.forEach(s => {
       const btn = el('button', 'skin-swatch' + (s.id === currentSkin ? ' on' : ''))
       btn.style.setProperty('--swatch', s.swatch)
+      btn.style.setProperty('--swatch-a', s.liquid[0])
+      btn.style.setProperty('--swatch-c', s.liquid[2])
       btn.appendChild(el('span', 'dot'))
       btn.appendChild(el('span', null, s.name))
       btn.onclick = () => {

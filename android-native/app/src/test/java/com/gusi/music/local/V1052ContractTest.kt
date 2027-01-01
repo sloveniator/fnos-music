@@ -34,7 +34,7 @@ class V1052ContractTest {
     @Test
     fun cacheVersionPreservedContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本仍为 gusi-v31", sw.contains("gusi-v31"))
+        assertTrue("缓存版本递增至 gusi-v32（v1.0.55 皮肤同步）", sw.contains("gusi-v32"))
         assertTrue("存在 v1052 相关验收脚本", File("../../tools/preview-v1051.mjs").exists())
     }
 }

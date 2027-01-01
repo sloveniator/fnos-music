@@ -30,19 +30,21 @@ class V1053ContractTest {
 
     @Test
     fun fiveSkinsContract() {
+        // v1.0.55 更新：皮肤同步为与 Android 一致的 6 款（vinyl 默认无 data-skin）
         val css = root("ui/app/assets/app.css")
         val app = root("ui/app/assets/app.js")
         val glass = root("ui/app/assets/glass.js")
-        assertTrue("5 套皮肤各有独立辅助色 --skin-aux 与氛围色 --skin-amb",
-            css.contains(":root[data-skin=\"blue\"]") && css.contains("--skin-aux") && css.contains("--skin-amb") &&
-                css.contains(":root[data-skin=\"indigo\"]") && css.contains(":root[data-skin=\"rose\"]") &&
-                css.contains(":root[data-skin=\"amber\"]") && css.contains("--skin-amb-glow"))
-        assertTrue("辅助色与氛围色由 chroma 从主色 OKLCH 派生（系统化配色）",
-            glass.contains("var aux = global.chroma.oklch") && glass.contains("var amb = global.chroma.oklch") &&
-                glass.contains("set('--skin-aux', out.aux)") && glass.contains("set('--skin-amb', out.amb)"))
-        assertTrue("5 套皮肤命名清晰（青绿/海洋蓝/暮靛紫/蔷薇粉/琥珀金）",
-            app.contains("name: '青绿'") && app.contains("name: '海洋蓝'") && app.contains("name: '暮靛紫'") &&
-                app.contains("name: '蔷薇粉'") && app.contains("name: '琥珀金'"))
+        assertTrue("6 套皮肤各有独立辅助色 --skin-aux 与氛围色 --skin-amb",
+            css.contains(":root[data-skin=\"klein\"]") && css.contains("--skin-aux") && css.contains("--skin-amb") &&
+                css.contains(":root[data-skin=\"burgundy\"]") && css.contains(":root[data-skin=\"mint\"]") &&
+                css.contains(":root[data-skin=\"coral\"]") && css.contains(":root[data-skin=\"aurora\"]") &&
+                css.contains("--skin-amb-glow"))
+        assertTrue("辅助色与氛围色为静态令牌（liquid_b/hero），glass 不再内联覆盖",
+            css.contains("--skin-aux: #B99B51") && glass.contains("var aux = global.chroma.oklch") &&
+                !glass.contains("set('--skin-aux', out.aux)"))
+        assertTrue("6 套皮肤命名清晰（黑胶暖金/克莱因蓝/勃艮第/薄荷苏打/落日珊瑚/极光紫绿）",
+            app.contains("name: '黑胶暖金'") && app.contains("name: '克莱因蓝'") && app.contains("name: '勃艮第'") &&
+                app.contains("name: '薄荷苏打'") && app.contains("name: '落日珊瑚'") && app.contains("name: '极光紫绿'"))
         assertTrue("皮肤只换色彩身份、不换结构（设置提示文案已更新）",
             app.contains("每套皮肤有独立的主色、辅助色与背景氛围"))
     }
@@ -50,7 +52,7 @@ class V1053ContractTest {
     @Test
     fun cacheVersionPreservedContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本仍为 gusi-v31", sw.contains("gusi-v31"))
+        assertTrue("缓存版本递增至 gusi-v32（v1.0.55 皮肤同步）", sw.contains("gusi-v32"))
         assertTrue("存在全屏播放页验收脚本", File("../../tools/preview-v1051.mjs").exists())
     }
 }

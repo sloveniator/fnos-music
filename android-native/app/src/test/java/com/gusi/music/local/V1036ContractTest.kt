@@ -38,7 +38,7 @@ class V1036ContractTest {
             assertTrue("$path 缺少 reduced-motion 静止态", css.contains("@media (prefers-reduced-motion: reduce)"))
             assertTrue("$path 缺少清爽层标记",
                 css.contains("GUSI_V1036_DESIGN_BEGIN") && css.contains("GUSI_V1036_DESIGN_END"))
-            for (skin in listOf("blue", "indigo", "rose", "amber")) {
+            for (skin in listOf("klein", "burgundy", "mint", "coral", "aurora")) {
                 assertTrue("$path 缺少皮肤 $skin 的派生色", css.contains(":root[data-skin=\"$skin\"]"))
             }
         }

@@ -2,10 +2,14 @@
    CSP: script-src 'self' —— 不允许内联脚本/内联事件，一律 addEventListener */
 (function () {
   'use strict';
-  // 皮肤（v1.0.30）：与消费者端共享 localStorage gusi_skin，浅/深色仍由系统自动切换
+  // 皮肤（v1.0.55）：6 款与 Android/消费者端同步，共享 localStorage gusi_skin，浅/深色仍由系统自动切换。
+  // 默认黑胶暖金 vinyl 无 data-skin；旧 5 款 id 按迁移映射转换并写回，不重置用户选择。
   (function () {
-    var s = localStorage.getItem('gusi_skin') || 'blue';
-    if (['blue', 'indigo', 'rose', 'amber'].indexOf(s) >= 0) document.documentElement.dataset.skin = s;
+    var LEGACY_SKINS = { teal: 'mint', blue: 'klein', indigo: 'aurora', rose: 'burgundy', amber: 'vinyl' };
+    var raw = localStorage.getItem('gusi_skin');
+    var s = LEGACY_SKINS[raw] || raw;
+    if (s !== raw) localStorage.setItem('gusi_skin', s);
+    if (['klein', 'burgundy', 'mint', 'coral', 'aurora'].indexOf(s) >= 0) document.documentElement.dataset.skin = s;
   })();
   var root = document.getElementById('s-root');
   if (!root) return;

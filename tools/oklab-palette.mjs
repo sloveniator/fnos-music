@@ -129,17 +129,20 @@ export function derivePalette(baseHex, dark = false) {
   }
 }
 
+// v1.0.55: 6 款与 Android 同步。精确色值以 android-native/tools/palette_gen.py
+// 派生的 palette.json 为单一事实源；本表仅供色阶近似生成，改色先改 palette_gen.py。
 export const SKIN_BASES = {
-  teal: '#00695C',
-  blue: '#175CD3',
-  indigo: '#3949AB',
-  rose: '#B3265A',
-  amber: '#8A4B00',
+  vinyl: '#8A5A00',
+  klein: '#002FA7',
+  burgundy: '#6E1423',
+  mint: '#00A88F',
+  coral: '#E4572E',
+  aurora: '#6C3CE9',
 }
 
 export function cssBlock(skin, baseHex, dark) {
   const p = derivePalette(baseHex, dark)
-  const sel = skin === 'teal'
+  const sel = skin === 'vinyl'
     ? (dark ? ':root' : ':root')
     : `:root[data-skin="${skin}"]`
   const lines = [`${sel} {`]

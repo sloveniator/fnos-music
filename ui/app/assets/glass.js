@@ -41,7 +41,7 @@
     if (!hasChroma) return null
     var cs = global.getComputedStyle(root)
     var raw = (cs.getPropertyValue('--accent') || '').trim()
-    var base = safeColor(raw, '#1A73E8')
+    var base = safeColor(raw, '#8A5A00')
     if (!base) return null
     var dark = isDark()
     var oklch
@@ -101,10 +101,9 @@
     set('--g-glow', out.glow)
     set('--g-shadow-tint', out.shadowTint)
     set('--g-ring', out.ring)
-    // v1.0.53：辅助色 / 氛围色令牌（chroma 系统化配色，随皮肤主色派生）
-    set('--skin-aux', out.aux)
-    set('--skin-amb', out.amb)
-    set('--skin-amb-glow', ambGlow)
+    // v1.0.55：--skin-aux/--skin-amb/--skin-amb-glow 改由 app.css 静态令牌提供
+    // （liquid_b/hero/accent，与 Android palette.json 完全一致），glass 不再内联覆盖；
+    // 上方 aux/amb 派生保留在 palette 诊断输出中。
 
     refreshShaderColors()
     return out

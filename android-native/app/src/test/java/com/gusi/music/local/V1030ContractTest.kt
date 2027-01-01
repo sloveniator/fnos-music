@@ -29,7 +29,7 @@ class V1030ContractTest {
                 assertTrue("$path 缺少间距/排版/表面令牌 $token", css.contains(token))
             }
             assertTrue("$path 保留浅/深色自动切换", css.contains("@media (prefers-color-scheme: dark)"))
-            for (skin in listOf("blue", "indigo", "rose", "amber")) {
+            for (skin in listOf("klein", "burgundy", "mint", "coral", "aurora")) {
                 assertTrue("$path 缺少皮肤 $skin", css.contains("[data-skin=\"$skin\"]"))
             }
         }
@@ -45,8 +45,9 @@ class V1030ContractTest {
         val js = web("ui/app/assets/app.js")
         assertTrue("设置页提供皮肤选择", js.contains("外观与皮肤") && js.contains("skin-swatches"))
         assertTrue("皮肤持久化键统一", js.contains("localStorage.setItem('gusi_skin', valid)"))
-        assertTrue("五套皮肤可选", js.contains("id: 'teal'") && js.contains("id: 'blue'") &&
-            js.contains("id: 'indigo'") && js.contains("id: 'rose'") && js.contains("id: 'amber'"))
+        assertTrue("六套皮肤可选（v1.0.55 与 Android 同步）", js.contains("id: 'vinyl'") && js.contains("id: 'klein'") &&
+            js.contains("id: 'burgundy'") && js.contains("id: 'mint'") && js.contains("id: 'coral'") &&
+            js.contains("id: 'aurora'"))
         assertTrue("管理后台同步皮肤", web("ui/dist/assets/admin.js").contains("localStorage.getItem('gusi_skin')"))
         assertTrue("分享页同步皮肤", web("ui/share/share.js").contains("localStorage.getItem('gusi_skin')"))
     }

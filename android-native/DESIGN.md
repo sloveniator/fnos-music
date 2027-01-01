@@ -74,3 +74,29 @@ accent/soft、accent/row、text/hero），全部 ≥4.5 才通过；不达标自
 | greensock/gsap-skills | stagger、timeline 位置参数、ScrollTrigger scrub、overwrite 打断、只动 transform/opacity | `staggerEnter/itemEnter` 绝对延迟编排（不用 postDelayed 链）；滚动仅液态背景低频漂移 |
 
 JS 库本身不进原生包：无 WebView、无 JS 依赖，全部翻译为 Kotlin/View 实现。
+
+## 5. 网页端皮肤同步（v1.0.55）
+
+网页三入口与 Android 共用同一套 6 款皮肤与精确色值（`palette.json` 为单一事实源，
+`tools/palette_gen.py` 派生）：消费者端 `ui/app`、管理端 `ui/dist`、分享页 `ui/share`，
+共享 `localStorage` 键 `gusi_skin`，浅/深色仍由 `prefers-color-scheme` 决定。
+
+- **默认款**：黑胶暖金 `vinyl`，三入口统一为**无 `data-skin` 属性**（CSS `:root` 即
+  vinyl 浅/深令牌），其余 5 款显式 `:root[data-skin="klein|burgundy|mint|coral|aurora"]`。
+  这样默认款在 JS 执行前即生效、无闪烁；CSP 为 `script-src 'self'`，不使用内联初始化脚本。
+  `theme-color` meta 为表面色（浅 `#F2F2F7`/深 `#101214`），与皮肤无关，保持不变。
+- **令牌映射**（每款浅/深双套，值与 Android 完全一致）：`--md-primary`=accent、
+  `--md-on-primary`=on_accent、`--md-primary-container`=soft、
+  `--md-secondary-container`=row、on-container 取 ring；`--tone-*` 色阶与
+  `--tone-liquid-a/b/c` 取 palette 精确值，`--tone-primary-hover`=accent2；
+  消费者端 `--accent`=accent、`--accent2`=accent2、`--skin-aux`=liquid_b、
+  `--skin-amb`=hero、`--skin-amb-glow`=accent 半透明。glass.js 只从 `--accent`
+  派生极光/玻璃令牌，不再内联覆盖 `--skin-aux/--skin-amb` 静态令牌。
+- **迁移**：旧 id 按 Android `Skin.kt` 同一映射转换并写回 `gusi_skin`
+  （teal→mint、blue→klein、indigo→aurora、rose→burgundy、amber→vinyl），
+  已选旧皮肤不被重置；从未跑过 `gusi_skin_default_v2` 一次性迁移且存有旧默认
+  teal 的用户按旧逻辑落到谷歌蓝的继任款 klein，保持观感连续；全新用户默认 vinyl。
+- **色卡**：设置页与全屏播放页胶囊均为 liquid_a→accent→liquid_c 三色渐变，
+  与 Android 设置页色卡呼应。Service Worker 缓存版本递增至 `gusi-v32`。
+- **生成器**：`tools/oklab-palette.mjs` 的 `SKIN_BASES` 已同步 6 款基色与 vinyl 默认，
+  但其色阶为近似派生；精确色值改色先改 `palette_gen.py` 重跑，再同步三入口 CSS。
