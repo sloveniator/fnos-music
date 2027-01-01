@@ -37,9 +37,12 @@ import { accessLog } from '@/utils/log4js'
 import { auditDestructive } from '@/utils/audit'
 import { resolveCover, fetchLyricFor, writeAudioTags, saveUrlToFile, ensureDirSync } from '@/downloads/tags'
 import {
-  enqueue, enqueueMany, listTasks, getTask, removeTask, retryTask, batchOperate, parsePlaylistText,
-  stats as downloadStats, subscribe as subscribeDownload, searchForDownload,
+  enqueue, enqueueMany, listTasks, getTask, removeTask, retryTask, pauseTask, resumeTask, batchOperate, parsePlaylistText,
+  stats as downloadStats, subscribe as subscribeDownload, searchForDownload, kickDownloads,
 } from '@/downloads/queue'
+import { PATH_PRESETS, NAME_PRESETS, previewPath, normalizeDownloadSettings } from '@/downloads/template'
+import { getDownloadSettings } from '@/library/tenant'
+import { dedupReportFor, startUpgrade, getUpgradeJob } from '@/library/governance'
 import {
   isRegisterOpen, registerUser, findRegisteredUser, verifyPassword,
   regBlocked, regFail, regSuccess, countRegisteredUsers,
@@ -886,7 +889,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
     const ids = Array.isArray(body?.ids) ? body.ids.map(String).filter((x: string) => /^[a-f0-9]{16}$/.test(x)) : []
     const op = String(body?.op ?? 'remove')
-    if (!op || !['remove', 'retry', 'delete-file'].includes(op)) return fail(res, 400, 'op 必须是 remove/retry/delete-file'), true
+    if (!op || !['remove', 'retry', 'delete-file', 'pause', 'resume'].includes(op)) return fail(res, 400, 'op 必须是 remove/retry/delete-file/pause/resume'), true
     if (ids.length === 0) return fail(res, 400, '未选择任何任务'), true
     if (ids.length > 100) return fail(res, 400, '一次最多 100 条'), true
     const r = batchOperate(ids, op as any, userName)
@@ -937,6 +940,87 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     } catch (e) {
       fail(res, 502, (e as Error).message)
     }
+    return true
+  }
+
+  // ---------------- 下载设置（第十二轮：模板/冲突/并行数，服务端持久化真生效） ----------------
+  if (method == 'GET' && p == '/web/api/downloads/settings') {
+    const settings = getDownloadSettings(userName)
+    ok(res, { settings, pathPresets: PATH_PRESETS, namePresets: NAME_PRESETS, preview: previewPath(settings) })
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/downloads/settings') {
+    let body: any
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    let settings
+    try { settings = normalizeDownloadSettings(body?.settings ?? body) }
+    catch (e: any) { return fail(res, 400, e?.message || '模板非法'), true }
+    saveTenantSettings(userName, { download: settings })
+    kickDownloads() // 并行数调大立即调度
+    ok(res, { settings, preview: previewPath(settings) })
+    return true
+  }
+  // 暂停/继续（断点保留，继续时 Range 续传）
+  if (method == 'POST' && (p == '/web/api/downloads/pause' || p == '/web/api/downloads/resume')) {
+    let body: any
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    const id = String(body?.id ?? '')
+    if (!/^[a-f0-9]{16}$/.test(id)) return fail(res, 400, 'id 非法'), true
+    const t = getTask(id)
+    if (!t || t.userName !== userName) return fail(res, 404, '任务不存在'), true
+    const r = p.endsWith('/pause') ? pauseTask(id) : resumeTask(id)
+    if (!r) return fail(res, 409, p.endsWith('/pause') ? '当前状态不可暂停' : '当前状态不可继续'), true
+    ok(res, { id, status: r.status })
+    return true
+  }
+
+  // ---------------- 曲库治理（第十二轮：查重报告/清理/音质升级） ----------------
+  if (method == 'GET' && p == '/web/api/library/dedup-report') {
+    ok(res, dedupReportFor(userName))
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/library/dedup-clean') {
+    let body: any
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    if (body?.confirm !== true) return fail(res, 400, '需要二次确认（confirm=true）'), true
+    const ids: string[] = Array.isArray(body?.ids) ? body.ids.map((x: unknown) => String(x)).slice(0, 500) : []
+    if (!ids.length) return fail(res, 400, '未指定要清理的副本'), true
+    // 服务端复核：只允许移走重复组里的非保留项，保留项（最高音质）绝不经此接口进回收站
+    const report = dedupReportFor(userName)
+    const removable = new Set(report.groups.flatMap(g => g.items.filter(i => !i.keep).map(i => i.id)))
+    const allowed = ids.filter(id => removable.has(id))
+    const refused = ids.filter(id => !removable.has(id))
+    const r = allowed.length ? removeTenantTracks(userName, allowed) : { removed: 0, removedIds: [] as string[], failed: [], total: report.total, trashDir: '.gusi-trash' }
+    auditDestructive('library.dedup-clean', auditActor(req, userName), {
+      requested: ids.length, removed: r.removed, refused, ids: r.removedIds,
+      failed: r.failed.map((f: any) => ({ id: f.id, name: f.name, reason: f.reason })),
+    })
+    const playlists = r.removedIds.length
+      ? await dropTrackRefs(userName, r.removedIds).catch(() => [] as string[])
+      : []
+    ok(res, { ...r, refused, playlists })
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/library/upgrade') {
+    let body: any
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    const id = String(body?.id ?? '')
+    if (!id) return fail(res, 400, '请提供曲目'), true
+    try {
+      const job = startUpgrade(userName, id)
+      auditDestructive('library.upgrade', auditActor(req, userName), { trackId: id, jobId: job.id, name: job.name })
+      ok(res, { job })
+    } catch (e: any) { return fail(res, 400, e?.message || '升级启动失败'), true }
+    return true
+  }
+  if (method == 'GET' && p == '/web/api/library/upgrade') {
+    const job = getUpgradeJob(String(url.searchParams.get('job') ?? ''), userName)
+    if (!job) return fail(res, 404, '升级任务不存在'), true
+    // 升级替换后 id 可能变化（扩展名变）：歌单/收藏引用迁移到新 id（幂等）
+    if (job.status === 'done' && job.result === 'upgraded' && job.newTrackId && job.newTrackId !== job.trackId) {
+      await migrateTrackRefs(userName, job.trackId, job.newTrackId).catch(() => [] as string[])
+    }
+    ok(res, { job })
     return true
   }
 

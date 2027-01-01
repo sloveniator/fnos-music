@@ -437,7 +437,7 @@ class SettingsFragment : Fragment(), Refreshable {
                 typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
             })
             addView(TextView(context).apply {
-                text = "外观 · 曲库 · 在线数据源 · 播放偏好"
+                text = "外观 · 曲库治理 · 在线数据源 · 播放偏好"
                 textSize = TEXT_SUB
                 TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_sub))
                 setTextColor(color(R.color.muted))
@@ -496,6 +496,14 @@ class SettingsFragment : Fragment(), Refreshable {
             (activity as? MainActivity)?.rescan()
         }
         infoRow(lib, R.drawable.ic_set_stats, "曲库统计", "${stats.trackCount} 首本地曲目 · ${stats.playlistCount} 个歌单 · ${Ui.size(stats.totalBytes)}")
+        // v1.0.57 曲库治理入口同步：查重/升级/模板/续传在 NAS 服务端，网页设置页操作
+        actionRow(lib, R.drawable.ic_set_clean, "曲库治理（查重 / 音质升级）", "在网页设置页「曲库治理」扫描重复与低音质，清理只进回收站") {
+            AlertDialog.Builder(requireContext())
+                .setTitle("曲库治理")
+                .setMessage("NAS 曲库的查重报告、重复清理（只进回收站，可恢复）、低音质一键升级，以及下载目录/文件名模板、冲突策略、并行数与断点续传，都在网页端「设置 → 曲库治理 / 下载设置」操作，服务端真生效。")
+                .setPositiveButton("知道了", null)
+                .show()
+        }
         b.settingsRoot.addView(lib)
 
         val fm = section(R.drawable.ic_set_fm, "在线 FM", violet = true)
@@ -559,7 +567,7 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.54")
+                .setMessage("古四音乐 v1.0.57")
                 .setPositiveButton("确定", null)
                 .show()
         }

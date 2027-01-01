@@ -7143,3 +7143,34 @@ body.lf-open #player,body.lf-open #topbar{visibility:hidden}
 .li-sel{flex:2 1 260px;min-height:40px;border-radius:10px;border:1px solid var(--line-soft);
   background:var(--fill);color:var(--text);padding:0 10px;font:inherit;font-size:13px}
 .li-btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+
+/* GUSI_V1068_R12 第十二轮：曲库治理 + 下载设置（模板预览/冲突/并行） */
+.gov-btns{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+.gov-summary{font-weight:650;color:var(--text);margin:10px 0;padding:10px 14px;border-radius:12px;
+  background:var(--fill);border:1px solid var(--line-soft)}
+.gov-group{margin:12px 0;padding:12px 14px;border-radius:14px;background:var(--fill);
+  border:1px solid var(--line-soft)}
+.gov-group-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.gov-group-head b{color:var(--text)}
+.gov-group-head .btn{margin-left:auto}
+.gov-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;flex-wrap:wrap}
+.gov-item.keep{background:var(--accent-soft)}
+.gov-ck{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.gov-ck-spacer{width:18px;flex:none}
+.gov-badge{flex:none;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;
+  border:1px solid var(--line-soft);color:var(--muted)}
+.gov-badge.rank5,.gov-badge.rank4{color:#0c2b1a;background:linear-gradient(90deg,var(--accent),var(--accent2));border-color:transparent}
+.gov-badge.rank3{color:var(--accent);border-color:var(--accent-ring)}
+.gov-badge.rank1{color:var(--danger);border-color:var(--danger-soft)}
+.gov-main{flex:1 1 220px;min-width:180px}
+.gov-title{font-weight:650;color:var(--text)}
+.gov-sub{font-size:12px;color:var(--muted);word-break:break-all}
+.gov-h{margin:18px 0 8px;color:var(--text)}
+.set-input{min-height:40px;border-radius:10px;border:1px solid var(--line-soft);
+  background:var(--fill);color:var(--text);padding:0 12px;font:inherit;font-size:13px;width:100%;box-sizing:border-box}
+.set-input:focus{outline:none;border-color:var(--accent-ring)}
+.dlset-preview{font-size:13px;color:var(--accent);word-break:break-all;padding:8px 12px;
+  border-radius:10px;background:var(--fill);border:1px dashed var(--accent-ring)}
+.dl-task.paused .dl-fill{background:var(--muted)}
+.dl-status.paused{color:var(--muted)}
+.dl-status.skipped{color:var(--muted)}

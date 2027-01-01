@@ -3564,7 +3564,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     function renderQueue(box) {
       box.innerHTML = ''
       const chips = el('div', 'chips')
-      const filters = [['', '全部'], ['downloading', '下载中'], ['pending', '等待中'], ['done', '已完成'], ['failed', '失败']]
+      const filters = [['', '全部'], ['downloading', '下载中'], ['pending', '等待中'], ['paused', '已暂停'], ['done', '已完成'], ['failed', '失败'], ['skipped', '已跳过']]
       for (const [k, label] of filters) {
         const c = el('button', 'chip' + (dlState.filter === k ? ' on' : ''), label)
         c.onclick = () => { dlState.filter = k; dlSelected = new Set(); loadQueue() }
@@ -3597,9 +3597,11 @@ kuwo.cn/playlist_detail/280301309</pre>
         <label class="dl-sel-all" title="全选当前筛选"><input type="checkbox" id="dl-check-all"><span>全选</span></label>
         <span class="dl-sel-count">已选 0 项</span>
         <span class="dl-batch-spacer"></span>
+        <button class="btn ghost mini" data-op="pause" disabled>⏸ 批量暂停</button>
+        <button class="btn ghost mini" data-op="resume" disabled>▶ 批量继续</button>
         <button class="btn ghost mini" data-op="retry" disabled>↻ 批量重试</button>
         <button class="btn ghost mini" data-op="remove" disabled>✕ 批量移除</button>
-        <button class="btn ghost mini danger" data-op="delete-file" disabled>🗑 删除文件</button>
+        <button class="btn ghost mini danger" data-op="delete-file" disabled>🗑 文件进回收站</button>
       `
       bar.style.display = 'none'
       bar.addEventListener('click', (e) => {
@@ -3609,7 +3611,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       const checkAll = bar.querySelector('#dl-check-all')
       if (checkAll) checkAll.onchange = () => {
         if (checkAll.checked) {
-          for (const t of dlQueue) if (t.status !== 'downloading') dlSelected.add(t.id)
+          for (const t of dlQueue) dlSelected.add(t.id)
         } else dlSelected = new Set()
         paintQueue(document.getElementById('dl-queue'))
       }
@@ -3625,7 +3627,7 @@ kuwo.cn/playlist_detail/280301309</pre>
         const d = await api(url)
         dlQueue = d.tasks || []
         // 清理已不存在或下载中的选择
-        const valid = new Set(dlQueue.filter(t => t.status !== 'downloading').map(t => t.id))
+        const valid = new Set(dlQueue.map(t => t.id))
         for (const id of Array.from(dlSelected)) if (!valid.has(id)) dlSelected.delete(id)
         paintQueue(document.getElementById('dl-queue'))
       } catch (e) { toast(e.message, true) }
@@ -3641,7 +3643,7 @@ kuwo.cn/playlist_detail/280301309</pre>
         lastBatchBar.querySelectorAll('[data-op]').forEach(b => { b.disabled = cnt === 0 })
         const checkAll = lastBatchBar.querySelector('#dl-check-all')
         if (checkAll) {
-          const eligible = dlQueue.filter(t => t.status !== 'downloading')
+          const eligible = dlQueue
           checkAll.checked = eligible.length > 0 && eligible.every(t => dlSelected.has(t.id))
           checkAll.indeterminate = cnt > 0 && !checkAll.checked
         }
@@ -3660,7 +3662,7 @@ kuwo.cn/playlist_detail/280301309</pre>
         const chk = el('input', 'dl-check')
         chk.type = 'checkbox'
         chk.checked = dlSelected.has(t.id)
-        chk.disabled = t.status === 'downloading'
+        chk.disabled = false
         chk.onchange = () => {
           if (chk.checked) dlSelected.add(t.id); else dlSelected.delete(t.id)
           paintQueue(document.getElementById('dl-queue'))
@@ -3675,19 +3677,32 @@ kuwo.cn/playlist_detail/280301309</pre>
         title.appendChild(el('span', null, t.name || '未命名'))
         title.appendChild(el('span', 'dl-singer', ' - ' + (t.singer || '未知')))
         main.appendChild(title)
-        const pct = t.size > 0 ? Math.min(100, Math.round(t.bytes / t.size * 100)) : (t.status === 'downloading' ? 30 : (t.status === 'done' ? 100 : 0))
+        const pct = t.totalBytes > 0 ? Math.min(100, Math.round(t.bytes / t.totalBytes * 100)) : (t.size > 0 ? Math.min(100, Math.round(t.bytes / t.size * 100)) : (t.status === 'downloading' ? 30 : (t.status === 'done' ? 100 : 0)))
         const bar = el('div', 'dl-bar')
         const fill = el('div', 'dl-fill'); fill.style.width = pct + '%'
         bar.appendChild(fill); main.appendChild(bar)
         const statusText = {
-          pending: '⏳ 等待中', downloading: '⬇ 下载中 ' + pct + '%',
+          pending: '⏳ 等待中' + (t.bytes > 0 ? ' · 已下 ' + fmtBytes(t.bytes) + '，将断点续传' : ''),
+          downloading: '⬇ 下载中 ' + pct + '% · ' + fmtBytes(t.bytes) + (t.totalBytes ? ' / ' + fmtBytes(t.totalBytes) : ''),
+          paused: '⏸ 已暂停 · 已下 ' + fmtBytes(t.bytes) + (t.totalBytes ? ' / ' + fmtBytes(t.totalBytes) : '') + '，继续时断点续传',
           done: '✓ 已完成 · ' + fmtBytes(t.size) + (t.error ? ' · ' + t.error : ''),
-          failed: '✗ 失败' + (t.error ? '：' + t.error : ''),
+          failed: '✗ 失败' + (t.error ? '：' + t.error : '') + (t.bytes > 0 ? '（已保留断点 ' + fmtBytes(t.bytes) + '，重试续传）' : ''),
+          skipped: '⤼ 已跳过' + (t.error ? '：' + t.error : ''),
         }[t.status] || ''
         main.appendChild(el('div', 'dl-status ' + t.status, statusText))
         row.appendChild(main)
         const acts = el('div', 'dl-acts')
-        if (t.status === 'failed') {
+        if (t.status === 'downloading' || t.status === 'pending') {
+          const bPause = el('button', 'btn ghost mini', '⏸ 暂停')
+          bPause.onclick = () => pauseDl(t.id)
+          acts.appendChild(bPause)
+        }
+        if (t.status === 'paused') {
+          const bResume = el('button', 'btn ghost mini', '▶ 继续')
+          bResume.onclick = () => resumeDl(t.id)
+          acts.appendChild(bResume)
+        }
+        if (t.status === 'failed' || t.status === 'skipped') {
           const bRetry = el('button', 'btn ghost mini', '↻ 重试')
           bRetry.onclick = () => retryDl(t.id)
           acts.appendChild(bRetry)
@@ -3706,6 +3721,14 @@ kuwo.cn/playlist_detail/280301309</pre>
         box.appendChild(row)
       }
     }
+    async function pauseDl(id) {
+      try { await api('/api/downloads/pause', { method: 'POST', body: { id } }); toast('已暂停，断点已保留'); setTimeout(loadQueue, 400) }
+      catch (e) { toast(e.message, true) }
+    }
+    async function resumeDl(id) {
+      try { await api('/api/downloads/resume', { method: 'POST', body: { id } }); toast('继续下载（断点续传）'); loadQueue() }
+      catch (e) { toast(e.message, true) }
+    }
     async function retryDl(id) {
       try { await api('/api/downloads/retry', { method: 'POST', body: { id } }); toast('已加入重试'); loadQueue() }
       catch (e) { toast(e.message, true) }
@@ -3717,9 +3740,9 @@ kuwo.cn/playlist_detail/280301309</pre>
     async function batchOperate(op) {
       const ids = Array.from(dlSelected)
       if (!ids.length) return
-      const labelMap = { remove: '移除', retry: '重试', 'delete-file': '删除文件' }
+      const labelMap = { remove: '移除', retry: '重试', 'delete-file': '文件进回收站', pause: '暂停', resume: '继续' }
       const confirmText = op === 'delete-file'
-        ? `确认删除已选 ${ids.length} 个已完成任务的物理 MP3 文件？此操作不可撤销。`
+        ? `确认把已选 ${ids.length} 个已完成任务的文件移入回收站？可在回收站恢复。`
         : `确认对已选 ${ids.length} 个任务执行「${labelMap[op]}」？`
       if (!(await confirm2('批量操作', confirmText))) return
       try {
@@ -3727,7 +3750,7 @@ kuwo.cn/playlist_detail/280301309</pre>
         const okN = r.ok || 0
         const skipN = r.skipped || 0
         const note = op === 'delete-file' && r.deletedFiles?.length
-          ? `，删除文件 ${r.deletedFiles.length} 个` : ''
+          ? `，进回收站 ${r.deletedFiles.length} 个` : ''
         toast(`处理 ${okN} 项${skipN ? '，跳过 ' + skipN + ' 项' : ''}${note}`)
         dlSelected = new Set()
         loadQueue()
@@ -4109,6 +4132,196 @@ kuwo.cn/playlist_detail/280301309</pre>
     })
   }
 
+  // ---------------- 曲库治理 + 下载设置（第十二轮，LenoMusic 吸收批次二） ----------------
+  // 查重报告/清理/升级与模板设置都在服务端真生效；删除类只进回收站（可恢复）。
+  function paintGovernance(v) {
+    const sec = el('section', 'set-section gov-sec')
+    sec.appendChild(el('h3', 'set-sec-h', '曲库治理'))
+    sec.appendChild(el('p', 'set-hint', '扫描重复歌曲（歌名+歌手归一，Live 等版本不合并）并按音质分档：Hi-Res / 无损 / 320K / 160K / 低码率。清理只把低音质副本移入回收站，可随时恢复；一键升级全源搜索更高音质，实测更高才替换，旧文件进回收站。'))
+    const btns = el('div', 'gov-btns')
+    const scanBtn = el('button', 'btn primary', '扫描查重报告')
+    const cleanBtn = el('button', 'btn danger', '清理已选副本（进回收站）')
+    cleanBtn.disabled = true
+    btns.appendChild(scanBtn); btns.appendChild(cleanBtn)
+    sec.appendChild(btns)
+    const box = el('div', 'gov-box')
+    box.appendChild(el('p', 'hint', '尚未扫描。报告只读，不会动任何文件。'))
+    sec.appendChild(box)
+    v.appendChild(sec)
+    let report = null
+    const selected = new Set()
+
+    function refreshCleanBtn() {
+      cleanBtn.disabled = selected.size === 0
+      cleanBtn.textContent = selected.size ? `清理已选 ${selected.size} 个副本（进回收站）` : '清理已选副本（进回收站）'
+    }
+    async function doClean(ids) {
+      if (!ids.length) return
+      const bytes = report ? report.groups.flatMap(g => g.items).filter(i => ids.includes(i.id)).reduce((s2, i) => s2 + i.size, 0) : 0
+      if (!await confirm2('清理重复副本', `将把 ${ids.length} 个低音质副本（共 ${fmtBytes(bytes)}）移入回收站，保留每组最高音质一份。回收站里可恢复。`)) return
+      if (!await confirm2('再次确认', '确认移入回收站？保留项不会被动，副本可在「回收站」恢复。')) return
+      try {
+        const r = await api('/api/library/dedup-clean', { method: 'POST', body: { ids, confirm: true } })
+        toast(`已移入回收站 ${r.removed} 个副本` + (r.refused && r.refused.length ? `，拒绝 ${r.refused.length} 个（保留项/非重复）` : ''))
+        await loadReport()
+      } catch (e) { toast(e.message, true) }
+    }
+    async function doUpgrade(item, btn) {
+      btn.disabled = true
+      btn.textContent = '升级中…'
+      try {
+        const r = await api('/api/library/upgrade', { method: 'POST', body: { id: item.id } })
+        const jobId = r.job.id
+        for (let i = 0; i < 90; i++) {
+          await new Promise(res => setTimeout(res, 2000))
+          const s2 = await api('/api/library/upgrade?job=' + encodeURIComponent(jobId))
+          if (s2.job.status !== 'running') {
+            toast(s2.job.message, s2.job.status === 'failed')
+            if (s2.job.result === 'upgraded') await loadReport()
+            break
+          }
+          btn.textContent = '升级中… ' + s2.job.message
+        }
+      } catch (e) { toast(e.message, true) }
+      btn.disabled = false
+      btn.textContent = '一键升级'
+    }
+    function itemRow(item, group) {
+      const row = el('div', 'gov-item' + (item.keep ? ' keep' : ''))
+      if (group && !item.keep) {
+        const ck = el('input', 'gov-ck')
+        ck.type = 'checkbox'
+        ck.checked = selected.has(item.id)
+        ck.onchange = () => { ck.checked ? selected.add(item.id) : selected.delete(item.id); refreshCleanBtn() }
+        row.appendChild(ck)
+      } else {
+        row.appendChild(el('span', 'gov-ck-spacer'))
+      }
+      const badge = el('span', 'gov-badge rank' + item.rank, (item.keep && group ? '保留 · ' : '') + item.quality)
+      row.appendChild(badge)
+      const main = el('div', 'gov-main')
+      main.appendChild(el('div', 'gov-title', item.name + ' - ' + (item.singer || '未知歌手')))
+      main.appendChild(el('div', 'gov-sub', item.relPath + ' · ' + fmtBytes(item.size) + (item.interval ? ' · ' + item.interval : '')))
+      row.appendChild(main)
+      if (item.rank >= 1 && item.rank <= 2) {
+        const up = el('button', 'btn ghost mini', '一键升级')
+        up.onclick = () => doUpgrade(item, up)
+        row.appendChild(up)
+      }
+      return row
+    }
+    async function loadReport() {
+      box.innerHTML = ''
+      box.appendChild(el('p', 'hint', '正在扫描曲库索引…'))
+      try {
+        report = await api('/api/library/dedup-report')
+      } catch (e) {
+        box.innerHTML = ''
+        box.appendChild(el('p', 'hint', '扫描失败：' + e.message))
+        return
+      }
+      selected.clear()
+      for (const g of report.groups) for (const i of g.items) if (!i.keep) selected.add(i.id)
+      refreshCleanBtn()
+      box.innerHTML = ''
+      const sum = el('div', 'gov-summary')
+      sum.textContent = `曲库 ${report.total} 首 · 重复组 ${report.groupCount} 组 · 冗余副本 ${report.duplicateFiles} 个（${fmtBytes(report.redundantBytes)}）· 低音质 ${report.lowQualityCount} 首`
+      box.appendChild(sum)
+      if (!report.groups.length) box.appendChild(el('p', 'hint', '没有发现重复歌曲。'))
+      for (const g of report.groups) {
+        const card = el('div', 'gov-group')
+        const head = el('div', 'gov-group-head')
+        head.appendChild(el('b', null, g.name + ' - ' + (g.singer || '未知歌手')))
+        head.appendChild(el('span', 'gov-sub', g.items.length + ' 个文件 · 冗余 ' + fmtBytes(g.redundantBytes)))
+        const keepBtn = el('button', 'btn ghost mini', '保留最高音质，其余进回收站')
+        keepBtn.onclick = () => doClean(g.items.filter(i => !i.keep).map(i => i.id))
+        head.appendChild(keepBtn)
+        card.appendChild(head)
+        for (const item of g.items) card.appendChild(itemRow(item, g))
+        box.appendChild(card)
+      }
+      if (report.lowQuality.length) {
+        box.appendChild(el('h4', 'gov-h', '低音质（可尝试一键升级）'))
+        for (const item of report.lowQuality) box.appendChild(itemRow(item, null))
+      }
+    }
+    scanBtn.onclick = loadReport
+    cleanBtn.onclick = () => doClean([...selected])
+  }
+
+  const TPL_PREVIEW_CTX = { title: '晴天', artist: '周杰伦', artists: '周杰伦', album: '叶惠美', year: '2003', platform: '酷我音乐', source: 'kw', quality: 'MP3', playlist: '我的歌单', track: '3', ext: 'mp3' }
+  function tplPreview(pathTpl, nameTpl) {
+    const san = (s2) => s2.replace(/[\x00-\x1f\\/:*?"<>|]/g, '_').trim().replace(/\.+$/, '')
+    const render = (tpl) => tpl.replace(/\{([^{}]*)\}/g, (_m, raw) => {
+      const [name, width] = raw.split(':')
+      let val = TPL_PREVIEW_CTX[name.trim()] || ''
+      const w = parseInt((width || '').trim(), 10)
+      if (w > 0 && /^\d+$/.test(val)) val = val.padStart(w, '0')
+      return val
+    })
+    const dirs = pathTpl ? pathTpl.replace(/\\/g, '/').split('/').map(p2 => san(render(p2.trim()))).filter(x => x && x !== '.' && x !== '..').slice(0, 6) : []
+    let name = san(render(nameTpl).replace(/\[\s*\]|\(\s*\)|（\s*）|【\s*】/g, '')).replace(/ {2,}/g, ' ').trim() || TPL_PREVIEW_CTX.title
+    return [...dirs, name + '.' + TPL_PREVIEW_CTX.ext].join('/')
+  }
+
+  function paintDownloadSettings(v) {
+    const sec = el('section', 'set-section dlset-sec')
+    sec.appendChild(el('h3', 'set-sec-h', '下载设置'))
+    sec.appendChild(el('p', 'set-hint', '目录/文件名模板、冲突策略与并行数保存在服务端，下载落盘真生效。变量：{title} {artist} {album} {platform} {source} {quality} {playlist} {track:02} {year} {ext}。暂停/失败保留断点，继续时 Range 续传（汽水加密流需整包解密，暂停后整包重下）。'))
+    const grid = el('div', 'set-grid')
+    sec.appendChild(grid)
+    v.appendChild(sec)
+    const row = (label, control) => { grid.appendChild(el('span', 'set-k', label)); grid.appendChild(control) }
+    const pathPreset = el('select', 'set-select')
+    const namePreset = el('select', 'set-select')
+    const pathInp = el('input', 'set-input'); pathInp.placeholder = '如 {artist}/{album}，空=平铺'
+    const nameInp = el('input', 'set-input'); nameInp.placeholder = '如 {title} - {artist}'
+    const conflictSel = el('select', 'set-select')
+    ;[['skip', '跳过（不下载）'], ['rename', '自动改名 (2)(3)'], ['overwrite', '覆盖（旧文件进回收站）']]
+      .forEach(([val, label]) => { const o = el('option', null, label); o.value = val; conflictSel.appendChild(o) })
+    const concSel = el('select', 'set-select')
+    for (let i = 1; i <= 8; i++) { const o = el('option', null, i + ' 首同时下载'); o.value = String(i); concSel.appendChild(o) }
+    const preview = el('div', 'dlset-preview', '预览：—')
+    const saveBtn = el('button', 'btn primary', '保存下载设置')
+    row('目录预设', pathPreset)
+    row('目录模板', pathInp)
+    row('文件名预设', namePreset)
+    row('文件名模板', nameInp)
+    row('同名冲突', conflictSel)
+    row('并行下载', concSel)
+    row('落盘预览', preview)
+    row('', saveBtn)
+    const refreshPreview = () => { preview.textContent = '预览：' + tplPreview(pathInp.value.trim(), nameInp.value.trim()) + '（示例：晴天 - 周杰伦）' }
+    pathInp.oninput = nameInp.oninput = refreshPreview
+    pathPreset.onchange = () => { if (pathPreset.value !== '__custom') { pathInp.value = pathPreset.value; refreshPreview() } }
+    namePreset.onchange = () => { if (namePreset.value !== '__custom') { nameInp.value = namePreset.value; refreshPreview() } }
+    saveBtn.onclick = async () => {
+      try {
+        const r = await api('/api/downloads/settings', { method: 'POST', body: { settings: {
+          pathTpl: pathInp.value.trim(), nameTpl: nameInp.value.trim(),
+          conflict: conflictSel.value, concurrency: Number(concSel.value),
+        } } })
+        preview.textContent = '预览：' + r.preview + '（服务端渲染）'
+        toast('下载设置已保存，落盘真生效')
+      } catch (e) { toast(e.message, true) }
+    }
+    api('/api/downloads/settings').then(d => {
+      const fill = (sel, presets, cur) => {
+        sel.innerHTML = ''
+        for (const p2 of presets || []) { const o = el('option', null, p2.label); o.value = p2.tpl; sel.appendChild(o) }
+        const custom = el('option', null, '自定义'); custom.value = '__custom'; sel.appendChild(custom)
+        sel.value = (presets || []).some(p2 => p2.tpl === cur) ? cur : '__custom'
+      }
+      pathInp.value = d.settings.pathTpl
+      nameInp.value = d.settings.nameTpl
+      conflictSel.value = d.settings.conflict
+      concSel.value = String(d.settings.concurrency)
+      fill(pathPreset, d.pathPresets, d.settings.pathTpl)
+      fill(namePreset, d.namePresets, d.settings.nameTpl)
+      refreshPreview()
+    }).catch(e => { preview.textContent = '载入下载设置失败：' + e.message })
+  }
+
   routes.settings = async () => {
     setActiveNav('settings')
     const v = $('#view')
@@ -4261,6 +4474,9 @@ kuwo.cn/playlist_detail/280301309</pre>
 
     dataSec.appendChild(dataGrid)
     v.appendChild(dataSec)
+
+    paintGovernance(v)
+    paintDownloadSettings(v)
 
     // 我的分享（公开链接：免登录可听、有效期、提取码、允许下载）
     const shareSec = el('section', 'set-section')
@@ -5800,7 +6016,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.66')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.67')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }

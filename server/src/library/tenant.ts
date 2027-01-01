@@ -6,6 +6,7 @@ import { buildMetaCandidates, writeTrackTags } from './metadata'
 import { hasCachedCover, dropCoverCache } from './cover-cache'
 import { clearTenantLibrary, commitTenantSettings, commitTenantTracks, readTenantLibrary } from '@/db/tenant-library'
 import { type MetaOverride, setOverride, getOverride, listOverrides, removeOverride, applyOverrides } from '@/db/track-meta'
+import { DEFAULT_DOWNLOAD_SETTINGS, normalizeDownloadSettings, type DownloadSettings } from '@/downloads/template'
 
 // 租户曲库索引与设置以 SQLite 为准，内存只缓存已提交的快照和扫描进度。
 
@@ -16,6 +17,8 @@ export interface TenantSettings {
   adminAuthorizedDirs?: string[]
   /** 扫描完成后自动回填在线封面（默认关闭：自动爬取会给音源带来额外请求） */
   coverAuto?: boolean
+  /** 下载落盘设置（第十二轮）：目录/文件名模板、冲突策略、并行数；缺失走默认 */
+  download?: DownloadSettings
 }
 
 export interface TenantState {
@@ -198,6 +201,12 @@ const publicSettings = (rawUser: string, settings: TenantSettings): TenantSettin
 /** 仅返回当前可用目录，暂时离线的已配置目录仍留在持久化设置中。 */
 export const getTenantSettings = (rawUser: string): TenantSettings => publicSettings(rawUser, loadTenant(rawUser).settings)
 
+/** 下载设置（归一化后）；旧设置无此字段时返回默认（歌手/专辑/曲名、跳过、并行 3） */
+export const getDownloadSettings = (rawUser: string): DownloadSettings => {
+  try { return normalizeDownloadSettings(loadTenant(rawUser).settings.download ?? DEFAULT_DOWNLOAD_SETTINGS) }
+  catch { return { ...DEFAULT_DOWNLOAD_SETTINGS } }
+}
+
 export const getTenantQuotaPaths = (rawUser: string): string[] => {
   const snapshot = tenants.get(rawUser) ?? readTenantLibrary(rawUser, safeName(rawUser))
   const roots = rootsFor(rawUser, snapshot.settings)
@@ -213,6 +222,7 @@ export const saveTenantSettings = (rawUser: string, patch: Partial<TenantSetting
   if (patch.adminAuthorizedDirs !== undefined) throw new Error('共享目录授权仅允许管理员配置')
   const next = { ...t.settings }
   if (patch.coverAuto !== undefined) next.coverAuto = !!patch.coverAuto
+  if (patch.download !== undefined) next.download = normalizeDownloadSettings(patch.download)
   if (patch.dirs !== undefined) {
     const requested = (Array.isArray(patch.dirs) ? patch.dirs : [])
       .map(d => String(d).trim()).filter(Boolean).slice(0, 32)

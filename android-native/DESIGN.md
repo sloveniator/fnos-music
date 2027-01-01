@@ -408,3 +408,38 @@ JS 库本身不进原生包：无 WebView、无 JS 依赖，全部翻译为 Kotl
   并列最佳最高 69 不自动勾。前端确认界面勾选+候选下拉改选，确认后建歌单
   （在线快照入单）或加入下载队列（本机/云盘二选一沿用 askDownload）。
 - SW gusi-v43；Android 1.0.56（code 57）；契约 V1067。
+
+## 第17章 第十二轮：LenoMusic 吸收批次二——查重升级 + 续传 + 模板（v1.0.67 网页 / v1.0.57 Android）
+
+参考 LenoMusic（Apache-2.0）`lib/library/library.leno`、`lib/core/dl_engine.leno`、
+`lib/core/name_template.leno`、`lib/core/dl_settings.leno` 口径独立实现，未复制其代码；
+署名与口径出处记于本章与 `.interface-design/system.md` 决定日志。五项全吸收至此完成
+（批次一逐字歌词+清单导入打分见第16章）。
+
+- **曲库查重+音质升级**：服务端 `library/dedup.ts`（纯逻辑）+ `library/governance.ts`
+  （IO）。音质 rank 0-5（未知/低码率/160K/320K/无损/Hi-Res；无损采样率≥88200 为
+  Hi-Res，有损按大小/时长估码率，FLAC/WAV 采样率读文件头补）。重复组按
+  歌名核心+版本标记+歌手 token 分组（Live 不与原版合并），保留建议 rank 最高→
+  文件最大→路径最短。`GET /web/api/library/dedup-report` 只报告不动文件；
+  清理 `POST dedup-clean` 须二次确认且服务端复核只移非保留项，全部进回收站
+  `.gusi-trash` 可恢复。一键升级逐源全搜（不用跨源去重的 onlineSearchAll，防吞候选），
+  候选打分≥70+同 core+版本一致+时长差≤15 秒，下载到临时文件实测 rank 严格更高才
+  替换（旧文件进回收站、歌单引用迁移），实测不更高/已是无损/空间不足如实报告，
+  原文件未动。入口：网页设置页「曲库治理」区；Android 设置同步入口说明。
+- **下载续传补强**：现状核查——此前并行固定 3、无暂停、.part 随机名失败即删、
+  整包流式无 Range、目标存在永久失败。本轮：确定性 `.gusi-<taskid>.<ext>.part` +
+  1MB Range 分片（`downloads/resume.ts` 判定：206 校验起点防重复前缀、200 整包
+  重写、416 判完成/残留、总长变化重启）；新增 `paused` 状态，暂停/继续接口与
+  下载中心按钮，失败/重启保留断点重试续传；并行数按用户设置 1-8 真生效
+  （全局上限 12）。例外：汽水加密流须整包解密不可续传，暂停后整包重下，界面明示。
+  删除类（批量删文件/覆盖冲突）一律改走回收站，不再直接删物理文件。
+- **目录/文件名模板**：`downloads/template.ts` 纯逻辑，变量
+  {title}{artist}{artists}{album}{year}{platform}{source}{quality}{playlist}
+  {track:02}{ext}，Windows 口径消毒、空括号收掉、目录逐段渲染最多 6 级。
+  预设平铺/歌手/歌手+专辑/平台/平台+歌手/歌单与五种文件名式；默认
+  `{artist}/{album}` + `{title}`、冲突 skip、并行 3，与此前落盘行为一致不静默改结构。
+  冲突策略 skip（任务标记已跳过）/rename（自动 (2)(3)）/overwrite（旧文件进回收站
+  后发布）。设置经租户设置 SQLite 持久化，网页设置页「下载设置」实时预览
+  （预览与落盘同一渲染口径，保存后服务端渲染回显）。
+- SW gusi-v44；Android 1.0.57（code 58）；契约 V1068。既有决定全部保留：
+  8 霓虹皮肤/波形进度/全屏无边界/底部行主流惯例/点封面切歌词/逐字歌词/清单导入。

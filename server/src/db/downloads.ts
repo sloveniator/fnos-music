@@ -4,7 +4,7 @@ import type { DownloadTask } from '@/downloads/queue'
 import { getDb, withTransaction } from './index'
 
 const legacyMigration = 'downloads-json-v1'
-const statuses = new Set(['pending', 'downloading', 'done', 'failed', 'skipped'])
+const statuses = new Set(['pending', 'downloading', 'paused', 'done', 'failed', 'skipped'])
 type LegacyTask = Partial<DownloadTask> & Pick<DownloadTask, 'id' | 'userName' | 'source' | 'rid' | 'status'>
 const isLegacyTask = (task: any): task is LegacyTask => task != null &&
   ['id', 'userName', 'source', 'rid'].every(key => typeof task[key] === 'string' && task[key] !== '') &&
@@ -32,7 +32,7 @@ export const readTasks = (userName?: string): DownloadTask[] => {
 }
 
 export const activeTaskExists = (user: string, source: string, rid: string): boolean => !!getDb()
-  .prepare("SELECT 1 FROM download_tasks WHERE user_name = ? AND source = ? AND rid = ? AND status IN ('pending', 'downloading')")
+  .prepare("SELECT 1 FROM download_tasks WHERE user_name = ? AND source = ? AND rid = ? AND status IN ('pending', 'downloading', 'paused')")
   .get(user, source, rid)
 
 export const deleteTask = (id: string): void => {
@@ -49,7 +49,8 @@ export interface Publication {
 
 export const savePublication = (p: Publication): void => {
   getDb().prepare(`INSERT INTO download_publications VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(task_id) DO UPDATE SET size=excluded.size, warning=excluded.warning`)
+    ON CONFLICT(task_id) DO UPDATE SET temp_path=excluded.temp_path, target_path=excluded.target_path,
+      size=excluded.size, warning=excluded.warning`)
     .run(p.task_id, p.temp_path, p.target_path, p.size, p.warning)
 }
 
