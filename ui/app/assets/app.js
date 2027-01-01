@@ -4167,8 +4167,19 @@ kuwo.cn/playlist_detail/280301309</pre>
     autoToggle.appendChild(el('span', 'set-toggle-track'))
     pbGrid.appendChild(autoToggle)
 
+    // 音效（v1.0.59：从迷你/全屏播放界面移入设置，均衡器面板与实时生效不变）
+    pbGrid.appendChild(el('span', 'set-k', '音效'))
+    const sfxRow = el('span', 'set-v')
+    const sfxBtn = el('button', 'btn set-sfx-btn')
+    sfxBtn.id = 'set-sfx-open'
+    sfxBtn.type = 'button'
+    sfxBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span>均衡器</span><span class="set-sfx-state" id="set-sfx-state"></span>'
+    sfxRow.appendChild(sfxBtn)
+    pbGrid.appendChild(sfxRow)
+
     pbPref.appendChild(pbGrid)
     v.appendChild(pbPref)
+    paintSfxPanel()
 
     // FM 电台（2026-12-20 主人拍板：自动播放恒开，开关移除）
     const fmSec = el('section', 'set-section')
@@ -4474,13 +4485,9 @@ kuwo.cn/playlist_detail/280301309</pre>
       const out = inp.closest('.sfx-band') && inp.closest('.sfx-band').querySelector('output')
       if (out) out.textContent = (v > 0 ? '+' : '') + Math.round(v) + 'dB'
     })
-    const active = audioFx.enabled && audioFx.preset !== 'flat'
-    for (const id of ['btn-sfx', 'lf-sfx']) {
-      const b = document.getElementById(id)
-      if (!b) continue
-      b.classList.toggle('on', active)
-      b.title = active ? '音效：' + sfxStateText() : '音效'
-    }
+    // v1.0.59：音效入口只在设置页，状态文案同步到入口行（原声/预设名/已关闭）
+    const setState = document.getElementById('set-sfx-state')
+    if (setState) setState.textContent = sfxStateText()
   }
   function toggleSfxPanel(force) {
     const panel = document.getElementById('sfx-panel')
@@ -4523,18 +4530,19 @@ kuwo.cn/playlist_detail/280301309</pre>
     if (sw) sw.onchange = () => audioFx.setEnabled(sw.checked)
     const reset = document.getElementById('sfx-reset')
     if (reset) reset.onclick = () => audioFx.applyPreset('flat')
-    for (const id of ['btn-sfx', 'lf-sfx']) {
-      const b = document.getElementById(id)
-      if (!b) continue
-      b.onclick = (e) => { e.stopPropagation(); toggleSfxPanel() }
-    }
+    // 设置页音效入口是路由动态渲染的，用委托绑定（v1.0.59 音效进设置）
+    document.addEventListener('click', (e) => {
+      if (e.target.closest && e.target.closest('#set-sfx-open')) {
+        e.stopPropagation(); toggleSfxPanel()
+      }
+    })
     const panel = document.getElementById('sfx-panel')
     if (panel) panel.addEventListener('click', (e) => e.stopPropagation())
     document.addEventListener('pointerdown', (e) => {
       if (!panel || panel.hidden) return
       const t = e.target
       if (panel.contains(t)) return
-      if (t.closest && (t.closest('#btn-sfx') || t.closest('#lf-sfx'))) return
+      if (t.closest && t.closest('#set-sfx-open')) return
       panel.hidden = true
     })
     document.addEventListener('keydown', (e) => {
@@ -4740,12 +4748,30 @@ kuwo.cn/playlist_detail/280301309</pre>
   }
   window.__discSpin = { angle: () => discAngle, running: () => !!discRaf, sync: syncDiscSpin }
 
+  // v1.0.59 全屏歌词显隐：显示歌词时隐藏喜欢/不喜欢双圆钮，不显示时封面居中+双钮出现。
+  // 状态持久化（gusi_lf_lyrics，默认显示歌词保持现状），按钮在底部面板左组（原音效位）。
+  function lfLyricsOn() { return localStorage.getItem('gusi_lf_lyrics') !== 'off' }
+  function applyLfLyrics() {
+    const page = $('#lyric-full')
+    const on = lfLyricsOn()
+    if (page) page.classList.toggle('lf-no-lyrics', !on)
+    const b = document.getElementById('lf-lyric')
+    if (b) {
+      b.classList.toggle('on', on)
+      b.setAttribute('aria-pressed', on ? 'true' : 'false')
+      b.title = on ? '隐藏歌词' : '显示歌词'
+    }
+    return on
+  }
+  window.__lfLyrics = { on: lfLyricsOn, apply: applyLfLyrics }
+
   // 打开/关闭播放页（歌词全屏 + CD 旋转）；返回时同步刷新背景
   function togglePlayPage(force) {
     const page = $('#lyric-full')
     const show = (typeof force === 'boolean') ? force : page.hidden
     page.hidden = !show
     if (show) {
+      applyLfLyrics()
       updateLfBg()
       if (player.audio && !player.audio.paused) syncDiscSpin(true)
       // 2026-09-17：歌词页关着的时候 syncLyric 不写 DOM（只记行号），所以打开
@@ -4862,6 +4888,12 @@ kuwo.cn/playlist_detail/280301309</pre>
       $('#queue-close').onclick = () => { $('#queue').hidden = true }
       $('#btn-lyric').onclick = () => { togglePlayPage() }
       $('#lf-close').onclick = () => { togglePlayPage(false) }
+      const lfLyricBtn = document.getElementById('lf-lyric')
+      if (lfLyricBtn) lfLyricBtn.onclick = () => {
+        localStorage.setItem('gusi_lf_lyrics', lfLyricsOn() ? 'off' : 'on')
+        if (applyLfLyrics()) syncLyric(player, true)
+      }
+      applyLfLyrics()
       // 收藏当前曲目：本地与在线同一份「我喜欢」，只要行内有 source/rid 就能收藏
       const prefPop = (id) => {
         const b = document.getElementById(id)

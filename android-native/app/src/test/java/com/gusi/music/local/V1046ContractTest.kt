@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.48 网页端交互契约：骨架屏、头像菜单、喜欢位置、音效面板与后台一键导入全部。 */
+/** v1.0.49 网页端交互契约：骨架屏、头像菜单、喜欢位置、音效面板与后台一键导入全部。 */
 class V1046ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -62,8 +62,9 @@ class V1046ContractTest {
         val index = root("ui/app/index.html")
         val js = root("ui/app/assets/app.js")
         val css = root("ui/app/assets/app.css")
-        assertTrue("底栏与全屏控制条均提供音效按钮，共用音效面板",
-            index.contains("id=\"btn-sfx\"") && index.contains("id=\"lf-sfx\"") &&
+        assertTrue("音效入口在设置页（播放界面无音效钮 v1.0.59），共用音效面板",
+            !index.contains("id=\"btn-sfx\"") && !index.contains("id=\"lf-sfx\"") &&
+                js.contains("set-sfx-open") &&
                 index.contains("id=\"sfx-panel\"") && index.contains("id=\"sfx-presets\"") &&
                 index.contains("id=\"sfx-bands\"") && index.contains("id=\"sfx-on\""))
         assertTrue("Web Audio 5 段均衡器与预设实现",
@@ -88,6 +89,6 @@ class V1046ContractTest {
             adminJs.contains("btn-reg-import-all") && adminJs.contains("source-registries/apply") &&
                 adminJs.contains("enable: true"))
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v35", sw.contains("gusi-v35"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v36", sw.contains("gusi-v36"))
     }
 }

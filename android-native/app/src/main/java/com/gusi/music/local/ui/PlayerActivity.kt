@@ -38,6 +38,7 @@ class PlayerActivity : AppCompatActivity() {
     private var lyricIndex = -1
     private var currentTrackId = -1L
     private var seeking = false
+    private var showLyrics = true
     private var vinylAnimator: ObjectAnimator? = null
 
     private val lyricAdapter = object : RecyclerView.Adapter<LyricVH>() {
@@ -73,7 +74,7 @@ class PlayerActivity : AppCompatActivity() {
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
         listOf(b.playerMode, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
-            b.playerDownloadSong, b.playerEq, b.playerDownload, b.playerQueue)
+            b.playerDownloadSong, b.playerLyricToggle, b.playerDownload, b.playerQueue)
             .forEach { Motion.pressable(it) }
         b.playerPrev.setOnClickListener { PlaybackManager.prev() }
         b.playerNext.setOnClickListener { PlaybackManager.next() }
@@ -106,9 +107,17 @@ class PlayerActivity : AppCompatActivity() {
                 render(s)
             } else Ui.toast(this, "暂无可评价的曲目")
         }
-        // v1.0.48 喜欢/不喜欢成对胶囊：爱心 / 爱心加斜杠两个图标钮，无文字，各自独立状态
+        // v1.0.49 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右）：仅封面模式出现
         b.playerQueue.setOnClickListener { showQueue() }
-        b.playerEq.setOnClickListener { startActivity(Intent(this, AudioFxActivity::class.java)) }
+        // v1.0.49 音效移入设置页「播放与交互」，顶栏原音效位改歌词切换钮
+        showLyrics = App.db.getSetting("player_show_lyrics", "1") == "1"
+        b.playerLyricToggle.setOnClickListener {
+            showLyrics = !showLyrics
+            App.db.setSetting("player_show_lyrics", if (showLyrics) "1" else "0")
+            Motion.springTap(b.playerLyricToggle)
+            applyLyricsMode(animate = true)
+        }
+        applyLyricsMode(animate = false)
         // 右上角为下载管理器入口；单曲下载在底部控制栏，喜欢/不喜欢在歌名下方偏好组，职责不混用。
         b.playerDownload.setOnClickListener { startActivity(Intent(this, DownloadManagerActivity::class.java)) }
         b.playerDownloadSong.setOnClickListener { downloadCurrent() }
@@ -153,7 +162,7 @@ class PlayerActivity : AppCompatActivity() {
             interpolator = LinearInterpolator()
         }
         // 面板入场：唱片 → 曲目行 → 进度行 → 传输行依次上滑淡入 stagger（30-60ms 递减间隔）
-        Motion.staggerEnter(listOf(b.playerSleeve, b.playerDisc, b.playerPrefPair, b.playerTrackRow, b.playerSeekRow, b.playerTransportRow))
+        Motion.staggerEnter(listOf(b.playerSleeve, b.playerDisc, b.playerPrefDuo, b.playerTrackRow, b.playerSeekRow, b.playerTransportRow))
         PlaybackManager.addListener(listener)
     }
 
@@ -175,6 +184,38 @@ class PlayerActivity : AppCompatActivity() {
         vinylAnimator?.cancel()
         liquid?.stop()
         super.onDestroy()
+    }
+
+    /**
+     * v1.0.49 歌词显隐：显示歌词时隐藏喜欢/不喜欢双圆钮；不显示时歌词区 gone、
+     * 封面组合弹性占主体、双圆钮在组合下方正中出现。交叉淡入 <300ms，
+     * 系统关动画（Motion.enabled=false）时直接切换；状态持久化 player_show_lyrics。
+     */
+    private fun applyLyricsMode(animate: Boolean) {
+        val show = showLyrics
+        b.playerLyricToggle.imageTintList = android.content.res.ColorStateList.valueOf(
+            Skin.resolve(this, if (show) R.color.accent else R.color.muted)
+        )
+        b.playerLyricToggle.contentDescription = if (show) "隐藏歌词" else "显示歌词"
+        val lyricsWrap = b.playerLyricsWrap
+        val duo = b.playerPrefDuo
+        if (!animate || !Motion.enabled(this)) {
+            lyricsWrap.visibility = if (show) View.VISIBLE else View.GONE
+            duo.visibility = if (show) View.GONE else View.VISIBLE
+            lyricsWrap.alpha = 1f; duo.alpha = 1f
+            return
+        }
+        val fadeIn: View = if (show) lyricsWrap else duo
+        val fadeOut: View = if (show) duo else lyricsWrap
+        fadeOut.animate().cancel()
+        fadeOut.animate().alpha(0f).setDuration(Motion.PRESS_MS)
+            .withEndAction { fadeOut.visibility = View.GONE; fadeOut.alpha = 1f }.start()
+        fadeIn.visibility = View.VISIBLE
+        fadeIn.alpha = 0f
+        fadeIn.translationY = 12f
+        fadeIn.animate().cancel()
+        fadeIn.animate().alpha(1f).translationY(0f)
+            .setInterpolator(Motion.easeOut).setDuration(240L).start()
     }
 
     private fun render(s: PlaybackSnapshot) {
@@ -207,11 +248,11 @@ class PlayerActivity : AppCompatActivity() {
         )
         b.playerDislike.contentDescription = if (disliked) "取消不喜欢" else "不喜欢"
         b.playerFav.contentDescription = if (favorited) "取消喜欢" else "喜欢"
-        // 选中态不只靠图标颜色：按钮底色+描边同步切换（成对胶囊内各自独立）
+        // 选中态不只靠图标颜色：独立圆钮底色+描边同步切换
         if (favorited) b.playerFav.setBackgroundResource(R.drawable.bg_pref_fab_on_love)
-        else b.playerFav.setBackgroundResource(android.R.color.transparent)
+        else b.playerFav.setBackgroundResource(R.drawable.bg_pref_fab)
         if (disliked) b.playerDislike.setBackgroundResource(R.drawable.bg_pref_fab_on_dislike)
-        else b.playerDislike.setBackgroundResource(android.R.color.transparent)
+        else b.playerDislike.setBackgroundResource(R.drawable.bg_pref_fab)
         b.playerMode.setImageResource(
             when (s.mode) {
                 PlayMode.SEQUENTIAL -> R.drawable.ic_mode_sequential

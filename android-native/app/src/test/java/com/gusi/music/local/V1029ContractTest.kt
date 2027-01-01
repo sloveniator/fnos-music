@@ -36,7 +36,7 @@ class V1029ContractTest {
         for (path in listOf("res/layout/activity_player.xml", "res/layout-land/activity_player.xml")) {
             val xml = read(path)
             assertFalse("$path 不得叠加中心静态圆点", xml.contains("bg_vinyl_hole") || xml.contains("@+id/player_hole"))
-            val ids = listOf("player_eq", "player_download", "player_queue", "player_mode",
+            val ids = listOf("player_lyric_toggle", "player_download", "player_queue", "player_mode",
                 "player_prev", "player_play", "player_next", "player_fav")
             for (id in ids) {
                 val start = xml.indexOf("@+id/$id")
@@ -106,10 +106,10 @@ class V1029ContractTest {
     fun versionIncrementedTo1029() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.42（code 40）",
-            gradle.contains("versionCode = 49") && gradle.contains("versionName = \"1.0.48\""))
+            gradle.contains("versionCode = 50") && gradle.contains("versionName = \"1.0.49\""))
         assertTrue("关于弹窗同步 1.0.42",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.48\")"))
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.49\")"))
         assertTrue("发布脚本同步 1.0.42",
-            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.48-release.apk"))
+            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.49-release.apk"))
     }
 }

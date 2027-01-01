@@ -4717,3 +4717,74 @@ body {
   .lyric-full .lf-seek-times { transition: none; }
 }
 /* ==== GUSI_V1058_PLAYER_REFINE_END ==== */
+
+/* ==== GUSI_V1059_PLAYER_R4_BEGIN ==== */
+/* v1.0.59 全屏播放第四轮（用户逐条反馈）：
+   ① 音效移入设置页「播放偏好」，迷你/全屏播放界面不再有音效钮；
+      全屏左组原音效位改为歌词切换钮，传输行左右平衡不变。
+   ② 喜欢/不喜欢拆开胶囊，两个独立圆形玻璃钮（60px，好点击），
+      仅封面模式（不显示歌词）时在封面组合下方正中对称出现（不喜欢左、喜欢右）；
+      歌词模式隐藏不占位不拦截。封面模式舞台单列、封面组合居中放大。
+   ③ 唱片中心封面直径 48%→65%，黑胶沟槽外圈+高光+轴孔保留。 */
+
+/* ---- 唱片封面加大 ---- */
+.lyric-full .lf-disc-inner { width: 65%; height: 65%; margin: -32.5% 0 0 -32.5%; }
+
+/* ---- 双圆钮：独立圆形玻璃钮，居中对称 ---- */
+.lyric-full .lf-pref-duo {
+  position: absolute; z-index: 6; left: 50%; bottom: clamp(18px, 4.5vh, 44px);
+  transform: translate(-50%, 0);
+  display: flex; align-items: center; gap: 28px;
+  transition: opacity .24s cubic-bezier(.23, 1, .32, 1), transform .24s cubic-bezier(.23, 1, .32, 1), visibility .24s;
+}
+.lyric-full .lf-pref-duo .lf-pref {
+  position: static; width: 60px; height: 60px; min-width: 60px; min-height: 60px;
+  padding: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.lyric-full .lf-pref-duo .lf-pref svg { width: 26px; height: 26px; }
+.lyric-full .lf-pref-duo .lf-pref-dislike.on .lf-slash { stroke: #2a1a08; fill: none; }
+/* 歌词模式：双钮隐藏（不占位、不拦截点击），交叉淡入淡出 */
+.lyric-full:not(.lf-no-lyrics) .lf-pref-duo {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate(-50%, 12px);
+}
+
+/* ---- 封面模式：歌词隐藏，舞台单列，封面组合居中放大占主体 ---- */
+.lyric-full .lf-body { transition: opacity .24s cubic-bezier(.23, 1, .32, 1); }
+.lyric-full.lf-no-lyrics .lf-stage { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.lyric-full.lf-no-lyrics .lf-body { display: none; }
+.lyric-full.lf-no-lyrics .lf-sleeve {
+  left: 50%; width: clamp(260px, 34vw, 360px);
+  transform: translate(-92%, -50%) rotate(-5.5deg);
+}
+.lyric-full.lf-no-lyrics .lf-disc-wrap:hover .lf-sleeve {
+  transform: translate(-94%, -50%) rotate(-7deg);
+}
+.lyric-full.lf-no-lyrics .lf-disc {
+  width: min(400px, 68vh); height: min(400px, 68vh);
+  margin-left: clamp(110px, 20vw, 230px);
+}
+
+/* ---- 设置页音效入口 ---- */
+.set-sfx-btn { display: inline-flex; align-items: center; gap: 8px; }
+.set-sfx-btn svg {
+  width: 17px; height: 17px; fill: none; stroke: currentColor;
+  stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.set-sfx-state { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+
+@media (max-width: 900px) {
+  .lyric-full.lf-no-lyrics .lf-sleeve { width: clamp(180px, 56vw, 240px); }
+  .lyric-full.lf-no-lyrics .lf-disc {
+    width: min(270px, 66vw, 48vh); height: min(270px, 66vw, 48vh);
+    margin-left: clamp(76px, 30vw, 150px);
+  }
+  .lyric-full .lf-pref-duo { bottom: 14px; gap: 24px; }
+  .lyric-full .lf-pref-duo .lf-pref { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }
+  .lyric-full .lf-pref-duo .lf-pref svg { width: 24px; height: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-full .lf-pref-duo, .lyric-full .lf-body { transition: none; }
+}
+/* ==== GUSI_V1059_PLAYER_R4_END ==== */

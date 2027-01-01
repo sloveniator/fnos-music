@@ -487,6 +487,10 @@ class SettingsFragment : Fragment(), Refreshable {
         buildWebDavSection()
 
         val pref = section(R.drawable.ic_set_play, "播放与交互")
+        // v1.0.49 音效从播放界面移入设置：入口打开既有 EQ 界面，实时生效不变
+        actionRow(pref, R.drawable.ic_player_eq, "音效", "均衡器与音效预设，实时生效") {
+            startActivity(Intent(requireContext(), AudioFxActivity::class.java))
+        }
         switchRow(pref, R.drawable.ic_set_play, "记住每首歌的播放进度", "再次播放同一曲目时从上次位置继续", App.db.getSetting("remember_pos", "1") == "1") { checked ->
             App.db.setSetting("remember_pos", if (checked) "1" else "0")
         }
@@ -532,7 +536,7 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.48")
+                .setMessage("古四音乐 v1.0.49")
                 .setPositiveButton("确定", null)
                 .show()
         }

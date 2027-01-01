@@ -8,7 +8,7 @@
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="horizontal" android:padding="@dimen/player_padding">
 
-    <!-- v1.0.48 双封面组合：方形封套完整露出 + 黑胶错落，中心封面标约直径 48% -->
+    <!-- v1.0.48 双封面组合：方形封套完整露出 + 黑胶错落，中心封面标约直径 65%（v1.0.49） -->
     <FrameLayout android:layout_width="@dimen/player_combo" android:layout_height="@dimen/player_cover"
         android:layout_gravity="center_vertical" android:layout_marginEnd="@dimen/player_padding">
         <ImageView android:id="@+id/player_sleeve"
@@ -25,27 +25,27 @@
                 android:background="@drawable/bg_cover_circle"
                 android:contentDescription="黑胶唱片封面" />
         </FrameLayout>
-            <!-- v1.0.48 喜欢/不喜欢成对：组合右下一个胶囊，爱心 / 爱心加斜杠，无文字，细分隔 -->
-        <LinearLayout android:id="@+id/player_pref_pair"
-            android:layout_width="wrap_content" android:layout_height="@dimen/player_control"
-            android:layout_gravity="bottom|end" android:orientation="horizontal"
-            android:gravity="center_vertical" android:background="@drawable/bg_pref_fab"
-            android:elevation="6dp" android:paddingStart="@dimen/space_050" android:paddingEnd="@dimen/space_050">
-            <ImageButton android:id="@+id/player_fav"
-                android:layout_width="@dimen/player_control" android:layout_height="@dimen/player_control"
-                android:padding="@dimen/space_150" android:scaleType="fitCenter"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_favorite_off" android:tint="@color/text_main"
-                android:contentDescription="@string/my_favorite" />
-            <View android:layout_width="1dp" android:layout_height="22dp"
-                android:background="@color/line" />
-            <ImageButton android:id="@+id/player_dislike"
-                android:layout_width="@dimen/player_control" android:layout_height="@dimen/player_control"
-                android:padding="@dimen/space_150" android:scaleType="fitCenter"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_heart_slash_off" android:tint="@color/text_main"
-                android:contentDescription="不喜欢" />
-        </LinearLayout>
+            <!-- v1.0.49 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右，无文字）：仅封面模式
+                 在组合下方正中对称出现，歌词模式 gone 不占位 -->
+            <LinearLayout android:id="@+id/player_pref_duo"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal" android:orientation="horizontal"
+                android:gravity="center_vertical" android:visibility="gone"
+                android:layout_marginBottom="@dimen/space_200">
+                <ImageButton android:id="@+id/player_dislike"
+                    android:layout_width="@dimen/player_pref_btn" android:layout_height="@dimen/player_pref_btn"
+                    android:padding="@dimen/space_175" android:scaleType="fitCenter"
+                    android:background="@drawable/bg_pref_fab" android:elevation="6dp"
+                    android:src="@drawable/ic_heart_slash_off" android:tint="@color/text_main"
+                    android:contentDescription="不喜欢" />
+                <Space android:layout_width="@dimen/space_300" android:layout_height="1dp" />
+                <ImageButton android:id="@+id/player_fav"
+                    android:layout_width="@dimen/player_pref_btn" android:layout_height="@dimen/player_pref_btn"
+                    android:padding="@dimen/space_175" android:scaleType="fitCenter"
+                    android:background="@drawable/bg_pref_fab" android:elevation="6dp"
+                    android:src="@drawable/ic_favorite_off" android:tint="@color/text_main"
+                    android:contentDescription="@string/my_favorite" />
+            </LinearLayout>
     </FrameLayout>
 
     <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
@@ -53,11 +53,11 @@
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/header_height"
             android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageButton android:id="@+id/player_eq"
+            <ImageButton android:id="@+id/player_lyric_toggle"
                 android:layout_width="@dimen/player_header_button" android:layout_height="@dimen/player_header_button"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_player_eq" android:tint="@color/text_main"
-                android:contentDescription="音效设置" />
+                android:src="@drawable/ic_lyrics" android:tint="@color/text_main"
+                android:contentDescription="隐藏歌词" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content"
                 android:layout_weight="1" android:gravity="center"
                 android:text="正在播放" android:textColor="@color/muted" android:textSize="@dimen/text_body" />
@@ -73,7 +73,8 @@
                 android:contentDescription="播放队列" />
         </LinearLayout>
 
-        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        <FrameLayout android:id="@+id/player_lyrics_wrap"
+            android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="1" android:layout_marginTop="@dimen/space_100">
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/player_lyrics"
                 android:layout_width="match_parent" android:layout_height="match_parent"
@@ -94,7 +95,7 @@
             android:paddingTop="@dimen/space_100" android:paddingBottom="@dimen/space_075"
             android:layout_marginTop="@dimen/space_150">
 
-            <!-- ① 曲目行：标题/歌手左对齐（喜欢/不喜欢成对胶囊在封面组合右下） -->
+            <!-- ① 曲目行：标题/歌手左对齐（喜欢/不喜欢双圆钮仅封面模式在组合下方正中） -->
             <LinearLayout android:id="@+id/player_track_row"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical">

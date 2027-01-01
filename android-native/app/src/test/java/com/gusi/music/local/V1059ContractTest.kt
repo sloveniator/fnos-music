@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.58 网页 / v1.0.48 Android：全屏播放精修——去标签、成对爱心钮、双封面、拖动显时、平衡布局、随机切歌修复。 */
+/** v1.0.58 网页 / v1.0.49 Android：全屏播放精修——去标签、成对爱心钮、双封面、拖动显时、平衡布局、随机切歌修复。 */
 class V1059ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -17,19 +17,20 @@ class V1059ContractTest {
         val css = root("ui/app/assets/app.css")
         val js = root("ui/app/assets/app.js")
         assertFalse("模式/音效/音量无文字标签", html.contains("lf-btn-label") || js.contains("lf-btn-label"))
-        assertTrue("喜欢/不喜欢成对胶囊（爱心/爱心加斜杠、无文字）",
-            html.contains("lf-pref-pair") && html.contains("lf-slash") &&
-                !html.contains("lf-pref-label") &&
-                html.indexOf("id=\"lf-love\"") < html.indexOf("id=\"lf-dislike\"") &&
-                html.indexOf("lf-pref-pair") < html.indexOf("<div class=\"lf-panel\">"))
-        assertTrue("双封面：封套完整露出 + 中心标 48%",
-            css.contains("GUSI_V1058_PLAYER_REFINE_BEGIN") &&
+        assertTrue("喜欢/不喜欢双圆钮（不喜欢左、喜欢右、无文字）",
+            html.contains("lf-pref-duo") && html.contains("lf-slash") &&
+                !html.contains("lf-pref-label") && !html.contains("lf-pref-pair") &&
+                html.indexOf("id=\"lf-dislike\"") < html.indexOf("id=\"lf-love\"") &&
+                html.indexOf("lf-pref-duo") < html.indexOf("<div class=\"lf-panel\">"))
+        assertTrue("双封面：封套完整露出 + 中心标 65%（v1.0.59 加大）",
+            css.contains("GUSI_V1059_PLAYER_R4_BEGIN") &&
                 css.contains("width: clamp(230px, 52%, 320px)") &&
-                css.contains(".lf-disc-inner { width: 48%") &&
+                css.contains(".lf-disc-inner { width: 65%") &&
                 html.contains("id=\"lf-sleeve-cover\"") && html.contains("id=\"lf-disc-cover\""))
-        assertTrue("传输行平衡：左[模式,音效] 右[音量]，左右组居中镜像",
-            html.indexOf("id=\"lf-mode\"") < html.indexOf("id=\"lf-sfx\"") &&
-                html.indexOf("id=\"lf-sfx\"") < html.indexOf("id=\"lf-prev\"") &&
+        assertTrue("传输行平衡：左[模式,歌词] 右[音量]，左右组居中镜像，音效钮已移除",
+            html.indexOf("id=\"lf-mode\"") < html.indexOf("id=\"lf-lyric\"") &&
+                html.indexOf("id=\"lf-lyric\"") < html.indexOf("id=\"lf-prev\"") &&
+                !html.contains("id=\"lf-sfx\"") && !html.contains("id=\"btn-sfx\"") &&
                 html.indexOf("id=\"lf-next\"") < html.indexOf("id=\"lf-vol-ico\"") &&
                 css.contains(".lf-side { gap: 8px; justify-self: center; }"))
     }
@@ -47,9 +48,9 @@ class V1059ContractTest {
         assertTrue("随机切歌 const step 修复为 let",
             js.contains("let step = Math.floor(Math.random() * remaining)") &&
                 !js.contains("const step = Math.floor(Math.random() * remaining)"))
-        assertTrue("Service Worker 缓存 gusi-v35 + 预缓存补齐动效/shader",
+        assertTrue("Service Worker 缓存 gusi-v36 + 预缓存补齐动效/shader",
             root("ui/app/sw.js").let {
-                it.contains("gusi-v35") && it.contains("gushi-motion.js") &&
+                it.contains("gusi-v36") && it.contains("gushi-motion.js") &&
                     it.contains("paper-shaders/shaders/mesh-gradient.js")
             })
     }
@@ -59,7 +60,7 @@ class V1059ContractTest {
         for (p in listOf("res/layout/activity_player.xml", "res/layout-land/activity_player.xml")) {
             val xml = main(p)
             assertTrue("$p 成对胶囊无文字 + 双封面 + 去微标签",
-                xml.contains("player_pref_pair") && xml.contains("player_sleeve") &&
+                xml.contains("player_pref_duo") && xml.contains("player_sleeve") &&
                     xml.contains("@dimen/player_disc_label") && xml.contains("@dimen/player_combo") &&
                     xml.contains("@drawable/ic_heart_slash_off") &&
                     !xml.contains("android:text=\"模式\"") && !xml.contains("android:text=\"下载\"") &&
@@ -84,6 +85,6 @@ class V1059ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 49") && gradle.contains("versionName = \"1.0.48\""))
+        assertTrue(gradle.contains("versionCode = 50") && gradle.contains("versionName = \"1.0.49\""))
     }
 }

@@ -24,11 +24,11 @@ class V1024ContractTest {
         val land = File("src/main/res/layout-land/activity_player.xml").readText(Charsets.UTF_8)
         val player = File("src/main/java/com/gusi/music/local/ui/PlayerActivity.kt").readText(Charsets.UTF_8)
         listOf(portrait, land).forEach { xml ->
-            assertTrue("顶栏保留音效与下载入口", xml.contains("player_eq") && xml.contains("player_download"))
+            assertTrue("顶栏保留歌词切换与下载入口（音效进设置）", xml.contains("player_lyric_toggle") && xml.contains("player_download") && !xml.contains("player_eq"))
             assertFalse("顶栏不再有返回样式按钮", xml.contains("player_back"))
         }
         assertFalse("不再绑定 playerBack", player.contains("playerBack"))
-        assertTrue("音效入口直达专属面板", player.contains("AudioFxActivity::class.java"))
+        assertTrue("音效入口在设置页直达专属面板", File("src/main/java/com/gusi/music/local/ui/SettingsFragment.kt").readText(Charsets.UTF_8).contains("AudioFxActivity::class.java"))
         assertTrue("下载入口调用 Downloader", player.contains("Downloader.downloadAsync"))
     }
 
@@ -100,11 +100,11 @@ class V1024ContractTest {
     fun versionIs1024() {
         assertTrue("版本号不低于 1.0.42（code 40）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 49") && it.contains("versionName = \"1.0.48\"")
+                it.contains("versionCode = 50") && it.contains("versionName = \"1.0.49\"")
             })
         assertTrue("关于弹窗同步 1.0.42",
             File("src/main/java/com/gusi/music/local/ui/SettingsFragment.kt").readText(Charsets.UTF_8)
-                .contains(".setMessage(\"古四音乐 v1.0.48\")"))
+                .contains(".setMessage(\"古四音乐 v1.0.49\")"))
     }
 
     @Test

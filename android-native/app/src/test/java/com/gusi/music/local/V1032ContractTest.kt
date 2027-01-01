@@ -107,9 +107,9 @@ class V1032ContractTest {
     @Test
     fun versionIs1032Code33() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 49"))
-        assertTrue(gradle.contains("versionName = \"1.0.48\""))
-        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.48"))
+        assertTrue(gradle.contains("versionCode = 50"))
+        assertTrue(gradle.contains("versionName = \"1.0.49\""))
+        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.49"))
         assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("1.0.45"))
     }
 }

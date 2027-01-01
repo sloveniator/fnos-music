@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.56 网页 / v1.0.48 Android：全屏播放控件合并为统一经典控制面板（两端同一语言）。 */
+/** v1.0.56 网页 / v1.0.49 Android：全屏播放控件合并为统一经典控制面板（两端同一语言）。 */
 class V1057ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -22,10 +22,10 @@ class V1057ContractTest {
             panel.indexOf("lf-track-row") < panel.indexOf("id=\"lf-seek\"") &&
                 panel.indexOf("id=\"lf-seek\"") < panel.indexOf("lf-btns") &&
                 panel.indexOf("id=\"lf-mode\"") < panel.indexOf("id=\"lf-prev\"") &&
-                panel.indexOf("id=\"lf-play\"") < panel.indexOf("id=\"lf-sfx\""))
+                panel.indexOf("id=\"lf-play\"") < panel.indexOf("id=\"lf-vol-ico\""))
         assertTrue("全部既有 id 保留（JS 绑定不变）",
             listOf("lf-seek", "lf-seek-fill", "lf-t-cur", "lf-t-dur", "lf-dock-title",
-                "lf-mode", "lf-prev", "lf-play", "lf-next", "lf-love", "lf-sfx", "lf-vol", "lf-vol-ico")
+                "lf-mode", "lf-prev", "lf-play", "lf-next", "lf-love", "lf-lyric", "lf-vol", "lf-vol-ico")
                 .all { html.contains("id=\"$it\"") })
         assertTrue("面板限宽居中、深色玻璃两种系统模式一致（修浅色发白）",
             css.contains("GUSI_V1056_PLAYER_PANEL_BEGIN") &&
@@ -37,7 +37,7 @@ class V1057ContractTest {
         assertTrue("面板三段 stagger 入场与减少动效静止",
             css.contains("@keyframes lf-panel-in") && css.contains("animation-delay: 45ms") &&
                 css.contains("animation-delay: 83ms"))
-        assertTrue("Service Worker 缓存递增至 gusi-v35", root("ui/app/sw.js").contains("gusi-v35"))
+        assertTrue("Service Worker 缓存递增至 gusi-v36", root("ui/app/sw.js").contains("gusi-v36"))
     }
 
     @Test
@@ -54,7 +54,7 @@ class V1057ContractTest {
                 listOf("player_title", "player_sub", "player_fav", "player_dislike", "player_cur",
                     "player_seek", "player_dur", "player_mode", "player_prev", "player_play",
                     "player_next", "player_download_song", "player_lyrics", "player_disc",
-                    "player_eq", "player_download", "player_queue").all { xml.contains("@+id/$it") })
+                    "player_lyric_toggle", "player_download", "player_queue").all { xml.contains("@+id/$it") })
             assertTrue("$p 标题左对齐入面板", panel.contains("android:gravity=\"start\""))
         }
         val drawable = main("res/drawable/bg_player_panel.xml")
@@ -71,7 +71,7 @@ class V1057ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 49") && gradle.contains("versionName = \"1.0.48\""))
+        assertTrue(gradle.contains("versionCode = 50") && gradle.contains("versionName = \"1.0.49\""))
         assertFalse("网页不再残留 lf-card 结构", root("ui/app/index.html").contains("lf-card"))
     }
 }

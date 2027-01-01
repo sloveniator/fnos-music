@@ -51,7 +51,7 @@ class V1053ContractTest {
     @Test
     fun cacheVersionPreservedContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本递增至 gusi-v35（v1.0.55 皮肤同步）", sw.contains("gusi-v35"))
+        assertTrue("缓存版本递增至 gusi-v36（v1.0.55 皮肤同步）", sw.contains("gusi-v36"))
         assertTrue("存在全屏播放页验收脚本", File("../../tools/preview-v1051.mjs").exists())
     }
 }
