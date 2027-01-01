@@ -1209,7 +1209,7 @@
     const v = $('#view')
     const hour = new Date().getHours()
     v.appendChild(el('h2', 'page home-page', hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'))
-    paintHomeQuick(v)
+    paintHomeTop(v) // r33 首页顶部内容区（快捷钮与侧栏重复，撤）
     paintSavedMedia(v, { hideEmpty: true })
     paintHomeRecent(v)
     paintHomeTrending(v)
@@ -1239,36 +1239,44 @@
     v.appendChild(fyBox)
     paintForYou(fyBox).catch(() => { fyBox.remove() })
 
-    // 推荐歌单（全平台聚合 · 各平台综合推荐）
-    try {
-      const rec = await api('/api/online/rec-playlists?source=all&limit=12') // 全平台聚合推荐歌单
-      if (rec.list && rec.list.length) {
-        const rh = el('div', 'row-head')
-        rh.appendChild(el('h3', null, '推荐歌单'))
-        const btns = el('div', 'btns')
-        const bMore = el('button', 'btn ghost', '去在线音乐 ›')
-        bMore.onclick = () => { location.hash = '#/online' }
-        btns.appendChild(bMore)
-        rh.appendChild(btns)
-        v.appendChild(rh)
-        // 自适应网格：去掉横向滚动容器（原底部滑动框会截断内容）
-        const sc = el('div', 'rec-grid')
-        for (const rp of rec.list) {
-          const card = el('div', 'card mini')
-          const cov = el('div', 'cover')
-          cov.appendChild(picImg(rp.pic, null, rp.name))
-          card.appendChild(cov)
-          card.appendChild(el('div', 't', rp.name))
-          card.appendChild(el('div', 's', (rp.trackCount ? rp.trackCount + ' 首' : '歌单')))
-          card.onclick = () => {
-            window.__pendingRec = { source: rp.source || 'wy', type: 'playlist', item: { id: rp.id, name: rp.name, pic: rp.pic, creator: rp.creator, trackCount: rp.trackCount } }
-            location.hash = '#/online'
-          }
-          sc.appendChild(card)
-        }
-        v.appendChild(sc)
+    // 推荐歌单（r33 按平台区分：默认全部聚合，chips 切单平台真数据）
+    {
+      const rh = el('div', 'row-head')
+      rh.appendChild(el('h3', null, '推荐歌单'))
+      const btns = el('div', 'btns')
+      const bMore = el('button', 'btn ghost', '去在线音乐 ›')
+      bMore.onclick = () => { location.hash = '#/online' }
+      btns.appendChild(bMore); rh.appendChild(btns); v.appendChild(rh)
+      const chipRow = el('div', 'chips plaza-src-chips'); v.appendChild(chipRow)
+      const sc = el('div', 'rec-grid'); v.appendChild(sc)
+      let recSource = 'all'
+      const paintChips = () => {
+        chipRow.innerHTML = ''
+        const mk = (id, label) => { const c = el('button', 'chip' + (recSource === id ? ' on' : ''), label); c.onclick = () => { recSource = id; paintChips(); loadRec() }; chipRow.appendChild(c) }
+        mk('all', '全部')
+        for (const sd of onlineSourcesCache.filter(x => x.enabled && (x.abilities || []).includes('playlists'))) mk(sd.id, sd.name || srcName(sd.id))
       }
-    } catch (e) { /* 推荐歌单失败不阻塞首页 */ }
+      const loadRec = async () => {
+        try {
+          const rec = await api('/api/online/rec-playlists?source=' + encodeURIComponent(recSource) + '&limit=12')
+          if (!sc.isConnected) return
+          sc.innerHTML = ''
+          if (!rec.list || !rec.list.length) { sc.appendChild(el('div', 'home-top-empty', srcName(recSource) + '推荐歌单暂时取不到。')); return }
+          for (const rp of rec.list) {
+            const card = el('div', 'card mini')
+            const cov = el('div', 'cover'); cov.appendChild(picImg(rp.pic, null, rp.name)); card.appendChild(cov)
+            card.appendChild(el('div', 't', rp.name))
+            card.appendChild(el('div', 's', srcName(rp.source || recSource) + ' · ' + (rp.trackCount ? rp.trackCount + ' 首' : '歌单')))
+            card.onclick = () => {
+              window.__pendingRec = { source: rp.source || 'wy', type: 'playlist', item: { id: rp.id, name: rp.name, pic: rp.pic, creator: rp.creator, trackCount: rp.trackCount } }
+              location.hash = '#/online'
+            }
+            sc.appendChild(card)
+          }
+        } catch (e) { if (sc.isConnected) { sc.innerHTML = ''; sc.appendChild(el('div', 'home-top-empty', '推荐歌单暂时加载失败。')) } }
+      }
+      paintChips(); loadRec()
+    }
   }
 
   // ---------------- 为你推荐（首页入口卡片 + 详情页） ----------------
@@ -2066,7 +2074,7 @@
   let onlTabs = null
   let onlArea = null
   // view 默认 'plaza'（平台歌单广场）：进在线音乐先看歌单，想看搜索框点「搜索」tab
-  let ostate = { view: 'plaza', type: 'song', q: '', source: 'all', /* 第十四轮聚合：默认全平台综合，不再默认单源 */ page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false, perSource: {} }
+  let ostate = { view: 'plaza', type: 'song', q: '', source: 'all', plazaSource: 'all', /* r33 歌单按平台区分（聚合例外）：广场独立状态，不污染搜索聚合 */ /* 第十四轮聚合：默认全平台综合，不再默认单源 */ page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false, perSource: {} }
   let searchGeneration = 0
   const resetSearch = () => {
     searchGeneration++
@@ -2528,7 +2536,7 @@
   const onTableHead = (thead) => {
     thead.appendChild(trackHead(ONLINE_TABLE_OPTS))
   }
-  const srcName = (id) => ({ wy: '网易云音乐', kw: '酷我音乐', mg: '咪咕音乐', soda: '汽水音乐', all: '全源' }[id] || id || '')
+  const srcName = (id) => ({ wy: '网易云音乐', kw: '酷我音乐', mg: '咪咕音乐', soda: '汽水音乐', kg: '酷狗音乐', qq: 'QQ音乐', all: '全部平台' }[id] || id || '')
   const searchSummary = (unit) => {
     if (!ostate.q) return ''
     const query = '「' + ostate.q + '」 · ' + srcName(ostate.source)
@@ -2720,7 +2728,7 @@
       else cov.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h10"/></svg>'
       card.appendChild(cov)
       card.appendChild(el('div', 't', p.name))
-      card.appendChild(el('div', 's', (p.creator ? p.creator + ' · ' : '') + (p.trackCount ? p.trackCount + ' 首' : '歌单')))
+      card.appendChild(el('div', 's', srcName(p.source || source) + ' · ' + (p.creator ? p.creator + ' · ' : '') + (p.trackCount ? p.trackCount + ' 首' : '歌单')))
       if (!canOpenPlaylist(p.source || source)) card.appendChild(el('span', 'coll-lock', '暂不支持展开'))
       card.onclick = () => openCollection(p.source || source, 'playlist', p)
       grid.appendChild(card)
@@ -2729,13 +2737,19 @@
   }
 
   const renderPlaza = async () => {
-    const source = ostate.source
+    const source = ostate.plazaSource || 'all'
     const st = plazaState.get(source) || { batch: 0, list: [], hint: '' }
     plazaState.set(source, st)
     const src = onlineSourcesCache.find(x => x.id === source) || {}
     onlArea.innerHTML = ''
+    // r33 平台 chips：全部 + 有歌单能力的已启用平台（kg/qq 无歌单能力不给假入口）
+    const chipRow = el('div', 'chips plaza-src-chips')
+    const mkChip = (id, label) => { const c = el('button', 'chip' + (source === id ? ' on' : ''), label); c.onclick = () => { ostate.plazaSource = id; renderPlaza() }; chipRow.appendChild(c) }
+    mkChip('all', '全部')
+    for (const srcDef of onlineSourcesCache.filter(x => x.enabled && (x.abilities || []).includes('playlists'))) mkChip(srcDef.id, srcDef.name || srcName(srcDef.id))
+    onlArea.appendChild(chipRow)
     const head = el('div', 'res-head')
-    const info = el('span', 'res-info', '全平台聚合 · ' + (st.hint || '各平台综合歌单'))
+    const info = el('span', 'res-info', srcName(source) + ' · ' + (st.hint || '歌单'))
     head.appendChild(info)
     const more = el('button', 'btn ghost mini', '换一批')
     head.appendChild(more)
@@ -2747,10 +2761,10 @@
       result.innerHTML = ''
       const loading = busy && !st.list.length
       info.classList.toggle('is-loading', loading)
-      info.textContent = '全平台聚合 · ' + (loading ? '正在加载各平台歌单…' : (st.hint || '各平台综合歌单'))
+      info.textContent = srcName(source) + ' · ' + (loading ? '正在加载歌单…' : (st.hint || '歌单'))
       if (st.list.length) return paintPlaylistCards(source, st.list, result)
       if (busy) return result.appendChild(skeletonGrid(8))
-      result.appendChild(el('div', 'empty', '全平台歌单暂时都取不到，点「换一批」再试试'))
+      result.appendChild(el('div', 'empty', srcName(source) + '歌单暂时取不到，点「换一批」再试试'))
     }
     const load = async (batch) => {
       if (busy) return
@@ -2770,8 +2784,8 @@
       busy = false
       more.disabled = false
       // 请求期间用户可能已经切音源/切视图，别往别人的页面上画
-      if (ostate.view === 'plaza' && ostate.source === source) {
-        info.textContent = '全平台聚合 · ' + (st.hint || '各平台综合歌单')
+      if (ostate.view === 'plaza' && ostate.plazaSource === source) {
+        info.textContent = srcName(source) + ' · ' + (st.hint || '歌单')
         paint()
       }
     }
@@ -2896,7 +2910,7 @@
     // 第十四轮聚合：不再按平台切换/区分，搜索与广场恒为全平台综合；
     // 平台只在内部做召回与换源，用户看到的是一份聚合结果。
     ostate.source = 'all'
-    const c = el('button', 'chip on', '全平台聚合')
+    const c = el('button', 'chip on', '全平台搜索')
     c.title = '各平台综合搜索与推荐，同一首歌跨平台去重'
     onlChips.appendChild(c)
     if (enabled.some(s => s.id === 'soda')) {
@@ -2909,7 +2923,7 @@
   const renderTabs = () => {
     onlTabs.innerHTML = ''
     // 默认 tab 是「歌单广场」：进页面先看平台歌单，搜索框只在「搜索」tab 里出现
-    const pt = el('button', 'otab' + (ostate.view === 'plaza' ? ' on' : ''), '聚合歌单')
+    const pt = el('button', 'otab' + (ostate.view === 'plaza' ? ' on' : ''), '歌单广场')
     pt.onclick = () => { ostate.view = 'plaza'; renderTabs(); renderArea() }
     onlTabs.appendChild(pt)
     const st = el('button', 'otab' + (ostate.view === 'search' ? ' on' : ''), '搜索')
@@ -5197,6 +5211,7 @@
       // 保持 CD 播放态：playing 由 setPlayIcon 同步
     }
   }
+  { const lfBack = document.getElementById('lf-back'); if (lfBack) lfBack.onclick = () => togglePlayPage(false) }
 
   /**
    * 把一条「进度轴」做成真能拖的轴（触摸 / 鼠标 / 触控笔统一走 pointer 事件）。
@@ -5821,7 +5836,7 @@
       this._reportEvent('play')
       if (t.kind === 'online') {
         // 在线源：经 NAS 中转拉流（第三方直链不暴露给浏览器）
-        this.audio.src = BASE + '/web/media/online/' + encodeURIComponent(t.source) + '/' + encodeURIComponent(t.rid) + '?k=' + encodeURIComponent(token)
+        this.audio.src = BASE + '/web/media/online/' + encodeURIComponent(t.source) + '/' + encodeURIComponent(t.rid) + '?k=' + encodeURIComponent(token) + '&dur=' + encodeURIComponent(String(t.interval || t.intervalMs || 0)) // r33 补 dur：片段判定与预取一致
         // 听在线歌也算口味信号：曲库索引里没有这些曲目，单独记一份给推荐用
         api('/api/played/online', { method: 'POST', body: { source: t.source, rid: t.rid, name: t.name, singer: t.singer, album: t.album } }).catch(() => {})
       } else {
@@ -5860,7 +5875,7 @@
         if (!t || t.kind !== 'online' || !t.source || !t.rid) return
         if (!/^[A-Za-z0-9_]{1,16}$/.test(t.source) || !/^[A-Za-z0-9_]{1,48}$/.test(t.rid)) return
         const path = '/api/online/url?source=' + encodeURIComponent(t.source) + '&rid=' + encodeURIComponent(t.rid) +
-          '&dur=' + encodeURIComponent(String(t.interval || 0))
+          '&dur=' + encodeURIComponent(String(t.interval || t.intervalMs || 0))
         setTimeout(() => { api(path).catch(() => {}) }, off === 1 ? 300 : 4000)
       })
     },
@@ -6127,7 +6142,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.87')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.88')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6145,23 +6160,67 @@
     sec.appendChild(el('p', 'set-hint', '功能规格参考 openspot-music-app（MIT，Copyright Jash Gro），独立实现；语言目前覆盖导航/播放器等界面标签，正文保持中文。'))
     v.appendChild(sec)
   }
-  function paintHomeQuick(v) {
-    const row = el('div', 'home-quick')
-    const mk = (label, ghost, fn) => { const b = el('button', 'hq' + (ghost ? ' ghost' : ''), label); b.onclick = fn; row.appendChild(b) }
-    mk('⇄ 随机播放喜欢', false, async () => {
-      try {
-        const d = await api('/api/playlists/love')
-        const list = (d.tracks || []).filter(t => !t.missing)
-        if (!list.length) { toast('我喜欢里还没有歌', true); return }
-        player.shufflePlay(list)
-      } catch (e) { toast(e.message, true) }
-    })
-    mk('下载中心', true, () => { location.hash = '#/downloads' })
-    mk('我的歌单', true, () => { location.hash = '#/albums' })
-    mk('歌手', true, () => { location.hash = '#/artists' })
-    mk('专辑', true, () => { location.hash = '#/albums-list' })
-    mk('在线音乐', true, () => { location.hash = '#/online' })
-    v.appendChild(row)
+  // r33 首页顶部内容区：私人歌单 / 推荐歌曲 / 我喜欢的音乐 / 最新单曲（真数据）
+  function paintHomeTop(v) {
+    const box = el('div', 'home-top')
+    v.appendChild(box)
+    const sec = (title, moreHash, moreLabel) => {
+      const wrap = el('div', 'home-top-sec')
+      const head = el('div', 'row-head'); head.appendChild(el('h3', null, title))
+      if (moreHash) { const b = el('button', 'btn ghost', moreLabel || '查看全部 ›'); b.onclick = () => { location.hash = moreHash }; head.appendChild(b) }
+      wrap.appendChild(head); box.appendChild(wrap); return wrap
+    }
+    const empty = (wrap, text, hash, label) => {
+      const e = el('div', 'home-top-empty'); e.appendChild(el('span', null, text))
+      if (hash) { const b = el('button', 'btn ghost', label); b.onclick = () => { location.hash = hash }; e.appendChild(b) }
+      wrap.appendChild(e)
+    }
+    // 私人歌单（自己的歌单，点进详情）
+    const plSec = sec('私人歌单', '#/playlists')
+    api('/api/playlists').then(d => {
+      const list = (d.playlists || []).filter(pl => pl.id !== 'love').slice(0, 8)
+      if (!box.isConnected) return
+      if (!list.length) { empty(plSec, '还没有私人歌单，去建一个把喜欢的歌收在一起。', '#/playlists', '去建歌单'); return }
+      const grid = el('div', 'rec-grid')
+      for (const pl of list) {
+        const card = el('div', 'card mini')
+        const cov = el('div', 'cover'); cov.appendChild(picImg(pl.pic, null, pl.name)); card.appendChild(cov)
+        card.appendChild(el('div', 't', pl.name))
+        card.appendChild(el('div', 's', (pl.count != null ? pl.count + ' 首' : '歌单')))
+        card.onclick = () => { location.hash = '#/playlist/' + encodeURIComponent(pl.id) }
+        grid.appendChild(card)
+      }
+      plSec.appendChild(grid)
+    }).catch(() => { if (box.isConnected) empty(plSec, '私人歌单暂时加载失败。', '#/playlists', '去我的歌单') })
+    // 推荐歌曲（为你推荐 guess 曲目，点播真接）
+    const recSec = sec('推荐歌曲', '#/mix/guess', '完整推荐 ›')
+    api('/api/for-you').then(d => {
+      const list = ((d.guess && d.guess.tracks) || (d.daily && d.daily.tracks) || []).slice(0, 8)
+      if (!box.isConnected) return
+      if (!list.length) { empty(recSec, '多听几首，推荐会按你的口味生成。', '#/online', '去在线音乐'); return }
+      list.forEach(t => { t._fromRecommend = true })
+      recSec.appendChild(mixTable(list))
+    }).catch(() => { if (box.isConnected) empty(recSec, '推荐暂时加载失败。', '#/online', '去在线音乐') })
+    // 我喜欢的音乐
+    const loveSec = sec('我喜欢的音乐', '#/playlist/love')
+    api('/api/playlists/love').then(d => {
+      const list = (d.tracks || []).filter(t => !t.missing).slice(0, 8)
+      if (!box.isConnected) return
+      if (!list.length) { empty(loveSec, '还没有喜欢的歌，点歌曲旁的心形就会收进来。', '#/online', '去发现音乐'); return }
+      loveSec.appendChild(sectionTracks(list, {}))
+    }).catch(() => { if (box.isConnected) empty(loveSec, '我喜欢暂时加载失败。', '#/playlist/love', '去我喜欢') })
+    // 最新单曲（曲库按文件时间最新；曲库空则在线新歌聚合）
+    const newSec = sec('最新单曲', '#/tracks', '全部歌曲 ›')
+    api('/api/tracks?page=1&size=50').then(async d => {
+      let list = (d.tracks || []).slice().sort((a, b) => (b.mtime || 0) - (a.mtime || 0)).slice(0, 8)
+      if (!box.isConnected) return
+      if (list.length) { newSec.appendChild(sectionTracks(list, {})); return }
+      const on = await api('/api/online/search?source=all&type=song&size=8&q=' + encodeURIComponent('新歌'))
+      const ol = (on.list || []).slice(0, 8)
+      if (!box.isConnected) return
+      if (!ol.length) { empty(newSec, '曲库还没有歌，云端下载后最新单曲会出现在这里。', '#/downloads', '去下载中心'); return }
+      newSec.appendChild(sectionTracks(ol.map(t => ({ ...t, online: true })), {}))
+    }).catch(() => { if (box.isConnected) empty(newSec, '最新单曲暂时加载失败。', '#/online', '去在线音乐') })
   }
   function paintHomeRecent(v) {
     const box = el('div', 'home-recent')

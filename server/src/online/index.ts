@@ -249,7 +249,7 @@ export const onlineCollection = async (source: string, type: 'album' | 'playlist
  * 每候选 5s 响应头探活，而直链在有效期内稳定；切歌/重播不该重复付这个代价）。
  * TTL 保守取 180s，命中即跳过全部探活；上游返回非 200/206 时由中转层主动失效。
  */
-const PLAY_URL_CACHE_TTL = 180_000
+const PLAY_URL_CACHE_TTL = 600_000 // r33: 180s->600s，上游拒绝仍由中转失效
 /** 试听/截断片段只缓存 30s，过期后重解析争取整曲，但不阻塞重播。 */
 const PLAY_URL_PREVIEW_TTL = 30_000
 const PLAY_URL_CACHE_MAX = 300
@@ -300,7 +300,7 @@ export interface ResolvePlayUrlOptions {
   builtinHeadStartMs?: number
 }
 
-export const onlineResolvePlayUrl = async (
+const resolvePlayUrlInner = async (
   source: string, id: string, deps?: ResolvePlayUrlDeps, options?: ResolvePlayUrlOptions,
 ): Promise<string> => {
   if (!isOnlineSource(source)) throw new Error('在线源未启用或不存在：' + source)
@@ -443,7 +443,7 @@ export const onlineResolvePlayUrl = async (
   // 2.2-3.0s、取流通常更快；洛雪脚本需加载+竞速探活更慢）内置整曲胜出即
   // 返回、根本不启动外置；内置失败/只给片段/窗内未出结果，才启动洛雪外置
   // 竞速 + 会员兜底。片段保留择优，整曲永远优先于片段。
-  const headStartMs = options?.builtinHeadStartMs ?? deps?.builtinHeadStartMs ?? 1500
+  const headStartMs = options?.builtinHeadStartMs ?? deps?.builtinHeadStartMs ?? (source === 'kw' || source === 'mg' || source === 'qq' ? 800 : source === 'kg' ? 0 : 1500) // r33 分源窗：单请求源 800ms，wy/soda 多通道保持 1500
   const winner = await new Promise<Winner>((resolve, reject) => {
     let pending = 1 // 先只有内置路；兜底启动时再 +n
     let fallbackStarted = false
@@ -461,11 +461,17 @@ export const onlineResolvePlayUrl = async (
       log('warn', `在线解析超时：source=${source} rid=${id} budgetMs=${budgetMs}`)
       finishWithBest()
     }, budgetMs)
+    let previewTimer: ReturnType<typeof setTimeout> | null = null
     const settle = (w: Winner | null): void => {
       if (done) return
       if (w) {
-        if (w.complete) { done = true; clearTimeout(timer); clearTimeout(headTimer); resolve(w); return }
+        if (w.complete) { done = true; clearTimeout(timer); clearTimeout(headTimer); if (previewTimer) clearTimeout(previewTimer); resolve(w); return }
         collected.push(w)
+        // r33 片段提前收尾：片段到手 2.5s 仍无整曲即返回片段，不等挂死脚本拖满 15s
+        if (!previewTimer) previewTimer = setTimeout(() => {
+          if (done) return
+          done = true; clearTimeout(timer); clearTimeout(headTimer); finishWithBest()
+        }, 2500)
       }
       if (--pending === 0) {
         done = true
@@ -498,6 +504,21 @@ export const onlineResolvePlayUrl = async (
     if (playUrlCache.size > PLAY_URL_CACHE_MAX) playUrlCache.delete(String(playUrlCache.keys().next().value))
   }
   return winner.url
+}
+
+/** r33 in-flight 合并：预取/点播/多 Range 并发同曲只跑一条解析链，失败不缓存。 */
+const playUrlInflight = new Map<string, Promise<string>>()
+export const onlineResolvePlayUrl = async (
+  source: string, id: string, deps?: ResolvePlayUrlDeps, options?: ResolvePlayUrlOptions,
+): Promise<string> => {
+  const useCache = options?.cache ?? deps?.cache ?? !deps
+  if (!useCache) return resolvePlayUrlInner(source, id, deps, options)
+  const ck = playUrlKey(source, id)
+  const flying = playUrlInflight.get(ck)
+  if (flying) return flying
+  const p = resolvePlayUrlInner(source, id, deps, options)
+  playUrlInflight.set(ck, p)
+  try { return await p } finally { if (playUrlInflight.get(ck) === p) playUrlInflight.delete(ck) }
 }
 
 /** 在线歌词（源不支持/接口失败时返回空文本，由调用方决定展示）。

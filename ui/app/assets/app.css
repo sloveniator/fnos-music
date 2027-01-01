@@ -7981,3 +7981,122 @@ h2.page.home-page::before,.foryou-slot .row-head h3::before{
    底部组下对齐不变：下载卡 margin-top:auto 推底组，账号区紧随其下贴底。 */
 .sidebar .side-app-dl{margin-top:auto;margin-bottom:0}
 .sidebar .side-foot{margin-top:10px}
+
+/* GUSI_V1088_R33 第三十三轮：全屏零重叠流式布局 + 顶部融合 + 返回箭头 + 迷你去框
+   根源：双钮绝对定位 top=50%+disc/2+20 按 vh 推算，舞台实际高=head/ctrls
+   扣减后更小，矮窗(700/600/568)双钮溢出舞台压进波形且被 ctrls 渐变遮罩
+   (::before inset:-90px)盖住显示不全；车机 disc 66vh 顶裁切。
+   修复：disc-wrap 改纵向流式（唱片→双钮静态排布），--disc 按可用高封顶，
+   舞台 z 高于 ctrls 渐变，渐变羽化收至 -36px。 */
+/* 顶部融合：去块面背景/断层，文字靠阴影可读，与舞台氛围一体 */
+.lyric-full .lf-head{background:none;border:none;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none}
+.lyric-full .lf-head::before,.lyric-full .lf-head::after{content:none}
+.lyric-full #lf-title,.lyric-full .lf-artist,.lyric-full .lf-album{
+  text-shadow:0 2px 18px rgba(2,6,14,.65),0 1px 4px rgba(2,6,14,.55)}
+/* 小返回箭头：仅图标，无胶囊无文字无边框，44 触控 */
+.lyric-full .lf-back{flex:0 0 auto;width:44px;height:44px;min-width:44px;min-height:44px;
+  padding:0;margin:-6px 0 0 -10px;display:grid;place-items:center;
+  background:none;border:none;border-radius:0;box-shadow:none;color:rgba(240,246,255,.88);
+  cursor:pointer;transition:transform .16s cubic-bezier(.23,1,.32,1),color .16s}
+.lyric-full .lf-back svg{width:22px;height:22px;fill:none;stroke:currentColor;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 2px 8px rgba(2,6,14,.6))}
+.lyric-full .lf-back:hover{background:none;color:#F7FAFC;transform:translateX(-2px)}
+.lyric-full .lf-back:active{background:none;transform:scale(.92)}
+.lyric-full .lf-back:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* 流式舞台：唱片与双钮同列排布，永不互相压盖 */
+.lyric-full .lf-stage{z-index:2;min-height:0}
+.lyric-full .lf-ctrls.lf-borderless{z-index:1}
+.lyric-full .lf-ctrls.lf-borderless::before{inset:-36px 0 0;
+  background:linear-gradient(180deg,transparent,rgba(4,8,16,.30) 60%,rgba(4,8,16,.66))}
+.lyric-full .lf-disc-wrap{flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;padding:12px 24px;min-height:0;overflow:visible}
+.lyric-full .lf-disc-wrap .lf-pref-duo,
+.lyric-full.lf-no-lyrics .lf-disc-wrap .lf-pref-duo{
+  position:static;left:auto;right:auto;top:auto;bottom:auto;flex:none;
+  transform:translateX(calc(var(--disc)*.09))}
+.lyric-full:not(.lf-no-lyrics) .lf-pref-duo{transform:translateX(calc(var(--disc)*.09))}
+/* 唱片按可用高封顶：head+双钮+ctrls 预留后剩余即上限 */
+.lyric-full{--disc:min(320px,calc(100dvh - 440px))}
+.lyric-full.lf-no-lyrics{--disc:min(360px,calc(100dvh - 440px))}
+@media (max-height:820px){
+  .lyric-full{--disc:min(320px,calc(100dvh - 400px))}
+  .lyric-full.lf-no-lyrics{--disc:min(340px,calc(100dvh - 400px))}
+  .lyric-full .lf-head{padding-top:calc(var(--safe-top) + 10px);padding-bottom:2px}
+  .lyric-full .lf-ctrls.lf-borderless{gap:20px;padding-bottom:calc(18px + var(--safe-bottom))}
+  .lyric-full .lf-disc-wrap{gap:14px;padding-block:8px}
+}
+@media (max-width:900px) and (orientation:portrait){
+  .lyric-full,.lyric-full.lf-no-lyrics{--disc:min(248px,64vw,calc(100dvh - 410px))}
+  .lyric-full .lf-disc-wrap{gap:16px;padding:10px 16px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full,.lyric-full.lf-no-lyrics{--disc:min(56vh,34vw)}
+  .lyric-full .lf-disc-wrap{padding:10px 16px 70px;gap:0}
+  .lyric-full .lf-disc-wrap .lf-pref-duo,
+  .lyric-full.lf-no-lyrics .lf-disc-wrap .lf-pref-duo{
+    position:absolute;left:calc(50% + var(--disc)*.09);bottom:12px;top:auto;
+    transform:translateX(-50%)}
+  .lyric-full .lf-back{margin:-8px 0 0 -12px}
+}
+/* 迷你波形去框：只留波形本体+时长，无边框无背景无阴影无圆角框 */
+#player .seek-row{border:none;background:none;box-shadow:none;border-radius:0;
+  padding:0 2px;-webkit-backdrop-filter:none;backdrop-filter:none}
+#player #seek{border:none;background-color:transparent;box-shadow:none}
+
+/* r33 全站去框套框：一层容器一层边框，内层靠间距/底色微差区分 */
+/* 下载中心：hero 外卡去框，只留搜索条一层；输入内层无框 */
+.dl-hero{background:none;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0}
+.dl-hero-bar{border:1px solid var(--stage-line);background:var(--stage-glass);box-shadow:none;border-radius:14px}
+.dl-hero-bar input,.dl-search-bar input,.search-box input{border:none;background:transparent;box-shadow:none;outline:none}
+.dl-hero-bar:focus-within,.search-box:focus-within{border-color:var(--wave-b);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--wave-a) 24%,transparent)}
+.search-box{border:1px solid var(--stage-line);background:var(--stage-glass);border-radius:14px;box-shadow:none}
+.dl-search-bar{background:none;border:none;box-shadow:none}
+.dl-search-bar input{border:1px solid var(--stage-line);background:var(--stage-glass);border-radius:12px}
+.dl-queue-box,.trash-box{background:none;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0}
+.dl-queue-box .empty,.trash-box .empty{border:none;background:color-mix(in srgb,var(--card) 55%,transparent);box-shadow:none}
+/* 卡片：封面满幅贴边，不再框中框；卡只留一层边框 */
+.card,.fy-card,.fm-card,.bcard{padding:0;overflow:hidden}
+.card .cover,.fy-cov,.fm-card .cover{border:none;box-shadow:none;border-radius:0;margin:0}
+.card .t,.card .s{padding-inline:12px}
+.card .t{padding-top:10px}.card .s{padding-bottom:12px}
+.recent-card .cover,.saved-card .cover{border:none;box-shadow:none}
+/* 设置：分区一层框，内层卡/行去框 */
+.set-section .set-card,.set-section .set-row,.dialog-box .set-card,.queue .q-row{
+  border:none;background:transparent;box-shadow:none}
+.set-segment{border:none;background:color-mix(in srgb,var(--fill) 70%,transparent)}
+/* 弹窗/菜单内行去框，靠 hover 底色区分 */
+.dialog-box .addpl-row,.np-menu .np-menu-item,.menu button{border:none;box-shadow:none}
+.addpl-row{background:color-mix(in srgb,var(--fill) 55%,transparent)}
+/* 侧栏下载卡：图标砖与箭头去圈，只留卡一层 */
+.side-app-dl .dl-ic,.side-app-dl .arr{background:none;border:none;box-shadow:none}
+/* 首页顶部内容区 */
+.home-top-sec{margin-bottom:8px}
+.home-top-empty{display:flex;align-items:center;gap:14px;padding:18px 4px;color:var(--muted);font-size:14px}
+.plaza-src-chips{margin:4px 0 14px;flex-wrap:wrap}
+.set-section .skin-swatch{border:none;background:color-mix(in srgb,var(--fill) 60%,transparent);box-shadow:none}
+.set-section .skin-swatch.on{box-shadow:0 0 0 2px var(--wave-a)}
+/* r33 设置胶囊缩小：视觉高32、字13、内边距收，伪元素扩热区保44 */
+.set-chip,.set-segment button{position:relative;min-height:32px;height:32px;padding:4px 12px;font-size:13px;border-radius:9px}
+.set-chip::after,.set-segment button::after{content:"";position:absolute;inset:-6px 0}
+.set-segment{padding:3px;border-radius:12px}
+.chip-row{gap:8px}
+/* r33 去框补全（审计清单）：任务行/批次条/hero/弹窗内层/设置内层/迷你控件 */
+.dl-task{background:transparent;border:none;border-bottom:1px solid var(--stage-line);border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.dl-batch-bar,.dl-search-batch-bar{border:none;background:none;box-shadow:none}
+.dl-src-tag{border:none}.dl-src-sel{border:none;background:transparent}
+.hero{background:none;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.tracks td.cov img{box-shadow:none}
+.fm-tag,.coll-lock{border:none}
+.dialog-box .share-what,.dialog-box .addpl-row{background:transparent;border:none;border-bottom:1px solid var(--stage-line);border-radius:0;box-shadow:none}
+.sfx-preset{border:none}
+.set-section .share-item,.set-section .li-row{background:transparent;border:none;border-bottom:1px solid var(--stage-line);border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.set-section .gov-summary,.set-section .gov-group,.set-section .dlset-preview{border:none;box-shadow:none}
+.share-item-url{border:none;background:transparent}
+#player .icon-btn:not(.play),#player .np-quality,#player .np-eq{border:none;background:transparent;box-shadow:none}
+#player .icon-btn:not(.play):hover{background:var(--fill)}
+#player .np-cover{box-shadow:none}
+.login-card{border:none}
+input[type=checkbox],input[type=radio],input[type=range]{border:none;background:transparent;box-shadow:none}
