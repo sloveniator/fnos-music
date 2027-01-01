@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.56 网页 / v1.0.47 Android：全屏播放控件合并为统一经典控制面板（两端同一语言）。 */
+/** v1.0.56 网页 / v1.0.48 Android：全屏播放控件合并为统一经典控制面板（两端同一语言）。 */
 class V1057ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -37,7 +37,7 @@ class V1057ContractTest {
         assertTrue("面板三段 stagger 入场与减少动效静止",
             css.contains("@keyframes lf-panel-in") && css.contains("animation-delay: 45ms") &&
                 css.contains("animation-delay: 83ms"))
-        assertTrue("Service Worker 缓存递增至 gusi-v34", root("ui/app/sw.js").contains("gusi-v34"))
+        assertTrue("Service Worker 缓存递增至 gusi-v35", root("ui/app/sw.js").contains("gusi-v35"))
     }
 
     @Test
@@ -71,7 +71,7 @@ class V1057ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 48") && gradle.contains("versionName = \"1.0.47\""))
+        assertTrue(gradle.contains("versionCode = 49") && gradle.contains("versionName = \"1.0.48\""))
         assertFalse("网页不再残留 lf-card 结构", root("ui/app/index.html").contains("lf-card"))
     }
 }

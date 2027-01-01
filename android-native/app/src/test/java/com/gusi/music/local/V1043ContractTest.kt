@@ -21,12 +21,12 @@ class V1043ContractTest {
     fun versionIncrementedTo1043() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.45（code 44）",
-            gradle.contains("versionCode = 48") && gradle.contains("versionName = \"1.0.47\""))
+            gradle.contains("versionCode = 49") && gradle.contains("versionName = \"1.0.48\""))
         assertTrue("关于弹窗同步 1.0.45",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.47\")"))
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.48\")"))
         val script = root("android-native/tools/build-release-signed.bat")
         assertTrue("发布脚本同步 1.0.45 并生成分发清单",
-            script.contains("gusi-music-local-1.0.47-release.apk") &&
+            script.contains("gusi-music-local-1.0.48-release.apk") &&
                 script.contains("gusi-music-latest.apk") &&
                 script.contains("write-app-release.mjs"))
         assertTrue("README 同步 1.0.45", root("android-native/README.md").contains("v1.0.45"))

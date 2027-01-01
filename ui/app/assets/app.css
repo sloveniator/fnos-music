@@ -4615,3 +4615,105 @@ body {
   .lyric-full .lf-pref { bottom: clamp(28px, 9vh, 84px); }
 }
 /* ==== GUSI_V1057_PLAYER_SLIM_END ==== */
+
+/* ==== GUSI_V1058_PLAYER_REFINE_BEGIN ==== */
+/* v1.0.58 全屏播放第三轮精修（用户逐条反馈）：
+   ① 模式/音效/音量去文字标签只留图标；② 喜欢/不喜欢成对收进一个胶囊
+   （爱心 / 爱心加斜杠，无文字）；③ 方形封套完整露出 + 唱片中心封面标放大，
+   双封面同图；④ 进度时长平时隐藏，拖动/键盘调整才浮现气泡；
+   ⑤ 传输行左[模式,音效] 中[上首,播放,下首] 右[音量+滑杆]，左右组居中镜像平衡。
+   面板尺寸不回涨（720×124 / 手机 118 高）。 */
+
+/* ---- 双封面：封套占组合约 55% 宽完整露出，唱片右移错落压住封套右缘 ---- */
+.lyric-full .lf-sleeve {
+  left: clamp(10px, 2.5%, 28px); width: clamp(230px, 52%, 320px);
+  border-radius: 10px;
+}
+.lyric-full .lf-disc {
+  width: min(340px, 64vh); height: min(340px, 64vh);
+  margin-left: clamp(120px, 30%, 210px);
+}
+/* 唱片中心封面标放大到直径约 48%，黑胶纹理环绕 */
+.lyric-full .lf-disc-inner { width: 48%; height: 48%; margin: -24% 0 0 -24%; }
+
+/* ---- 喜欢/不喜欢成对胶囊：组合右下，一个玻璃容器、细分隔、无文字 ---- */
+.lyric-full .lf-pref-pair {
+  position: absolute; z-index: 6;
+  right: clamp(14px, 5%, 56px); bottom: clamp(16px, 5vh, 48px);
+  display: inline-flex; align-items: center; gap: 2px; padding: 4px;
+  border-radius: 99px;
+  background: linear-gradient(165deg, rgba(30, 38, 58, .72), rgba(12, 17, 30, .82));
+  border: 1px solid rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .28);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 18px 36px -16px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .18);
+}
+.lyric-full .lf-pref-pair .lf-pref {
+  position: static; min-width: 44px; min-height: 44px; width: 44px; height: 44px;
+  padding: 0; border-radius: 50%; border: 1px solid transparent;
+  background: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.lyric-full .lf-pref-pair .lf-pref svg { width: 21px; height: 21px; }
+.lyric-full .lf-pref-sep { width: 1px; height: 22px; background: rgba(255, 255, 255, .16); flex: 0 0 auto; }
+.lyric-full .lf-pref-pair .lf-pref:hover { background: rgba(255, 255, 255, .10); }
+/* 选中态：实心 + 底色 + 描边（不只靠颜色）；斜杠在实心上用深色描出 */
+.lyric-full .lf-pref-pair .lf-pref-love.on {
+  color: #FF8FA3; border-color: rgba(255, 143, 163, .55);
+  background: linear-gradient(165deg, rgba(120, 32, 52, .72), rgba(64, 16, 30, .85));
+}
+.lyric-full .lf-pref-pair .lf-pref-dislike.on {
+  color: #FFB86B; border-color: rgba(255, 184, 107, .55);
+  background: linear-gradient(165deg, rgba(116, 64, 20, .72), rgba(62, 34, 10, .85));
+}
+.lyric-full .lf-pref .lf-slash { stroke-width: 2.1; }
+.lyric-full .lf-pref-dislike.on .lf-slash { stroke: #2a1a08; fill: none; }
+
+/* ---- 进度时长按需显示：平时波形全宽无数字，拖动时上方浮现 当前 / 全曲 气泡 ---- */
+.lyric-full .lf-panel .lf-seek-row { position: relative; width: 100%; }
+.lyric-full .lf-panel .lf-seek-row #lf-seek { width: 100%; }
+.lyric-full .lf-seek-times {
+  position: absolute; left: 50%; bottom: calc(100% + 4px); z-index: 5;
+  transform: translate(-50%, 4px); opacity: 0; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 12px; border-radius: 99px; white-space: nowrap;
+  background: linear-gradient(165deg, rgba(38, 48, 74, .94), rgba(16, 22, 38, .96));
+  border: 1px solid rgba(255, 255, 255, .20);
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .85), inset 0 1px 0 rgba(255, 255, 255, .20);
+  transition: opacity .18s cubic-bezier(.23, 1, .32, 1), transform .18s cubic-bezier(.23, 1, .32, 1);
+}
+.lyric-full .lf-panel.scrubbing .lf-seek-times { opacity: 1; transform: translate(-50%, 0); }
+.lyric-full .lf-seek-times .time {
+  min-width: 0; font-size: 12.5px; font-weight: 650; color: #F5F8FF;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
+.lyric-full .lf-seek-times .lf-seek-sep { color: rgba(230, 238, 255, .55); font-size: 12px; }
+.lyric-full .lf-panel #lf-seek:focus-visible { outline: 2px solid var(--g-brand); outline-offset: 3px; border-radius: 8px; }
+
+/* ---- 传输行平衡：左[模式,音效] 右[音量+滑杆] 两组各自居中于等宽列，镜像对称 ---- */
+.lyric-full .lf-panel .lf-btns { grid-template-columns: 1fr auto 1fr; gap: 8px; }
+.lyric-full .lf-panel .lf-side { gap: 8px; justify-self: center; }
+.lyric-full .lf-panel .lf-side-left { justify-self: center; }
+.lyric-full .lf-panel .lf-side-right { justify-self: center; }
+.lyric-full .lf-panel .vol-wrap input { width: 84px; }
+
+@media (max-width: 900px) {
+  .lyric-full .lf-sleeve { left: 8px; width: clamp(150px, 52%, 210px); border-radius: 8px; }
+  .lyric-full .lf-disc {
+    width: min(230px, 58vw, 42vh); height: min(230px, 58vw, 42vh);
+    margin-left: clamp(84px, 34%, 140px);
+  }
+  .lyric-full .lf-pref-pair { right: 10px; bottom: 8px; }
+}
+@media (max-width: 680px) {
+  /* 窄屏左[模式,音效] 右[音量] 对称，滑杆收纳（既有规则）；面板高不回涨 */
+  .lyric-full .lf-panel .vol-wrap input { display: none; }
+  .lyric-full .lf-panel .lf-side { gap: 6px; }
+  .lyric-full .lf-panel .lf-transport { gap: 8px; }
+  .lyric-full .lf-pref-pair .lf-pref { width: 44px; height: 44px; }
+  .lyric-full .lf-pref-pair .lf-pref svg { width: 20px; height: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-full .lf-seek-times { transition: none; }
+}
+/* ==== GUSI_V1058_PLAYER_REFINE_END ==== */

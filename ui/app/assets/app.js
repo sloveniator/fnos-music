@@ -4332,11 +4332,8 @@ kuwo.cn/playlist_detail/280301309</pre>
     for (const id of ['btn-mode', 'lf-mode']) {
       const b = document.getElementById(id)
       if (!b) continue
-      // 全屏面板模式键带可见微标签（顺序/单曲/随机），不只靠图标猜
-      const short = { order: '顺序', single: '单曲', shuffle: '随机' }[mode] || '模式'
-      b.innerHTML = id === 'lf-mode'
-        ? '<span class="lf-mode-ico">' + html + '</span><span class="lf-btn-label">' + short + '</span>'
-        : html
+      // v1.0.58：模式键只留图标（用户反馈不要文字标签），模式名在 title/aria-label
+      b.innerHTML = id === 'lf-mode' ? '<span class="lf-mode-ico">' + html + '</span>' : html
       b.classList.toggle('on', mode !== 'order')
       b.title = labels[mode] || '播放模式'
       b.setAttribute('aria-label', labels[mode] || '播放模式')
@@ -4980,15 +4977,39 @@ kuwo.cn/playlist_detail/280301309</pre>
       //    命中区仍是 29px（手指位置不会跳），松手复原。
       const lfAxis = $('#lf-seek')
       if (lfAxis) {
-        const lfThick = (on) => {
-          lfAxis.style.padding = on ? '11px 0' : ''
-          lfAxis.style.height = on ? '29px' : ''
+        const lfPanel = lfAxis.closest('.lf-panel')
+        let lfTimesTimer = 0
+        // v1.0.58：时长平时隐藏不占位，拖动/键盘调整时浮现「当前 / 全曲」气泡，松手淡出
+        const lfShowTimes = (on, autoHide) => {
+          if (lfPanel) lfPanel.classList.toggle('scrubbing', !!on)
+          clearTimeout(lfTimesTimer)
+          // 指针拖动期间常显（静止按住也不熄），仅键盘调整 1.4s 后自动淡出
+          if (on && autoHide) lfTimesTimer = setTimeout(() => { if (lfPanel) lfPanel.classList.remove('scrubbing') }, 1400)
+        }
+        const lfAria = (r) => {
+          const d = this.audio.duration || 0
+          lfAxis.setAttribute('aria-valuenow', String(Math.round(r * 100)))
+          lfAxis.setAttribute('aria-valuetext', fmtDur(r * d) + ' / ' + fmtDur(d))
         }
         bindSeekAxis(lfAxis, {
           ready: () => !!this.audio.duration,
-          preview: (r) => { setDragging(true); lfThick(true); paint('#lf-seek-fill', r, '#lf-t-cur') },
-          end: () => { setDragging(false); lfThick(false) },
+          preview: (r) => { setDragging(true); lfShowTimes(true); lfAria(r); paint('#lf-seek-fill', r, '#lf-t-cur') },
+          end: () => { setDragging(false); lfShowTimes(false) },
           commit: seekTo,
+        })
+        lfAxis.addEventListener('keydown', (e) => {
+          const d = this.audio.duration
+          if (!d) return
+          const stepSec = e.shiftKey ? 30 : 5
+          let t = null
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') t = this.audio.currentTime + stepSec
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') t = this.audio.currentTime - stepSec
+          else if (e.key === 'Home') t = 0
+          else if (e.key === 'End') t = d
+          if (t === null) return
+          e.preventDefault()
+          this.audio.currentTime = Math.min(d, Math.max(0, t))
+          lfShowTimes(true, true); lfAria(this.audio.currentTime / d); this.tick()
         })
       }
       $('#lf-mode').onclick = () => $('#btn-mode').click()
@@ -5134,7 +5155,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       if (remaining === 1) {
         for (let i = 0; i < n; i++) if (!this._visited.has(i)) { next = i; break }
       } else {
-        const step = Math.floor(Math.random() * remaining)
+        let step = Math.floor(Math.random() * remaining) // 修复：下方 step-- 递减抽选，const 会抛 Assignment to constant variable
         for (let i = 0; i < n; i++) {
           if (this._visited.has(i)) continue
           if (step === 0) { next = i; break }
@@ -5351,6 +5372,11 @@ kuwo.cn/playlist_detail/280301309</pre>
           document.getElementById('lf-t-cur').textContent = fmtDur(c)
         }
         document.getElementById('lf-t-dur').textContent = fmtDur(d)
+        const lfAxisEl = document.getElementById('lf-seek')
+        if (lfAxisEl && d && !dragging) {
+          lfAxisEl.setAttribute('aria-valuenow', String(Math.round(c / d * 100)))
+          lfAxisEl.setAttribute('aria-valuetext', fmtDur(c) + ' / ' + fmtDur(d))
+        }
       }
       if ('mediaSession' in navigator && d) {
         try { navigator.mediaSession.setPositionState({ duration: d, position: Math.min(c, d) }) } catch {}

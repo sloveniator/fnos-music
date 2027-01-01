@@ -106,9 +106,7 @@ class PlayerActivity : AppCompatActivity() {
                 render(s)
             } else Ui.toast(this, "暂无可评价的曲目")
         }
-        // 喜欢/不喜欢悬浮钮：整颗胶囊（含微标签）可点，转发到图标按钮同一逻辑
-        b.playerFavWrap.setOnClickListener { b.playerFav.performClick() }
-        b.playerDislikeWrap.setOnClickListener { b.playerDislike.performClick() }
+        // v1.0.48 喜欢/不喜欢成对胶囊：爱心 / 爱心加斜杠两个图标钮，无文字，各自独立状态
         b.playerQueue.setOnClickListener { showQueue() }
         b.playerEq.setOnClickListener { startActivity(Intent(this, AudioFxActivity::class.java)) }
         // 右上角为下载管理器入口；单曲下载在底部控制栏，喜欢/不喜欢在歌名下方偏好组，职责不混用。
@@ -120,6 +118,10 @@ class PlayerActivity : AppCompatActivity() {
             }
             override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
                 seeking = true
+                // v1.0.48：时长平时隐藏，拖动时两端浮现当前/全曲，松手淡出
+                listOf(b.playerCur, b.playerDur).forEach {
+                    it.animate().cancel(); it.animate().alpha(1f).setDuration(Motion.PRESS_MS).start()
+                }
                 // 拖动时进度轴纵向放大高亮（与网页波形播放头放大同一语言）
                 if (Motion.enabled(this@PlayerActivity)) {
                     b.playerSeek.animate().cancel()
@@ -129,6 +131,9 @@ class PlayerActivity : AppCompatActivity() {
             }
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
                 seeking = false
+                listOf(b.playerCur, b.playerDur).forEach {
+                    it.animate().cancel(); it.animate().alpha(0f).setDuration(Motion.PRESS_MS).start()
+                }
                 if (Motion.enabled(this@PlayerActivity)) {
                     b.playerSeek.animate().cancel()
                     b.playerSeek.animate().scaleY(1f)
@@ -148,7 +153,7 @@ class PlayerActivity : AppCompatActivity() {
             interpolator = LinearInterpolator()
         }
         // 面板入场：唱片 → 曲目行 → 进度行 → 传输行依次上滑淡入 stagger（30-60ms 递减间隔）
-        Motion.staggerEnter(listOf(b.playerDisc, b.playerTrackRow, b.playerSeekRow, b.playerTransportRow))
+        Motion.staggerEnter(listOf(b.playerSleeve, b.playerDisc, b.playerPrefPair, b.playerTrackRow, b.playerSeekRow, b.playerTransportRow))
         PlaybackManager.addListener(listener)
     }
 
@@ -196,15 +201,17 @@ class PlayerActivity : AppCompatActivity() {
         b.playerFav.imageTintList = android.content.res.ColorStateList.valueOf(
             Skin.resolve(this, if (favorited) R.color.accent else R.color.text_main)
         )
-        b.playerDislike.setImageResource(if (disliked) R.drawable.ic_dislike_on else R.drawable.ic_dislike_off)
+        b.playerDislike.setImageResource(if (disliked) R.drawable.ic_heart_slash_on else R.drawable.ic_heart_slash_off)
         b.playerDislike.imageTintList = android.content.res.ColorStateList.valueOf(
             Skin.resolve(this, if (disliked) R.color.danger else R.color.text_main)
         )
         b.playerDislike.contentDescription = if (disliked) "取消不喜欢" else "不喜欢"
         b.playerFav.contentDescription = if (favorited) "取消喜欢" else "喜欢"
-        // 选中态不只靠图标颜色：胶囊底色+描边同步切换
-        b.playerFavWrap.setBackgroundResource(if (favorited) R.drawable.bg_pref_fab_on_love else R.drawable.bg_pref_fab)
-        b.playerDislikeWrap.setBackgroundResource(if (disliked) R.drawable.bg_pref_fab_on_dislike else R.drawable.bg_pref_fab)
+        // 选中态不只靠图标颜色：按钮底色+描边同步切换（成对胶囊内各自独立）
+        if (favorited) b.playerFav.setBackgroundResource(R.drawable.bg_pref_fab_on_love)
+        else b.playerFav.setBackgroundResource(android.R.color.transparent)
+        if (disliked) b.playerDislike.setBackgroundResource(R.drawable.bg_pref_fab_on_dislike)
+        else b.playerDislike.setBackgroundResource(android.R.color.transparent)
         b.playerMode.setImageResource(
             when (s.mode) {
                 PlayMode.SEQUENTIAL -> R.drawable.ic_mode_sequential
@@ -221,8 +228,12 @@ class PlayerActivity : AppCompatActivity() {
         if (!seeking) b.playerSeek.max = s.durationMs.toInt().coerceAtLeast(1)
         if (!seeking) b.playerSeek.progress = s.positionMs.toInt().coerceIn(0, b.playerSeek.max)
         if (s.hasTrack) {
-            val coverPx = resources.getDimensionPixelSize(R.dimen.player_disc).coerceIn(160, 960)
-            App.db.getTrack(s.trackId)?.let { CoverLoader.bind(b.playerDisc, it, coverPx) }
+            // v1.0.48 双封面同图：方形封套（圆角方形）+ 唱片中心封面标（圆形）
+            val coverPx = resources.getDimensionPixelSize(R.dimen.player_sleeve).coerceIn(160, 960)
+            App.db.getTrack(s.trackId)?.let {
+                CoverLoader.bindSquare(b.playerSleeve, it, coverPx)
+                CoverLoader.bind(b.playerDisc, it, coverPx)
+            }
         }
         if (s.trackId != currentTrackId) {
             currentTrackId = s.trackId

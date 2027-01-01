@@ -99,10 +99,10 @@ class V1030ContractTest {
     fun versionIncrementedTo1030() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.42（code 40）",
-            gradle.contains("versionCode = 48") && gradle.contains("versionName = \"1.0.47\""))
+            gradle.contains("versionCode = 49") && gradle.contains("versionName = \"1.0.48\""))
         assertTrue("关于弹窗同步 1.0.42",
-            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.47\")"))
+            read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.48\")"))
         assertTrue("发布脚本同步 1.0.42",
-            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.47-release.apk"))
+            File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.48-release.apk"))
     }
 }

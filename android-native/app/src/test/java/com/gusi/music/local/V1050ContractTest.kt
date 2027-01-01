@@ -95,8 +95,8 @@ class V1050ContractTest {
     fun cacheVersionAndPreviewContract() {
         val sw = root("ui/app/sw.js")
         val css = root("ui/app/assets/app.css")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v34 并预缓存玻璃层",
-            sw.contains("gusi-v34") && sw.contains("./assets/glass.js") &&
+        assertTrue("Service Worker 缓存版本递增至 gusi-v35 并预缓存玻璃层",
+            sw.contains("gusi-v35") && sw.contains("./assets/glass.js") &&
                 sw.contains("./assets/vendor/chroma.min.js"))
         assertTrue("液态玻璃层未改动任何既有几何基线（侧栏宽度 / FM 大卡 / 转盘）",
             css.contains("--side-w: 238px") && css.contains("height: 124px") &&

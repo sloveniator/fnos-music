@@ -60,6 +60,6 @@ class V1051ContractTest {
     fun fullPlayerPreviewContract() {
         assertTrue("存在 v1051 验收脚本", File("../../tools/preview-v1051.mjs").exists())
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本递增至 gusi-v34（v1.0.55 皮肤同步）", sw.contains("gusi-v34"))
+        assertTrue("缓存版本递增至 gusi-v35（v1.0.55 皮肤同步）", sw.contains("gusi-v35"))
     }
 }

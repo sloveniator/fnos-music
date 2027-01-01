@@ -159,3 +159,34 @@ JS 库本身不进原生包：无 WebView、无 JS 依赖，全部翻译为 Kotl
   （Android）加可见微标签；音效=滑杆组、音量=喇叭+波纹、下载=下箭头+托盘、
   队列=列表，各用常识图形；选中态不只靠颜色（底色/描边/实心形态）。
 - 网页 SW 缓存 `gusi-v34`；Android 1.0.47（code 48）。
+
+## 8. 全屏播放第三轮精修（网页 v1.0.58 / Android 1.0.48）
+
+用户逐条反馈落地，两端一致：
+
+1. **去文字标签**：模式/音效/音量（网页）与模式/下载（Android）只留图标，
+   名称保留在 title/aria-label/contentDescription；图标形态辨识沿用第 7 章成果
+   （顺序三行右箭头 / 单曲闭环+1 / 随机交叉，音效滑杆、音量喇叭）。
+2. **喜欢/不喜欢成对**：不再左右分散，收进封面组合右下一个玻璃胶囊，
+   爱心 / 爱心加斜杠两个图标钮、中间细分隔、无文字；命中 44px/48dp，
+   选中实心+底色+描边、弹簧 pop、底层单值互斥与真功能接线不变。
+   Android 新增 `ic_heart_slash_on/off`（evenOdd 斜带镂空，实心态斜杠仍可辨）。
+3. **双封面**：方形封套完整露出（约占组合 55% 宽、微倾斜、圆角投影），
+   黑胶错落压住封套右缘，唱片中心封面标放大到直径约 48%，两处同一封面图；
+   无封面回退占位图不破版。Android 新增 `player_sleeve` + `CoverLoader.bindSquare`
+   （圆角方形掩膜、缓存键与圆形分离），尺寸令牌 `player_sleeve/player_disc_label/
+   player_combo` 按各限定符 player_cover/player_disc 比例派生。
+4. **进度时长按需显示**：平时波形/SeekBar 全宽、无数字不占位；拖动（或网页键盘
+   方向键）时浮现「当前 / 全曲」——网页为进度行上方居中气泡，Android 为 SeekBar
+   两端淡入；松手淡出。网页进度轴补 `role=slider` + aria-valuetext 同步读数。
+5. **底部平衡布局**：网页传输行左[模式,音效]、居中[上一首,播放,下一首]、
+   右[音量+滑杆]，左右组各自居中于等宽列（1fr auto 1fr）镜像对称，
+   不再一边空一边挤；窄屏左[模式,音效]右[音量图标]对称、滑杆收纳。
+   Android 五槽等权本已平衡，曲目行/面板内边距对称微调，面板尺寸不回涨
+   （网页 ≤720×124 / 手机 118 高）。
+
+- **随机切歌 bug 修复**：`ui/app/assets/app.js` `_nextShuffle` 中 `const step`
+  后 `step--` 必抛 `Assignment to constant variable`（队列 ≥3、随机模式约 75%），
+  改 `let step`。Android `PlaybackQueue` 为加权抽选无 visited/const 同类问题。
+- 网页 SW 缓存 `gusi-v35`，预缓存补齐 `gushi-motion.js` 与 paper-shaders
+  五个 JS（仓库树中存在、此前未入清单，离线壳补全）；Android 1.0.48（code 49）。

@@ -31,14 +31,15 @@ class V1035ContractTest {
             val xml = read(p)
             assertTrue("$p 缺少喜欢按钮", xml.contains("android:id=\"@+id/player_fav\""))
             assertTrue("$p 缺少不喜欢按钮", xml.contains("android:id=\"@+id/player_dislike\""))
-            assertTrue("$p 缺少对应矢量图标", xml.contains("@drawable/ic_dislike_off") && File("src/main/res/drawable/ic_dislike_on.xml").exists())
+            assertTrue("$p 缺少对应矢量图标", xml.contains("@drawable/ic_heart_slash_off") && File("src/main/res/drawable/ic_heart_slash_on.xml").exists())
             val fav = xml.indexOf("android:id=\"@+id/player_fav\"")
             val dislike = xml.indexOf("android:id=\"@+id/player_dislike\"")
             val panel = xml.indexOf("android:id=\"@+id/player_panel\"")
-            // v1.0.47：喜欢/不喜欢为唱片周边独立悬浮钮（左下不喜欢/右下喜欢），不在底部面板内
+            // v1.0.48：喜欢/不喜欢为唱片周边独立悬浮钮（左下不喜欢/右下喜欢），不在底部面板内
             assertTrue("$p 偏好钮需在面板外、唱片周边", dislike in 1 until panel && fav in 1 until panel)
-            assertTrue("$p 两钮各自独立容器带微标签", xml.contains("player_dislike_wrap") && xml.contains("player_fav_wrap") &&
-                xml.contains("android:text=\"不喜欢\"") && xml.contains("android:text=\"喜欢\""))
+            assertTrue("$p 两钮成对同一胶囊无文字（爱心/爱心加斜杠）", xml.contains("player_pref_pair") &&
+                xml.contains("@drawable/ic_heart_slash_off") &&
+                !xml.contains("android:text=\"不喜欢\"") && !xml.contains("android:text=\"喜欢\""))
             val mode = xml.indexOf("android:id=\"@+id/player_mode\"")
             val controls = xml.substring(mode, xml.indexOf("</LinearLayout>", mode))
             assertFalse("$p 底部控制栏不应再含喜欢", controls.contains("player_fav"))
@@ -172,10 +173,10 @@ class V1035ContractTest {
     @Test
     fun versionIs1035Code36() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 48"))
-        assertTrue(gradle.contains("versionName = \"1.0.47\""))
-        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.47"))
-        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.47-release.apk"))
+        assertTrue(gradle.contains("versionCode = 49"))
+        assertTrue(gradle.contains("versionName = \"1.0.48\""))
+        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.48"))
+        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.48-release.apk"))
         assertTrue(read("java/com/gusi/music/local/db/Database.kt").contains("private const val DB_VERSION = 5"))
     }
 }

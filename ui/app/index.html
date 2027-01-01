@@ -125,20 +125,17 @@
             <div class="lf-disc-label"></div>
             <div class="lf-disc-hub"></div>
           </div>
-          <!-- v1.0.57 喜欢/不喜欢：唱片周边两个独立悬浮玻璃圆钮（左下不喜欢 / 右下喜欢），
-               各自独立容器与状态色，不再挤在底部面板曲目行；底层单值互斥 -->
-          <button id="lf-dislike" class="lf-pref lf-pref-dislike" title="不喜欢" aria-label="不喜欢" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.7a2 2 0 0 0-2 1.7L2.3 12.7a2 2 0 0 0 2 2.3H10z"/><path d="M17 2h2.7A2.3 2.3 0 0 1 22 4.3v8.4a2.3 2.3 0 0 1-2.3 2.3H17z"/></svg>
-            <span class="lf-pref-label">不喜欢</span>
-          </button>
-          <button id="lf-love" class="lf-pref lf-pref-love" title="喜欢" aria-label="喜欢" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg>
-            <span class="lf-pref-label">喜欢</span>
-          </button>
+          <!-- v1.0.58 喜欢/不喜欢成对：封套+唱片组合右下一个玻璃胶囊，爱心 / 爱心加斜杠，
+               无文字（title/aria 保留），中间细分隔；各自独立状态、底层单值互斥 -->
+          <div class="lf-pref-pair" role="group" aria-label="喜欢与不喜欢">
+            <button id="lf-love" class="lf-pref lf-pref-love" title="喜欢" aria-label="喜欢" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg></button>
+            <span class="lf-pref-sep" aria-hidden="true"></span>
+            <button id="lf-dislike" class="lf-pref lf-pref-dislike" title="不喜欢" aria-label="不喜欢" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/><path class="lf-slash" d="M4.5 4.5 19.5 19.5"/></svg></button>
+          </div>
         </div>
         <div id="lf-body" class="lf-body"></div>
       </div>
-      <!-- v1.0.57 统一控制面板瘦身（HIG Layout）+ 喜欢/不喜欢独立悬浮钮；v1.0.56 统一控制面板：曲目行 + 波形进度行 + 传输行收进单一玻璃 Dock（经典全屏播放器范式），不再左右/上下两件分离 -->
+      <!-- v1.0.58 精修：去文字标签、喜欢/不喜欢成对爱心钮、双封面、拖动才显时长、传输行左右平衡；v1.0.57 统一控制面板瘦身（HIG Layout）；v1.0.56 统一控制面板：曲目行 + 波形进度行 + 传输行收进单一玻璃 Dock（经典全屏播放器范式），不再左右/上下两件分离 -->
       <div class="lf-ctrls" id="lf-ctrls">
         <div class="lf-panel">
           <div class="lf-track-row">
@@ -147,14 +144,14 @@
               <span class="lf-dock-eq" aria-hidden="true"><i></i><i></i><i></i></span>
             </div>
           </div>
-          <div class="seek-row lf-seek">
-            <span id="lf-t-cur" class="time">0:00</span>
-            <div id="lf-seek" class="seek"><div id="lf-seek-fill" class="seek-fill"><span class="seek-knob"></span></div></div>
-            <span id="lf-t-dur" class="time">0:00</span>
+          <div class="seek-row lf-seek lf-seek-row">
+            <div id="lf-seek" class="seek" tabindex="0" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00 / 0:00"><div id="lf-seek-fill" class="seek-fill"><span class="seek-knob"></span></div></div>
+            <div class="lf-seek-times" aria-hidden="true"><span id="lf-t-cur" class="time">0:00</span><span class="lf-seek-sep">/</span><span id="lf-t-dur" class="time">0:00</span></div>
           </div>
           <div class="lf-btns">
             <div class="lf-side lf-side-left">
-              <button id="lf-mode" class="icon-btn lf-labelled" title="播放模式" aria-label="播放模式"><span class="lf-mode-ico">⇄</span><span class="lf-btn-label">顺序</span></button>
+              <button id="lf-mode" class="icon-btn" title="播放模式" aria-label="播放模式"><span class="lf-mode-ico">⇄</span></button>
+              <button id="lf-sfx" class="icon-btn" title="音效" aria-label="音效"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
             </div>
             <div class="lf-transport">
               <button id="lf-prev" class="icon-btn" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
@@ -162,8 +159,7 @@
               <button id="lf-next" class="icon-btn" title="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
             </div>
             <div class="lf-side lf-side-right">
-              <button id="lf-sfx" class="icon-btn lf-labelled" title="音效" aria-label="音效"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg><span class="lf-btn-label">音效</span></button>
-              <div class="vol-wrap"><button id="lf-vol-ico" class="icon-btn lf-labelled" title="音量" aria-label="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg><span class="lf-btn-label">音量</span></button><input id="lf-vol" type="range" min="0" max="100" value="80"></div>
+              <div class="vol-wrap"><button id="lf-vol-ico" class="icon-btn" title="音量" aria-label="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg></button><input id="lf-vol" type="range" min="0" max="100" value="80" aria-label="音量大小"></div>
             </div>
           </div>
         </div>

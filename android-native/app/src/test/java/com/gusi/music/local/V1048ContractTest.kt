@@ -37,6 +37,6 @@ class V1048ContractTest {
     @Test
     fun cacheVersionBumped() {
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v34", sw.contains("gusi-v34"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v35", sw.contains("gusi-v35"))
     }
 }

@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.47 网页端交互契约：骨架屏、头像菜单、喜欢位置、音效面板与后台一键导入全部。 */
+/** v1.0.48 网页端交互契约：骨架屏、头像菜单、喜欢位置、音效面板与后台一键导入全部。 */
 class V1046ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -88,6 +88,6 @@ class V1046ContractTest {
             adminJs.contains("btn-reg-import-all") && adminJs.contains("source-registries/apply") &&
                 adminJs.contains("enable: true"))
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v34", sw.contains("gusi-v34"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v35", sw.contains("gusi-v35"))
     }
 }

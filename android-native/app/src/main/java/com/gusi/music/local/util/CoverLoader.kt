@@ -43,14 +43,21 @@ object CoverLoader {
     private var roundedMask: Bitmap? = null
 
     /** 供后台线程直接取圆形封面 bitmap；UI 线程禁止调用，请使用 bind()。 */
-    fun load(context: Context, track: Track, size: Int = 160): Bitmap {
-        val key = cacheKey(track, size)
+    fun load(context: Context, track: Track, size: Int = 160): Bitmap =
+        loadShaped(context, track, size, rounded = false)
+
+    /** v1.0.48 全屏方形封套：圆角方形封面 bitmap（与圆形中心标同图不同形）。 */
+    fun loadSquare(context: Context, track: Track, size: Int = 160): Bitmap =
+        loadShaped(context, track, size, rounded = true)
+
+    private fun loadShaped(context: Context, track: Track, size: Int, rounded: Boolean): Bitmap {
+        val key = (if (rounded) "sq:" else "") + cacheKey(track, size)
         cache.get(key)?.let { return it }
         val remote = if (track.pic.startsWith("http://", true) || track.pic.startsWith("https://", true)) {
             readUrl(track.pic, size)
         } else null
         val local = if (track.uri.startsWith("pending://", true)) null else readEmbedded(context, track.effectiveUri, size)
-        val bmp = applyShape(context, remote ?: local ?: placeholder(track.displayTitle, size), rounded = false)
+        val bmp = applyShape(context, remote ?: local ?: placeholder(track.displayTitle, size), rounded = rounded)
         putCached(key, bmp)
         return bmp
     }
@@ -143,6 +150,31 @@ object CoverLoader {
             }
         }
     }
+
+    /** v1.0.48 全屏方形封套绑定：圆角方形掩膜，缓存键与圆形分离避免串图。 */
+    fun bindSquare(view: ImageView, track: Track, size: Int = 160) {
+        val key = "sq:" + cacheKey(track, size)
+        if (!shouldRebind(view, key)) return
+        cachedSquareTrack(track, size)?.let { bmp ->
+            view.tag = BindState(key)
+            view.setImageBitmap(bmp)
+            return
+        }
+        val ctx = view.context
+        val state = BindState(key)
+        view.tag = state
+        view.setImageBitmap(applyShape(ctx, placeholder(track.displayTitle, size), rounded = true))
+        executor.execute {
+            val bmp = runCatching { loadSquare(ctx, track, size) }
+                .getOrDefault(applyShape(ctx, placeholder(track.displayTitle, size), rounded = true))
+            view.post {
+                if (view.tag === state) view.setImageBitmap(bmp)
+            }
+        }
+    }
+
+    private fun cachedSquareTrack(track: Track, size: Int): Bitmap? =
+        cache.get("sq:" + cacheKey(track, size))
 
     fun bindUrl(view: ImageView, url: String, title: String, size: Int = 160) {
         val key = urlCacheKey(url, size)
