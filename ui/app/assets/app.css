@@ -7566,3 +7566,37 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
   #player .np-cover{width:42px;height:42px}
 }
 @media (prefers-reduced-motion:reduce){.np-menu{animation-duration:.4s}}
+
+/* GUSI_V1076_R20 第二十轮紧急修复：迷你波形与触控UI零重叠。
+   根源：r19 波形 seek-row 绝对定位贴顶 18px，控件在 72px 栏内垂直居中，
+   播放钮(52)上沿≈10px、封面(48)上沿≈12px，波形柱直接压在控件/文字上。
+   修复：两行结构——上行波形专属带（独立背景+分隔、左右与内容对齐），
+   下行三段式控件；带与控件留白≥6px，拖动放大只在带内。 */
+:root{--player-h:98px}
+#player{height:98px;padding:30px 20px 10px}
+#player .seek-row{top:6px;left:20px;right:20px;width:auto;height:20px;
+  background:color-mix(in srgb,var(--fill) 72%,transparent);
+  border:1px solid var(--line-soft);border-radius:10px;padding:0 8px;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 6%,transparent)}
+#player #seek{height:20px;-webkit-mask-size:162px 20px;mask-size:162px 20px}
+#player #seek .seek-knob{height:18px}
+#player #seek:hover .seek-knob,#player.seeking #seek .seek-knob{height:20px}
+/* 全屏波形播放头同样收进波形带内，不侵入控制行 */
+#lf-seek .seek-knob{height:26px}
+#lf-seek:hover .seek-knob{height:28px}
+/* 手机：同两行结构（波形带+控件行），废弃贴顶 np-progress 压缩线 */
+@media (max-width:900px){
+  :root{--player-h:92px}
+  #player{height:92px;padding:28px 10px 8px 12px}
+  #player .seek-row{display:flex;top:5px;left:12px;right:12px;height:18px;
+    border-radius:9px;padding:0 6px}
+  #player #seek{height:18px;-webkit-mask-size:162px 18px;mask-size:162px 18px}
+  #player #seek .seek-knob{height:16px}
+  #player #seek:hover .seek-knob,#player.seeking #seek .seek-knob{height:18px}
+  #player .np-progress,#player .np-seek{display:none}
+}
+@media (max-width:480px){
+  :root{--player-h:92px}
+  #player{padding:28px 8px 8px 10px}
+  #player .seek-row{left:10px;right:10px}
+}
