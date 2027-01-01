@@ -84,6 +84,21 @@ class PlaybackQueue(
         if (index == -1 && order.isNotEmpty()) index = 0
     }
 
+    /** 第九轮队列管理：移位（保持当前曲目不变）与清空。 */
+    fun moveItem(from: Int, to: Int): Boolean {
+        if (from !in order.indices || to !in order.indices || from == to) return false
+        val cur = currentId
+        val item = order.removeAt(from)
+        order.add(to, item)
+        index = if (cur != null) order.indexOf(cur) else -1
+        return true
+    }
+
+    fun clear() {
+        order.clear()
+        index = -1
+    }
+
     fun removeAt(i: Int): Long? {
         if (i !in order.indices) return null
         val removed = order.removeAt(i)

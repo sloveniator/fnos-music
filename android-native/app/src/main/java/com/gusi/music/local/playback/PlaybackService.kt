@@ -234,6 +234,19 @@ class PlaybackService : Service() {
 
     fun queueTracks(): List<Track> = queue.ids.mapNotNull { App.db.getTrack(it) }
 
+    fun moveQueueItem(from: Int, to: Int) {
+        if (queue.moveItem(from, to)) { saveQueue(); notifyState() }
+    }
+
+    fun clearQueue() {
+        queue.clear()
+        current = null
+        playerReady = false
+        runCatching { player?.stop() }
+        saveQueue()
+        notifyState()
+    }
+
     fun snapshot(): PlaybackSnapshot {
         val t = current
         return PlaybackSnapshot(

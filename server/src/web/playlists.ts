@@ -86,6 +86,32 @@ export const addSharedTracks = async (userName: string, listId: string, tracks: 
   return musics.length
 }
 
+/** 在线曲目快照批量入用户歌单（第九轮：全屏加入歌单/Spotify 导入匹配结果共用） */
+export const addOnlineTracks = async (userName: string, listId: string, inputs: readonly {
+  source?: unknown, rid?: unknown, name?: unknown, singer?: unknown,
+  album?: unknown, intervalMs?: unknown, pic?: unknown,
+}[]): Promise<number> => {
+  const lists = getUserSpace(userName).listManage
+  if (listId !== LIST_IDS.DEFAULT && !(await lists.getListData()).userList.some(l => l.id === listId)) {
+    throw new Error('请选择存在的用户歌单')
+  }
+  const seen = new Set((await lists.listDataManage.getListMusics(listId)).map(m => m.id))
+  const musics: LX.Music.MusicInfo[] = []
+  for (const input of inputs.slice(0, 200)) {
+    const source = cleanText(input?.source, 16)
+    if (!onlineSourceIds().includes(source)) continue
+    const rid = cleanText(input?.rid, 48)
+    if (!/^[A-Za-z0-9_]{1,48}$/.test(rid)) continue
+    const music = onlineToMusicInfo({ ...input, source, rid })
+    if (seen.has(music.id)) continue
+    seen.add(music.id)
+    musics.push(music)
+  }
+  if (!musics.length) return 0
+  await applyAction(userName, { action: 'list_music_add', data: { id: listId, musicInfos: musics, addMusicLocationType: 'bottom' } })
+  return musics.length
+}
+
 export const removeMusicIds = async(userName: string, listId: string, musicIds: string[]): Promise<void> => {
   await applyAction(userName, { action: 'list_music_remove', data: { listId, ids: musicIds } })
 }

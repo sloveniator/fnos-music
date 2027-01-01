@@ -779,7 +779,7 @@
       return tr
     }
     tr.ondblclick = playRow
-    tr.onclick = playRow
+    tr.onclick = () => { if (localStorage.getItem('gusi-autoplay') === 'off') { tr.parentElement?.querySelectorAll('tr.sel-row').forEach(x=>x.classList.remove('sel-row')); tr.classList.add('sel-row'); return } playRow() }
     return tr
   }
 
@@ -1127,6 +1127,9 @@
     const v = $('#view')
     const hour = new Date().getHours()
     v.appendChild(el('h2', 'page home-page', hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'))
+    paintHomeQuick(v)
+    paintHomeRecent(v)
+    paintHomeTrending(v)
 
     // 每日哲学名言：来自同源 /api/quotes/daily（1000 条名言单一事实来源）
     try {
@@ -1495,7 +1498,7 @@
         tabs.appendChild(b)
       }
       area.innerHTML = ''
-      if (abTab === 'playlists') renderPlaylistsView(area, { title: false })
+      if (abTab === 'playlists') { renderPlaylistsView(area, { title: false }); paintSavedMedia(area) }
       else if (abTab === 'artists') paintArtistsInto(area)
       else if (abTab === 'albums') paintAlbums()
       else paintImport()
@@ -1540,6 +1543,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       const btn = el('button', 'btn primary', '预览分享')
       bar.appendChild(inp); bar.appendChild(btn)
       area.appendChild(bar)
+      paintSpotifyImport(area)
       const result = el('div', 'dl-import-result')
       area.appendChild(result)
       const run = async () => {
@@ -1658,7 +1662,9 @@ kuwo.cn/playlist_detail/280301309</pre>
     const shareB = el('button', 'btn')
     shareB.innerHTML = SVG.share + '<span>分享专辑</span>'
     shareB.onclick = () => shareDialog({ type: 'album', album, artist: singer, title: album, subtitle: singer, count: d.tracks.length })
-    v.appendChild(heroBlock(cover, album, metaParts.join(''), () => player.play(d.tracks, 0), [shuf, addAll, shareB]))
+    const saveB = el('button', 'btn', '保存专辑')
+    saveB.onclick = () => saveMedia({ type: 'album', name: album, hash: '#/album?singer=' + encodeURIComponent(singer) + '&album=' + encodeURIComponent(album) })
+    v.appendChild(heroBlock(cover, album, metaParts.join(''), () => player.play(d.tracks, 0), [shuf, addAll, saveB, shareB]))
     v.appendChild(trackTable(d.tracks, { showSinger: false, showAlbum: false, menu: true, autoScroll: true }))
   }
 
@@ -1677,7 +1683,9 @@ kuwo.cn/playlist_detail/280301309</pre>
     const shareB = el('button', 'btn')
     shareB.innerHTML = SVG.share + '<span>分享歌手</span>'
     shareB.onclick = () => shareDialog({ type: 'artist', artist: singer, title: singer, count: d.tracks.length })
-    v.appendChild(heroBlock(cover, singer, d.tracks.length + ' 首 · ' + d.albums.length + ' 专辑', () => player.play(d.tracks, 0), [shuf, addAll, shareB]))
+    const saveB = el('button', 'btn', '保存歌手')
+    saveB.onclick = () => saveMedia({ type: 'artist', name: singer, hash: '#/artist?singer=' + encodeURIComponent(singer) })
+    v.appendChild(heroBlock(cover, singer, d.tracks.length + ' 首 · ' + d.albums.length + ' 专辑', () => player.play(d.tracks, 0), [shuf, addAll, saveB, shareB]))
 
     // 标签页：热门歌曲 / 专辑
     let aTab = 'hot'
@@ -2074,7 +2082,7 @@ kuwo.cn/playlist_detail/280301309</pre>
   let onlTabs = null
   let onlArea = null
   // view 默认 'plaza'（平台歌单广场）：进在线音乐先看歌单，想看搜索框点「搜索」tab
-  let ostate = { view: 'plaza', type: 'song', q: '', source: 'kw', page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false, perSource: {} }
+  let ostate = { view: 'plaza', type: 'song', q: '', source: localStorage.getItem('gusi_provider') || 'kw', page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false, perSource: {} }
   let searchGeneration = 0
   const resetSearch = () => {
     searchGeneration++
@@ -3562,6 +3570,26 @@ kuwo.cn/playlist_detail/280301309</pre>
         chips.appendChild(c)
       }
       box.appendChild(chips)
+      const tools = el('div', 'dl-tools')
+      const qInp = el('input'); qInp.type = 'search'; qInp.placeholder = '搜索下载任务（歌名/歌手）'; qInp.value = dlState.q || ''
+      qInp.oninput = () => { dlState.q = qInp.value.trim().toLowerCase(); paintQueue(document.getElementById('dl-queue')) }
+      const sortSel = el('select', 'set-select')
+      ;[['added', '添加日期'], ['title', '标题'], ['artist', '歌手']].forEach(([val, label]) => { const o = el('option', null, label); o.value = val; if (val === (dlState.sort || 'added')) o.selected = true; sortSel.appendChild(o) })
+      sortSel.onchange = () => { dlState.sort = sortSel.value; paintQueue(document.getElementById('dl-queue')) }
+      const playAll = el('button', 'btn ghost mini', '▶ 全部播放已完成')
+      playAll.onclick = () => {
+        const done = dlQueue.filter(t => t.status === 'done' && t.source && t.rid)
+        if (!done.length) { toast('暂无已完成且可播放的下载', true); return }
+        player.play(done.map(t => ({ id: t.source + '_' + t.rid, kind: 'online', source: t.source, rid: t.rid, name: t.name, singer: t.singer, pic: t.pic, interval: t.duration })), 0)
+      }
+      const shuffleAll = el('button', 'btn ghost mini', '⇄ 随机播放已完成')
+      shuffleAll.onclick = () => {
+        const done = dlQueue.filter(t => t.status === 'done' && t.source && t.rid)
+        if (!done.length) { toast('暂无已完成且可播放的下载', true); return }
+        player.shufflePlay(done.map(t => ({ id: t.source + '_' + t.rid, kind: 'online', source: t.source, rid: t.rid, name: t.name, singer: t.singer, pic: t.pic, interval: t.duration })))
+      }
+      tools.appendChild(qInp); tools.appendChild(sortSel); tools.appendChild(playAll); tools.appendChild(shuffleAll)
+      box.appendChild(tools)
       const bar = el('div', 'dl-batch-bar')
       bar.id = 'dl-batch-bar'
       bar.innerHTML = `
@@ -3619,7 +3647,12 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
       box.innerHTML = ''
       if (!dlQueue.length) { box.appendChild(el('p', 'hint', '暂无下载任务。在上方搜索并加入歌曲。')); return }
-      for (const t of dlQueue) {
+      let shown = dlQueue.slice()
+      if (dlState.q) shown = shown.filter(t => ((t.name || '') + ' ' + (t.singer || '')).toLowerCase().includes(dlState.q))
+      if (dlState.sort === 'title') shown.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh'))
+      else if (dlState.sort === 'artist') shown.sort((a, b) => String(a.singer || '').localeCompare(String(b.singer || ''), 'zh'))
+      if (!shown.length) { box.appendChild(el('p', 'hint', '没有匹配的下载任务。')); return }
+      for (const t of shown) {
         const row = el('div', 'dl-task ' + t.status)
         // 多选列（下载中禁止选择）
         const chkWrap = el('label', 'dl-check-wrap')
@@ -4104,6 +4137,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     })
     skinSec.appendChild(swatches)
     v.appendChild(skinSec)
+    paintR9Settings(v)
 
     // 关于
     const about = el('section', 'set-section')
@@ -4207,7 +4241,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     const clearHist = el('button', 'btn')
     clearHist.textContent = '清除搜索历史'
     clearHist.onclick = () => {
-      localStorage.removeItem('gusi-lh')
+      localStorage.removeItem('gusi-lh'); localStorage.removeItem('gusi-oh')
       toast('搜索历史已清除')
     }
     dataGrid.appendChild(el('span', 'set-v', ''))
@@ -4217,8 +4251,8 @@ kuwo.cn/playlist_detail/280301309</pre>
     const clearQ = el('button', 'btn')
     clearQ.textContent = '清除保存的队列'
     clearQ.onclick = () => {
-      localStorage.removeItem('gusi-queue')
-      localStorage.removeItem('gusi-mode')
+      localStorage.removeItem('gusi-q'); localStorage.removeItem('gusi-queue')
+      localStorage.removeItem('gusi-mode'); localStorage.removeItem('gusi_shuffle'); localStorage.removeItem('gusi_repeat')
       toast('播放队列已清除')
     }
     dataGrid.appendChild(el('span', 'set-v', ''))
@@ -4329,7 +4363,8 @@ kuwo.cn/playlist_detail/280301309</pre>
   }
 
   // ---------------- 播放器 ----------------
-  const MODES = ['order', 'single', 'shuffle']
+  const MODES = ['order', 'single', 'shuffle'] // 旧三态（兼容存储），第九轮拆为随机开关+循环三态
+  const REPEATS = ['off', 'all', 'one']
   const SVG_LOOP = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4h-4"/><text x="12" y="15.5" font-size="9.5" text-anchor="middle" fill="currentColor">1</text></svg>'
   const SVG_SHUFFLE = '<svg viewBox="0 0 24 24"><path d="M3 7h3.6c1.5 0 2.9.8 3.6 2.1l1.5 2.7c.7 1.3 2.1 2.1 3.6 2.1H21"/><path d="M17.5 4.5 21 7l-3.5 2.5"/><path d="M3 17h3.6c1.5 0 2.9-.8 3.6-2.1l1.5-2.7c.7-1.3 2.1-2.1 3.6-2.1H21"/><path d="M17.5 14.5 21 17l-3.5 2.5"/></svg>'
   const MODE_ICONS = {
@@ -4338,20 +4373,28 @@ kuwo.cn/playlist_detail/280301309</pre>
     single: SVG_LOOP,
     shuffle: SVG_SHUFFLE,
   }
-  function setModeIcon(mode) {
-    // 底栏与歌词全屏（移动端主控台）两处模式图标双写，避免只在歌词全屏内操作时反馈缺失
-    const html = MODE_ICONS[mode] || MODE_ICONS.order
-    const labels = { order: '顺序播放', single: '单曲循环', shuffle: '随机播放' }
-    for (const id of ['btn-mode', 'lf-mode']) {
-      const b = document.getElementById(id)
-      if (!b) continue
-      // v1.0.58：模式键只留图标（用户反馈不要文字标签），模式名在 title/aria-label
-      b.innerHTML = id === 'lf-mode' ? '<span class="lf-mode-ico">' + html + '</span>' : html
-      b.classList.toggle('on', mode !== 'order')
-      b.title = labels[mode] || '播放模式'
-      b.setAttribute('aria-label', labels[mode] || '播放模式')
+  function paintModeBtns() {
+    const sh = !!(window.__playerRef && window.__playerRef.shuffle)
+    const rp = (window.__playerRef && window.__playerRef.repeat) || 'off'
+    for (const id of ['btn-shuffle', 'lf-shuffle']) {
+      const b = document.getElementById(id); if (!b) continue
+      b.innerHTML = SVG_SHUFFLE
+      b.classList.toggle('on', sh)
+      b.setAttribute('aria-pressed', sh ? 'true' : 'false')
+      b.title = sh ? '随机播放：开' : '随机播放：关'
     }
+    const rpIcon = rp === 'one' ? SVG_LOOP : '<svg viewBox="0 0 24 24"><path d="M17 2.5 21 6.5l-4 4"/><path d="M3 12.5v-1a5 5 0 0 1 5-5h13"/><path d="m7 21.5-4-4 4-4"/><path d="M21 11.5v1a5 5 0 0 1-5 5H3"/></svg>'
+    const rpLabel = { off: '循环：关（播完停止）', all: '列表循环', one: '单曲循环' }[rp]
+    for (const id of ['btn-mode', 'lf-repeat']) {
+      const b = document.getElementById(id); if (!b) continue
+      b.innerHTML = rpIcon + (id === 'lf-repeat' && rp === 'all' ? '<span class="lf-badge">∞</span>' : '')
+      b.classList.toggle('on', rp !== 'off')
+      b.title = rpLabel; b.setAttribute('aria-label', rpLabel)
+    }
+    const qs = document.getElementById('queue-shuffle')
+    if (qs) { qs.classList.toggle('on', sh); qs.setAttribute('aria-pressed', sh ? 'true' : 'false') }
   }
+  function setModeIcon() { paintModeBtns() }
 
   // ---------------- 音效（Web Audio 5 段均衡器） ----------------
   // 预设与各频段增益；数值为 dB，滑杆范围 -12 ~ +12。
@@ -4750,7 +4793,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     const d = document.getElementById('lf-disc')
     if (!d) return
     d.classList.toggle('playing', !!playing)
-    if (playing) {
+    if (playing && localStorage.getItem('gusi_rotating_cover') !== 'off') {
       if (!discRaf) { discLast = 0; discRaf = requestAnimationFrame(discFrame) }
     } else {
       if (discRaf) { cancelAnimationFrame(discRaf); discRaf = 0 }
@@ -4794,6 +4837,7 @@ kuwo.cn/playlist_detail/280301309</pre>
     const page = $('#lyric-full')
     const show = (typeof force === 'boolean') ? force : page.hidden
     page.hidden = !show
+    document.body.classList.toggle('lf-open', show)
     if (show) {
       applyLfLyrics()
       updateLfBg()
@@ -4859,6 +4903,8 @@ kuwo.cn/playlist_detail/280301309</pre>
 
   const player = {
     audio: null, queue: [], index: -1, mode: localStorage.getItem('gusi-mode') || 'order',
+    shuffle: localStorage.getItem('gusi_shuffle') != null ? localStorage.getItem('gusi_shuffle') === 'on' : localStorage.getItem('gusi-mode') === 'shuffle',
+    repeat: REPEATS.includes(localStorage.getItem('gusi_repeat')) ? localStorage.getItem('gusi_repeat') : (localStorage.getItem('gusi-mode') === 'single' ? 'one' : 'all'),
     cur: null, lyric: null, lyricIdx: -1,
     // FM 电台状态：{ key, name, rate, played:Set<rid>, playedCount, refilling, poolSize }
     // 非 FM 播放（本地曲库/搜索列表）时为 null
@@ -4902,12 +4948,18 @@ kuwo.cn/playlist_detail/280301309</pre>
       $('#btn-play').onclick = () => this.toggle()
       $('#btn-prev').onclick = () => this.prev()
       $('#btn-next').onclick = () => this.next(false)
-      $('#btn-mode').onclick = () => {
-        this.mode = MODES[(MODES.indexOf(this.mode) + 1) % MODES.length]
+      window.__playerRef = this
+      this.syncMode = () => {
+        this.mode = this.shuffle ? 'shuffle' : (this.repeat === 'one' ? 'single' : 'order')
         localStorage.setItem('gusi-mode', this.mode)
-        setModeIcon(this.mode)
+        localStorage.setItem('gusi_shuffle', this.shuffle ? 'on' : 'off')
+        localStorage.setItem('gusi_repeat', this.repeat)
+        paintModeBtns()
       }
-      setModeIcon(this.mode)
+      $('#btn-mode').onclick = () => { this.repeat = REPEATS[(REPEATS.indexOf(this.repeat) + 1) % REPEATS.length]; this.syncMode() }
+      const shBtn = document.getElementById('btn-shuffle')
+      if (shBtn) shBtn.onclick = () => { this.shuffle = !this.shuffle; this._visited = null; this.syncMode() }
+      this.syncMode()
       $('#btn-queue').onclick = () => { $('#queue').hidden = !$('#queue').hidden; this.renderQueue() }
       $('#queue-close').onclick = () => { $('#queue').hidden = true }
       $('#btn-lyric').onclick = () => { togglePlayPage() }
@@ -5068,7 +5120,10 @@ kuwo.cn/playlist_detail/280301309</pre>
           lfShowTimes(true, true); lfAria(this.audio.currentTime / d); this.tick()
         })
       }
-      $('#lf-mode').onclick = () => $('#btn-mode').click()
+      const lfSh = document.getElementById('lf-shuffle')
+      if (lfSh) lfSh.onclick = () => document.getElementById('btn-shuffle')?.click()
+      const lfRp = document.getElementById('lf-repeat')
+      if (lfRp) lfRp.onclick = () => $('#btn-mode').click()
       $('#lf-prev').onclick = () => this.prev()
       $('#lf-next').onclick = () => this.next(false)
       $('#lf-play').onclick = () => this.toggle()
@@ -5197,9 +5252,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       this._visited = null
       this._errSeq = 0
       this._skips = []
-      this.mode = 'order'
-      localStorage.setItem('gusi-mode', this.mode)
-      setModeIcon(this.mode)
+      this.shuffle = false; this.repeat = 'all'; if (this.syncMode) this.syncMode()
       this.saveQ(0)
       this.start()
       paintFmCurrent()
@@ -5245,9 +5298,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
       this.queue = arr
       this.index = 0
-      this.mode = 'shuffle'
-      localStorage.setItem('gusi-mode', this.mode)
-      setModeIcon(this.mode)
+      this.shuffle = true; if (this.syncMode) this.syncMode()
       this._errSeq = 0
       this._skips = []
       this.saveQ(0)
@@ -5428,9 +5479,10 @@ kuwo.cn/playlist_detail/280301309</pre>
     },
     next(auto) {
       if (!this.queue.length) return
-      if (this.mode === 'single' && auto) { this.audio.currentTime = 0; this.audio.play(); return }
+      if (this.repeat === 'one' && auto) { this.audio.currentTime = 0; this.audio.play(); return }
+      if (auto && !this.shuffle && this.repeat === 'off' && this.index >= this.queue.length - 1 && !this.fm) { this.audio.pause(); return }
       let ni
-      if (this.mode === 'shuffle') ni = this._nextShuffle()
+      if (this.shuffle) ni = this._nextShuffle()
       else ni = (this.index + 1) % this.queue.length
       if (!auto && ni === this.index && this.queue.length === 1) return
       // C1：手动切走且未听完（进度 < 80%）记一次 skip；自动续播(ended)不计
@@ -5590,6 +5642,12 @@ kuwo.cn/playlist_detail/280301309</pre>
         if (t.kind === 'online') nm.appendChild(el('em', 'q-badge', '在线'))
         r.appendChild(nm)
         r.appendChild(el('span', 'qs', t.singer || ''))
+        const up = el('button', 'q-move', '↑'); up.title = '上移'; up.disabled = i === 0
+        up.onclick = (e) => { e.stopPropagation(); const [it] = this.queue.splice(i, 1); this.queue.splice(i - 1, 0, it); if (this.index === i) this.index--; else if (this.index === i - 1) this.index++; this.renderQueue(); this.saveQ(0) }
+        r.appendChild(up)
+        const dn = el('button', 'q-move', '↓'); dn.title = '下移'; dn.disabled = i === this.queue.length - 1
+        dn.onclick = (e) => { e.stopPropagation(); const [it] = this.queue.splice(i, 1); this.queue.splice(i + 1, 0, it); if (this.index === i) this.index++; else if (this.index === i + 1) this.index--; this.renderQueue(); this.saveQ(0) }
+        r.appendChild(dn)
         const x = el('button', 'iconbtn q-x', '×')
         x.title = '从队列移除'
         x.onclick = (e) => {
@@ -5607,8 +5665,336 @@ kuwo.cn/playlist_detail/280301309</pre>
       })
     },
   }
+  // ================= 第九轮：openspot 功能/设置吸收（MIT，独立实现） =================
+  // 参考 BlackHatDevX/openspot-music-app 功能规格：主题三模式/语言/默认音源/
+  // 旋转封面/趋势+地区/快捷操作/最近播放/队列清空移位/加入歌单多选/离线横幅/
+  // 已保存媒体/首次引导/检查更新/分享 App/Spotify 公开歌单导入。
+  const R9_REGIONS = [['auto', '自动'], ['华语', '华语'], ['欧美', '欧美'], ['日韩', '日韩'], ['粤语', '粤语'], ['民谣', '民谣'], ['电子', '电子']]
+  const R9_LANGS = [['zh', '简体中文'], ['en', 'English']]
+  const R9_I18N = {
+    en: { '首页': 'Home', '歌单': 'Playlists', '在线音乐': 'Online', 'FM 电台': 'FM', '下载中心': 'Downloads', '全部歌曲': 'All Songs', '回收站': 'Trash', '设置': 'Settings', '播放队列': 'Queue', '歌词': 'Lyrics', '加入歌单': 'Add', '下载': 'Download', '分享': 'Share', '队列': 'Queue', '音量': 'Volume', '返回': 'Back' },
+  }
+  function r9Lang() { return localStorage.getItem('gusi_language') || 'zh' }
+  function applyLanguage() {
+    const lang = r9Lang()
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN'
+    const dict = R9_I18N[lang] || {}
+    document.querySelectorAll('[data-i18n-zh]').forEach(n => { n.textContent = dict[n.dataset.i18nZh] || n.dataset.i18nZh })
+    // 侧栏与全屏底部标签：首次记录中文原文，切换时按词典替换（未覆盖文案保持中文）
+    document.querySelectorAll('.side nav a, .lf-act span, #queue .queue-head b').forEach(n => {
+      if (!n.dataset.i18nZh) {
+        const t = (n.textContent || '').trim()
+        if (R9_I18N.en[t]) n.dataset.i18nZh = t
+      }
+      if (n.dataset.i18nZh) n.textContent = dict[n.dataset.i18nZh] || n.dataset.i18nZh
+    })
+  }
+  function applyThemeMode(mode) {
+    const m = ['light', 'dark', 'auto'].includes(mode) ? mode : (localStorage.getItem('gusi_theme_mode') || 'auto')
+    localStorage.setItem('gusi_theme_mode', m)
+    if (m === 'auto') delete document.documentElement.dataset.theme
+    else document.documentElement.dataset.theme = m
+    if (window.GusiGlass && window.GusiGlass.refreshPalette) window.GusiGlass.refreshPalette()
+    return m
+  }
+  function r9Segment(options, current, onPick) {
+    const box = el('div', 'set-segment')
+    options.forEach(([val, label]) => {
+      const b = el('button', val === current ? 'on' : '', label)
+      b.type = 'button'
+      b.onclick = () => { box.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); onPick(val) }
+      box.appendChild(b)
+    })
+    return box
+  }
+  function r9Toggle(key, defOn, onChange) {
+    const wrap = el('label', 'set-toggle')
+    const cb = document.createElement('input'); cb.type = 'checkbox'
+    cb.checked = localStorage.getItem(key) != null ? localStorage.getItem(key) !== 'off' : defOn
+    cb.onchange = () => { localStorage.setItem(key, cb.checked ? 'on' : 'off'); if (onChange) onChange(cb.checked) }
+    wrap.appendChild(cb); wrap.appendChild(el('span', 'set-toggle-track'))
+    return wrap
+  }
+  function r9Row(grid, label, control) {
+    grid.appendChild(el('span', 'set-k', label))
+    const v = el('span', 'set-v'); v.appendChild(control); grid.appendChild(v)
+  }
+  function paintR9Settings(v) {
+    const sec = el('section', 'set-section')
+    sec.appendChild(el('h3', 'set-sec-h', '通用（openspot 设置吸收）'))
+    const grid = el('div', 'set-grid')
+    r9Row(grid, '主题模式', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'auto', (m) => { applyThemeMode(m); toast('主题：' + ({ light: '浅色', dark: '深色', auto: '跟随系统' }[m])) }))
+    const langSel = el('select', 'set-select')
+    R9_LANGS.forEach(([val, label]) => { const o = el('option', null, label); o.value = val; if (val === r9Lang()) o.selected = true; langSel.appendChild(o) })
+    langSel.onchange = () => { localStorage.setItem('gusi_language', langSel.value); applyLanguage(); toast(langSel.value === 'en' ? 'Language: English (chrome labels)' : '语言：简体中文') }
+    r9Row(grid, '语言 Language', langSel)
+    const srcSel = el('select', 'set-select')
+    ;[['kw', '酷我音乐'], ['wy', '网易云音乐'], ['mg', '咪咕音乐'], ['kg', '酷狗音乐'], ['soda', '汽水音乐'], ['all', '全源搜索']].forEach(([val, label]) => {
+      const o = el('option', null, label); o.value = val
+      if (val === (localStorage.getItem('gusi_provider') || 'kw')) o.selected = true
+      srcSel.appendChild(o)
+    })
+    srcSel.onchange = () => { localStorage.setItem('gusi_provider', srcSel.value); ostate.source = srcSel.value; ostate.boards = []; toast('默认音源已切换，在线音乐页生效') }
+    r9Row(grid, '默认音源', srcSel)
+    r9Row(grid, '旋转封面', r9Toggle('gusi_rotating_cover', true, (on) => { if (!on) syncDiscSpin(false); else if (player.audio && !player.audio.paused) syncDiscSpin(true) }))
+    r9Row(grid, '首页趋势', r9Toggle('gusi_trending', true))
+    const regSel = el('select', 'set-select')
+    R9_REGIONS.forEach(([val, label]) => { const o = el('option', null, label); o.value = val; if (val === (localStorage.getItem('gusi_region') || 'auto')) o.selected = true; regSel.appendChild(o) })
+    regSel.onchange = () => { localStorage.setItem('gusi_region', regSel.value); toast('趋势地区：' + regSel.selectedOptions[0].textContent) }
+    r9Row(grid, '趋势地区', regSel)
+    const updBtn = el('button', 'btn', '检查更新')
+    updBtn.onclick = async () => {
+      updBtn.disabled = true
+      try {
+        const d = await api('/version')
+        const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.64')
+      } catch (e) { toast('检查更新失败：' + e.message, true) }
+      updBtn.disabled = false
+    }
+    r9Row(grid, '版本', updBtn)
+    const shareBtn = el('button', 'btn', '分享应用')
+    shareBtn.onclick = async () => {
+      const text = '古四音乐 · NAS 私人音乐库 ' + location.origin + BASE + '/'
+      try {
+        if (navigator.share) await navigator.share({ title: '古四音乐', text, url: location.origin + BASE + '/' })
+        else { await navigator.clipboard.writeText(text); toast('分享文案已复制') }
+      } catch {}
+    }
+    r9Row(grid, '分享', shareBtn)
+    sec.appendChild(grid)
+    sec.appendChild(el('p', 'set-hint', '功能规格参考 openspot-music-app（MIT，Copyright Jash Gro），独立实现；语言目前覆盖导航/播放器等界面标签，正文保持中文。'))
+    v.appendChild(sec)
+  }
+  function paintHomeQuick(v) {
+    const row = el('div', 'home-quick')
+    const mk = (label, ghost, fn) => { const b = el('button', 'hq' + (ghost ? ' ghost' : ''), label); b.onclick = fn; row.appendChild(b) }
+    mk('⇄ 随机播放喜欢', false, async () => {
+      try {
+        const d = await api('/api/playlists/love')
+        const list = (d.tracks || []).filter(t => !t.missing)
+        if (!list.length) { toast('我喜欢里还没有歌', true); return }
+        player.shufflePlay(list)
+      } catch (e) { toast(e.message, true) }
+    })
+    mk('下载中心', true, () => { location.hash = '#/downloads' })
+    mk('我的歌单', true, () => { location.hash = '#/albums?tab=playlists' })
+    mk('在线音乐', true, () => { location.hash = '#/online' })
+    v.appendChild(row)
+  }
+  function paintHomeRecent(v) {
+    const box = el('div', 'home-recent')
+    v.appendChild(box)
+    api('/api/played').then(d => {
+      const list = (d.tracks || []).slice(0, 10)
+      if (!list.length || !box.isConnected) return
+      const head = el('div', 'row-head'); head.appendChild(el('h3', null, '继续收听'))
+      box.appendChild(head)
+      const row = el('div', 'recent-row')
+      list.forEach(t => {
+        const c = el('button', 'recent-card')
+        const cov = el('div', 'cover')
+        cov.appendChild(coverImg(t.hasCover ? t : null, null, (t.singer || '') + (t.name || '')))
+        c.appendChild(cov)
+        c.appendChild(el('div', 't', t.name || ''))
+        c.appendChild(el('div', 's', t.singer || ''))
+        c.onclick = () => player.play(list, list.indexOf(t))
+        row.appendChild(c)
+      })
+      box.appendChild(row)
+    }).catch(() => {})
+  }
+  function paintHomeTrending(v) {
+    if (localStorage.getItem('gusi_trending') === 'off') return
+    const region = localStorage.getItem('gusi_region') || 'auto'
+    const box = el('div', 'home-trending')
+    v.appendChild(box)
+    const kw = region === 'auto' ? '热门' : region + ' 热门'
+    api('/api/online/search?source=all&type=song&size=12&q=' + encodeURIComponent(kw)).then(d => {
+      const list = (d.list || []).slice(0, 12)
+      if (!list.length || !box.isConnected) return
+      const head = el('div', 'row-head')
+      head.appendChild(el('h3', null, '趋势 · ' + (region === 'auto' ? '热门' : region)))
+      box.appendChild(head)
+      box.appendChild(sectionTracks(list.map(t => ({ ...t, online: true })), {}))
+    }).catch(() => {})
+  }
+  function paintSavedMedia(area) {
+    let saved = []
+    try { saved = JSON.parse(localStorage.getItem('gusi_saved_media') || '[]') } catch {}
+    const box = el('div', 'saved-media')
+    const head = el('div', 'row-head'); head.appendChild(el('h3', null, '已保存'))
+    box.appendChild(head)
+    if (!saved.length) {
+      box.appendChild(el('p', 'hint', '在专辑/歌手详情页点「保存」后会出现在这里。'))
+    } else {
+      const grid = el('div', 'saved-grid')
+      saved.forEach((it, i) => {
+        const c = el('button', 'saved-card')
+        const cov = el('div', 'cover')
+        if (it.pic) { const img = document.createElement('img'); img.src = it.pic; img.alt = ''; cov.appendChild(img) }
+        else cov.appendChild(el('div', 'fy-cov-ph', '♪'))
+        c.appendChild(cov)
+        c.appendChild(el('div', 't', it.name))
+        c.appendChild(el('div', 's', it.type === 'album' ? '专辑' : '歌手'))
+        const rm = el('span', 'rm', '×'); rm.title = '移除'
+        rm.onclick = (e) => { e.stopPropagation(); saved.splice(i, 1); localStorage.setItem('gusi_saved_media', JSON.stringify(saved)); route() }
+        c.appendChild(rm)
+        c.onclick = () => { location.hash = it.hash }
+        grid.appendChild(c)
+      })
+      box.appendChild(grid)
+    }
+    area.appendChild(box)
+  }
+  function saveMedia(item) {
+    let saved = []
+    try { saved = JSON.parse(localStorage.getItem('gusi_saved_media') || '[]') } catch {}
+    if (saved.some(x => x.hash === item.hash)) { toast('已经保存过了'); return }
+    saved.unshift(item)
+    localStorage.setItem('gusi_saved_media', JSON.stringify(saved.slice(0, 60)))
+    toast('已保存到歌单页「已保存」')
+  }
+  function paintSpotifyImport(area) {
+    const guide = el('div', 'dl-paste-guide')
+    guide.innerHTML = '<div class="pg-title">Import from Spotify</div><div class="pg-desc">粘贴 Spotify 公开歌单链接，读取公开曲目清单并在本应用音源中逐首匹配，匹配结果可建为我的歌单。</div>'
+    area.appendChild(guide)
+    const bar = el('div', 'dl-search-bar')
+    const inp = el('input'); inp.type = 'text'; inp.placeholder = 'https://open.spotify.com/playlist/…'; inp.maxLength = 1500
+    const btn = el('button', 'btn primary', '导入预览')
+    bar.appendChild(inp); bar.appendChild(btn); area.appendChild(bar)
+    const result = el('div', 'dl-import-result'); area.appendChild(result)
+    btn.onclick = async () => {
+      const url = inp.value.trim()
+      if (!url) { toast('请先粘贴 Spotify 歌单链接', true); return }
+      btn.disabled = true; btn.textContent = '匹配中…'
+      result.innerHTML = ''; result.appendChild(el('p', 'hint', '正在读取公开清单并逐首匹配…'))
+      try {
+        const d = await api('/api/online/import-spotify?url=' + encodeURIComponent(url))
+        result.innerHTML = ''
+        result.appendChild(el('div', 'coll-name', d.name || 'Spotify 歌单'))
+        result.appendChild(el('div', 'coll-sub', '共 ' + d.total + ' 首 · 匹配成功 ' + d.matched + ' 首' + (d.unmatched && d.unmatched.length ? ' · 未匹配 ' + d.unmatched.length + ' 首' : '')))
+        const btns = el('div', 'btns')
+        const create = el('button', 'btn primary', '建为我的歌单')
+        create.onclick = async () => {
+          create.disabled = true
+          try {
+            const name = await prompt2('歌单名称', d.name || 'Spotify 导入', '创建')
+            if (!name) return
+            const made = await api('/api/playlists', { method: 'POST', body: { name } })
+            const id = made.id || made.playlist?.id
+            const added = await api('/api/playlists/' + encodeURIComponent(id) + '/add', {
+              method: 'POST',
+              body: { online: (d.list || []).map(t => ({ source: t.source, rid: t.rid || t.id, name: t.name, singer: t.singer, album: t.album, intervalMs: t.intervalMs, pic: t.pic })) },
+            })
+            toast('已创建歌单并加入 ' + (added.added ?? d.matched) + ' 首')
+            refreshPlaylists()
+          } catch (e) { toast(e.message, true) }
+          create.disabled = false
+        }
+        btns.appendChild(create)
+        result.appendChild(btns)
+        if (d.list && d.list.length) result.appendChild(sectionTracks(d.list.map(t => ({ ...t, online: true })), {}))
+        if (d.unmatched && d.unmatched.length) result.appendChild(el('p', 'hint', '未匹配：' + d.unmatched.slice(0, 8).join('；') + (d.unmatched.length > 8 ? '…' : '')))
+      } catch (e) {
+        result.innerHTML = ''; result.appendChild(el('p', 'hint', '导入失败：' + e.message))
+      }
+      btn.disabled = false; btn.textContent = '导入预览'
+    }
+  }
+  async function openAddToPlaylist() {
+    const t = player.cur
+    if (!t) { toast('还没有正在播放的曲目', true); return }
+    await refreshPlaylists()
+    const targets = playlistsCache.filter(p => p.id !== 'love')
+    const box = $('#addpl-dialog'), listBox = $('#addpl-list')
+    listBox.innerHTML = ''
+    if (!targets.length) listBox.appendChild(el('p', 'hint', '还没有歌单，先在歌单页新建一个。'))
+    const chosen = new Set()
+    targets.forEach(pl => {
+      const row = el('button', 'addpl-row')
+      row.appendChild(el('span', 'ck', ''))
+      row.appendChild(el('span', null, pl.name + (pl.count != null ? ' · ' + pl.count + ' 首' : '')))
+      row.onclick = () => {
+        const on = !chosen.has(pl.id)
+        if (on) chosen.add(pl.id); else chosen.delete(pl.id)
+        row.classList.toggle('on', on)
+        row.querySelector('.ck').textContent = on ? '✓' : ''
+      }
+      listBox.appendChild(row)
+    })
+    box.hidden = false
+    $('#addpl-cancel').onclick = () => { box.hidden = true }
+    $('#addpl-ok').onclick = async () => {
+      box.hidden = true
+      if (!chosen.size) return
+      let added = 0
+      for (const id of chosen) {
+        try {
+          const body = t.kind === 'online'
+            ? { online: [{ source: t.source, rid: t.rid || t.id, name: t.name, singer: t.singer, album: t.album, intervalMs: t.intervalMs, pic: t.pic }] }
+            : { trackIds: [String(t.id)] }
+          const r = await api('/api/playlists/' + encodeURIComponent(id) + '/add', { method: 'POST', body })
+          added += r.added || 0
+        } catch (e) { toast(e.message, true) }
+      }
+      toast(added ? '已加入 ' + chosen.size + ' 个歌单' : '歌单中已有这首歌')
+      refreshPlaylists()
+    }
+  }
+  function initR9() {
+    applyThemeMode()
+    applyLanguage()
+    const paintOffline = () => { const b = $('#offline-banner'); if (b) b.hidden = navigator.onLine }
+    window.addEventListener('online', paintOffline)
+    window.addEventListener('offline', paintOffline)
+    paintOffline()
+    const add = document.getElementById('lf-add'); if (add) add.onclick = openAddToPlaylist
+    const share = document.getElementById('lf-share')
+    if (share) share.onclick = () => {
+      const t = player.cur
+      if (!t) { toast('还没有正在播放的曲目', true); return }
+      if (t.kind === 'online') { toast('在线曲目请先下载到曲库再分享', true); return }
+      shareDialog({ type: 'track', ids: [String(t.id)], title: t.name, subtitle: t.singer || '', count: 1 })
+    }
+    const q = document.getElementById('lf-queue')
+    if (q) q.onclick = () => { const panel = $('#queue'); panel.hidden = !panel.hidden; player.renderQueue() }
+    const artist = document.getElementById('lf-artist')
+    if (artist) { artist.style.cursor = 'pointer'; artist.title = '搜索这位歌手'; artist.onclick = () => { const name = (artist.textContent || '').trim(); if (!name) return; togglePlayPage(false); location.hash = '#/search?q=' + encodeURIComponent(name) } }
+    const qc = document.getElementById('queue-clear')
+    if (qc) qc.onclick = async () => {
+      if (!player.queue.length) return
+      if (!(await confirm2('清空队列', '确定清空播放队列？'))) return
+      player.queue = []; player.index = -1; player._visited = null
+      if (player.stopAll) player.stopAll()
+      player.renderQueue(); player.saveQ(0)
+      toast('队列已清空')
+    }
+    const qs = document.getElementById('queue-shuffle')
+    if (qs) qs.onclick = () => document.getElementById('btn-shuffle')?.click()
+    // 首次运行引导（主题/语言/地区）
+    if (!localStorage.getItem('gusi_first_run_done') && token) {
+      const dlg = $('#firstrun-dialog'), body = $('#firstrun-body')
+      if (dlg && body) {
+        const mkRow = (label, control) => { const r = el('div', 'firstrun-row'); r.appendChild(el('span', null, label)); r.appendChild(control); body.appendChild(r) }
+        mkRow('主题', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'auto', m => applyThemeMode(m)))
+        const langSel = el('select', 'set-select')
+        R9_LANGS.forEach(([val, label]) => { const o = el('option', null, label); o.value = val; langSel.appendChild(o) })
+        langSel.onchange = () => { localStorage.setItem('gusi_language', langSel.value); applyLanguage() }
+        mkRow('语言', langSel)
+        const regSel = el('select', 'set-select')
+        R9_REGIONS.forEach(([val, label]) => { const o = el('option', null, label); o.value = val; regSel.appendChild(o) })
+        regSel.onchange = () => localStorage.setItem('gusi_region', regSel.value)
+        mkRow('趋势地区', regSel)
+        dlg.hidden = false
+        $('#firstrun-ok').onclick = () => { localStorage.setItem('gusi_first_run_done', '1'); dlg.hidden = true }
+      }
+    }
+  }
+
   initSfxUi()
   player.init()
+  initR9()
 
   // ---------------- 歌词 ----------------
   /**

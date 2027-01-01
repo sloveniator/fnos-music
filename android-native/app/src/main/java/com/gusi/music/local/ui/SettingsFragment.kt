@@ -457,7 +457,29 @@ class SettingsFragment : Fragment(), Refreshable {
         })
 
         val look = section(R.drawable.ic_set_palette, "外观与皮肤")
-        infoRow(look, R.drawable.ic_set_info, "浅色 / 深色", "跟随系统自动切换")
+        actionRow(look, R.drawable.ic_set_info, "主题模式", "浅色 / 深色 / 自动（当前：" + when (App.prefs().getString("theme_mode", "auto")) { "light" -> "浅色"; "dark" -> "深色"; else -> "自动" } + "）") {
+            val opts = arrayOf("浅色", "深色", "自动")
+            androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("主题模式")
+                .setItems(opts) { _, which ->
+                    val mode = arrayOf("light", "dark", "auto")[which]
+                    App.prefs().edit().putString("theme_mode", mode).apply()
+                    androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                        when (mode) {
+                            "light" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                            "dark" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                            else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                        }
+                    )
+                    refresh()
+                }.show()
+        }
+        switchRow(look, R.drawable.ic_set_palette, "旋转封面", "播放时唱片封面旋转（20 秒/圈）", App.db.getSetting("rotating_cover", "1") == "1") { checked ->
+            App.db.setSetting("rotating_cover", if (checked) "1" else "0")
+        }
+        switchRow(look, R.drawable.ic_set_info, "首页趋势", "首页显示在线精选/趋势区块", App.db.getSetting("trending_enabled", "1") == "1") { checked ->
+            App.db.setSetting("trending_enabled", if (checked) "1" else "0")
+        }
         skinRow(look)
         b.settingsRoot.addView(look)
         buildOnlineSection()
@@ -537,9 +559,16 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.53")
+                .setMessage("古四音乐 v1.0.54")
                 .setPositiveButton("确定", null)
                 .show()
+        }
+        actionRow(about, R.drawable.ic_set_info, "分享应用", "把古四音乐分享给朋友") {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, "古四音乐 · NAS 私人音乐库")
+            }
+            startActivity(Intent.createChooser(send, "分享应用"))
         }
         actionRow(about, R.drawable.ic_set_info, "检查更新", "自动识别云端新版本并下载安装包") {
             if (!AppUpdater.installReady(requireContext())) {

@@ -69,6 +69,8 @@ object PlaybackManager {
     fun appendToQueue(trackId: Long) = appendToQueue(listOf(trackId))
     fun appendToQueue(trackIds: Collection<Long>) = service?.appendToQueue(trackIds)
     fun removeFromQueue(index: Int) = service?.removeFromQueue(index)
+    fun moveQueueItem(from: Int, to: Int) = service?.moveQueueItem(from, to)
+    fun clearQueue() = service?.clearQueue()
 
     fun ensureService(): PlaybackService? {
         if (!bound) bind(App.context)

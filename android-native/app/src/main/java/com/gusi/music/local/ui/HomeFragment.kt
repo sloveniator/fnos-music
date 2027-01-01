@@ -126,8 +126,14 @@ class HomeFragment : Fragment(), Refreshable {
             { i -> Ui.trackMenu(requireContext(), random[i], b.homeRandom.anchorAt(i)) { refresh() } })
         b.homeRandom.setResponsiveColumns(requireContext(), 2)
 
-        if (!onlineLoaded) loadOnlinePreview()
-        else renderOnlinePreview()
+        // 第九轮首页趋势开关（openspot trending 设置吸收）：关则隐藏在线精选区块
+        val trendingOn = App.db.getSetting("trending_enabled", "1") == "1"
+        b.homeOnline.visibility = if (trendingOn) android.view.View.VISIBLE else android.view.View.GONE
+        b.homeOnlineMore.visibility = if (trendingOn) android.view.View.VISIBLE else android.view.View.GONE
+        if (trendingOn) {
+            if (!onlineLoaded) loadOnlinePreview()
+            else renderOnlinePreview()
+        }
     }
 
     private fun loadOnlinePreview() {

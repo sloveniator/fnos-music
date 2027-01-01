@@ -73,8 +73,8 @@ class PlayerActivity : AppCompatActivity() {
         liquid = LiquidBackdrop.apply(this, b.root)
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
-        listOf(b.playerMode, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
-            b.playerDownloadSong, b.playerLyricToggle, b.playerDownload, b.playerQueue, b.playerBack)
+        listOf(b.playerMode, b.playerShuffle, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
+            b.playerDownloadSong, b.playerLyricToggle, b.playerDownload, b.playerQueue, b.playerBack, b.playerAdd, b.playerShare)
             .forEach { Motion.pressable(it) }
         // 第七轮顶栏真平衡：左返回 / 中眉题 / 右下载管理（歌词、队列已移入底部 7 槽）
         b.playerBack.setOnClickListener { finish() }
@@ -86,13 +86,28 @@ class PlayerActivity : AppCompatActivity() {
         }
         b.playerPrev.setOnClickListener { PlaybackManager.prev() }
         b.playerNext.setOnClickListener { PlaybackManager.next() }
+        // 第九轮 openspot 框架：随机开关与循环三态拆分（控制行两端镜像）
+        b.playerShuffle.setOnClickListener {
+            val s = PlaybackManager.snapshot()
+            val next = if (s.mode == PlayMode.SHUFFLE) PlayMode.LOOP_ALL else PlayMode.SHUFFLE
+            PlaybackManager.setMode(next)
+            Motion.springTap(b.playerShuffle)
+            Ui.toast(this, if (next == PlayMode.SHUFFLE) "随机播放：开" else "随机播放：关")
+        }
         b.playerMode.setOnClickListener {
             val s = PlaybackManager.snapshot()
-            val next = s.mode.next()
+            val next = when (s.mode) {
+                PlayMode.SEQUENTIAL -> PlayMode.LOOP_ALL
+                PlayMode.LOOP_ALL -> PlayMode.LOOP_ONE
+                else -> PlayMode.SEQUENTIAL
+            }
             PlaybackManager.setMode(next)
             Motion.springTap(b.playerMode)
             Ui.toast(this, next.label)
         }
+        b.playerAdd.setOnClickListener { addCurrentToPlaylist() }
+        b.playerShare.setOnClickListener { shareCurrent() }
+        if (intent?.getBooleanExtra("open_queue", false) == true) b.root.post { showQueue() }
         b.playerFav.setOnClickListener {
             val s = PlaybackManager.snapshot()
             if (s.hasTrack) {
@@ -284,7 +299,7 @@ class PlayerActivity : AppCompatActivity() {
             .filter { !it.isNullOrBlank() }.joinToString(" · ")
         b.playerAlbum.visibility = if (b.playerAlbum.text.isBlank()) View.GONE else View.VISIBLE
         b.playerPlay.setImageResource(if (s.playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play)
-        if (s.playing) {
+        if (s.playing && App.db.getSetting("rotating_cover", "1") == "1") {
             if (vinylAnimator?.isPaused == true) vinylAnimator?.resume()
             else if (vinylAnimator?.isStarted != true) vinylAnimator?.start()
         } else {
@@ -310,14 +325,15 @@ class PlayerActivity : AppCompatActivity() {
         else b.playerDislike.setBackgroundResource(R.drawable.bg_pref_fab)
         b.playerMode.setImageResource(
             when (s.mode) {
-                PlayMode.SEQUENTIAL -> R.drawable.ic_mode_sequential
-                PlayMode.LOOP_ALL -> R.drawable.ic_mode_loop_all
                 PlayMode.LOOP_ONE -> R.drawable.ic_mode_loop_one
-                PlayMode.SHUFFLE -> R.drawable.ic_mode_shuffle
+                else -> R.drawable.ic_mode_loop_all
             }
         )
         b.playerMode.imageTintList = android.content.res.ColorStateList.valueOf(
-            Skin.resolve(this, if (s.mode == PlayMode.SEQUENTIAL) R.color.muted else R.color.accent)
+            Skin.resolve(this, if (s.mode == PlayMode.LOOP_ALL || s.mode == PlayMode.LOOP_ONE) R.color.accent else R.color.muted)
+        )
+        b.playerShuffle.imageTintList = android.content.res.ColorStateList.valueOf(
+            Skin.resolve(this, if (s.mode == PlayMode.SHUFFLE) R.color.accent else R.color.text_main)
         )
         b.playerCur.text = Ui.time(s.positionMs)
         b.playerDur.text = Ui.time(s.durationMs)
@@ -415,6 +431,20 @@ class PlayerActivity : AppCompatActivity() {
                     PlaybackManager.playTrack(t.id)
                     dialog?.dismiss()
                 }
+                holder.text.setOnLongClickListener {
+                    val opts = arrayOf("上移", "下移", "从队列移除")
+                    androidx.appcompat.app.AlertDialog.Builder(holder.text.context)
+                        .setTitle(t.displayTitle)
+                        .setItems(opts) { _, which ->
+                            when (which) {
+                                0 -> PlaybackManager.moveQueueItem(position, position - 1)
+                                1 -> PlaybackManager.moveQueueItem(position, position + 1)
+                                else -> PlaybackManager.removeFromQueue(position)
+                            }
+                            dialog?.dismiss(); showQueue()
+                        }.show()
+                    true
+                }
             }
 
             override fun getItemCount(): Int = items.size
@@ -436,11 +466,54 @@ class PlayerActivity : AppCompatActivity() {
                 w.attributes = lp
             }
             view.findViewById<View>(R.id.queue_close).setOnClickListener { dismiss() }
+            view.findViewById<View>(R.id.queue_shuffle).setOnClickListener {
+                val cur = PlaybackManager.snapshot().mode
+                PlaybackManager.setMode(if (cur == PlayMode.SHUFFLE) PlayMode.LOOP_ALL else PlayMode.SHUFFLE)
+                Ui.toast(this@PlayerActivity, "随机播放已切换")
+            }
+            view.findViewById<View>(R.id.queue_clear).setOnClickListener {
+                androidx.appcompat.app.AlertDialog.Builder(this@PlayerActivity)
+                    .setTitle("清空队列？").setMessage("将停止播放并清空播放队列。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("清空") { _, _ -> PlaybackManager.clearQueue(); dismiss() }
+                    .show()
+            }
         }
         dialog.show()
     }
 
     class QueueVH(val text: TextView) : RecyclerView.ViewHolder(text)
+
+    /** 第九轮底部行「加入歌单」：多选歌单批量加入（openspot Add 弹窗规格）。 */
+    private fun addCurrentToPlaylist() {
+        val s = PlaybackManager.snapshot()
+        if (!s.hasTrack) { Ui.toast(this, "暂无可加入歌单的曲目"); return }
+        val playlists = App.db.playlists()
+        if (playlists.isEmpty()) { Ui.toast(this, "请先在「音乐库 → 我创建的歌单」新建一个歌单"); return }
+        val checked = BooleanArray(playlists.size)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("加入歌单")
+            .setMultiChoiceItems(playlists.map { it.name }.toTypedArray(), checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setNegativeButton("取消", null)
+            .setPositiveButton("完成") { _, _ ->
+                var n = 0
+                playlists.forEachIndexed { i, pl -> if (checked[i]) { App.db.addToPlaylist(pl.id, listOf(s.trackId)); n++ } }
+                Ui.toast(this, if (n > 0) "已加入 $n 个歌单" else "未选择歌单")
+            }.show()
+    }
+
+    /** 第九轮底部行「分享」：系统分享曲目信息（本地文件可分享时附文件流）。 */
+    private fun shareCurrent() {
+        val s = PlaybackManager.snapshot()
+        if (!s.hasTrack) { Ui.toast(this, "暂无可分享的曲目"); return }
+        val text = "正在听《${s.title}》— ${s.artist}（古四音乐）"
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, s.title)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(send, "分享当前曲目"))
+    }
 
     /** 下载当前在线曲目到本机文件夹，并登记为本地曲库曲目。 */
     private fun downloadCurrent() {

@@ -23,7 +23,16 @@
     <View android:layout_width="match_parent" android:layout_height="@dimen/groove_height" android:background="@drawable/bg_groove_divider" />
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:orientation="horizontal" android:gravity="end" android:padding="@dimen/space_150">
+        android:orientation="horizontal" android:gravity="center_vertical" android:padding="@dimen/space_150">
+        <Button android:id="@+id/queue_shuffle" android:layout_width="wrap_content"
+            android:layout_height="48dp" android:minWidth="88dp" android:text="随机"
+            android:textColor="@color/text_main" android:textSize="@dimen/text_section"
+            android:background="@drawable/bg_fx_button" />
+        <Button android:id="@+id/queue_clear" android:layout_width="wrap_content"
+            android:layout_height="48dp" android:minWidth="88dp" android:layout_marginStart="@dimen/space_100" android:text="清空"
+            android:textColor="@color/danger" android:textSize="@dimen/text_section"
+            android:background="@drawable/bg_fx_button" />
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
         <Button android:id="@+id/queue_close" android:layout_width="wrap_content"
             android:layout_height="48dp" android:minWidth="104dp" android:text="关闭"
             android:textColor="@color/text_main" android:textSize="@dimen/text_section"

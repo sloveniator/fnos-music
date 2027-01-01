@@ -13,6 +13,7 @@
 <link rel="icon" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <link rel="stylesheet" href="assets/app.css">
+<script>try{var tm=localStorage.getItem('gusi_theme_mode');if(tm==='light'||tm==='dark')document.documentElement.dataset.theme=tm;var lg=localStorage.getItem('gusi_language');if(lg)document.documentElement.lang=lg==='en'?'en':'zh-CN'}catch(e){}</script>
 </head>
 <body>
   <!-- 登录 -->
@@ -101,7 +102,7 @@
 
     <!-- 队列抽屉 -->
     <div id="queue" class="queue" hidden>
-      <div class="queue-head"><b>播放队列</b><span id="queue-count"></span><button id="queue-close" title="关闭">×</button></div>
+      <div class="queue-head"><b>播放队列</b><span id="queue-count"></span><button id="queue-shuffle" class="q-head-btn" title="随机播放开关" aria-pressed="false">随机</button><button id="queue-clear" class="q-head-btn" title="清空队列">清空</button><button id="queue-close" title="关闭">×</button></div>
       <div id="queue-body" class="queue-body"></div>
     </div>
 
@@ -138,33 +139,38 @@
         <div id="lf-body" class="lf-body"></div>
       </div>
       <!-- v1.0.63 第八轮：霓虹皮肤体系（金色退场）+波形进度统一；v1.0.62 第七轮：底部7槽等宽镜像真对称+曲名移左上角+深夜唱片店全面升级；v1.0.61 第六轮：喜欢左/不喜欢右 + 底部按钮间距拉开；v1.0.60 第五轮：喜欢/不喜欢按设备形态分规则摆放并靠近专辑（宽屏常显/窄屏专辑歌词二选一）；v1.0.59 第四轮：音效进设置、歌词切换联动双圆钮、唱片封面加大；v1.0.58 精修：去文字标签、喜欢/不喜欢成对爱心钮、双封面、拖动才显时长、传输行左右平衡；v1.0.57 统一控制面板瘦身（HIG Layout）；v1.0.56 统一控制面板：曲目行 + 波形进度行 + 传输行收进单一玻璃 Dock（经典全屏播放器范式），不再左右/上下两件分离 -->
-      <div class="lf-ctrls" id="lf-ctrls">
-        <div class="lf-panel">
-          <div class="seek-row lf-seek lf-seek-row">
-            <div id="lf-seek" class="seek" tabindex="0" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00 / 0:00"><div id="lf-seek-fill" class="seek-fill"><span class="seek-knob"></span></div></div>
-            <div class="lf-seek-times" aria-hidden="true"><span id="lf-t-cur" class="time">0:00</span><span class="lf-seek-sep">/</span><span id="lf-t-dur" class="time">0:00</span></div>
-          </div>
-          <!-- 第七轮：7 个等宽槽镜像网格，播放正中，左右逐槽镜像
-               [模式][歌词][上一首][播放][下一首][下载][音量]；音量滑杆收进点击/hover 浮层 -->
-          <div class="lf-btns">
-            <button id="lf-mode" class="icon-btn lf-slot" title="播放模式" aria-label="播放模式"><span class="lf-mode-ico">⇄</span></button>
-            <button id="lf-lyric" class="icon-btn lf-slot on" title="歌词" aria-label="歌词" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 10.5h16"/><path d="M4 15h8.5"/><path d="M18.6 19.8V12.2"/><path d="M18.6 12.2c1.7.3 2.9 1.2 3.5 2.6"/><circle cx="16.1" cy="19.8" r="2.5"/></svg></button>
-            <button id="lf-prev" class="icon-btn lf-slot" title="上一首" aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
-            <button id="lf-play" class="icon-btn lf-slot play" title="播放/暂停" aria-label="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
-            <button id="lf-next" class="icon-btn lf-slot" title="下一首" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
-            <button id="lf-download" class="icon-btn lf-slot" title="下载当前曲目" aria-label="下载当前曲目"><svg viewBox="0 0 24 24"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg></button>
-            <span class="lf-vol-slot lf-slot">
-              <button id="lf-vol-ico" class="icon-btn" title="音量" aria-label="音量" aria-haspopup="dialog" aria-expanded="false" aria-controls="lf-vol-pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg></button>
-              <span id="lf-vol-pop" class="lf-vol-pop" role="dialog" aria-label="音量" hidden>
-                <button id="lf-mute" class="lf-mute" title="静音" aria-label="静音" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg></button>
-                <input id="lf-vol" type="range" min="0" max="100" value="80" aria-label="音量大小">
-                <span id="lf-vol-pct" class="lf-vol-pct">80%</span>
-              </span>
+      <div class="lf-ctrls lf-borderless" id="lf-ctrls">
+        <!-- v1.0.64 第九轮无边界框架（参考 openspot FullScreenPlayer 解剖，MIT）：
+             无外框容器，波形悬浮；控制行五钮 [随机][上一首][播放68][下一首][循环]
+             镜像对称（随机↔循环、上一首↔下一首）；底部行图标+标签无框均布
+             [歌词][加入歌单][下载][分享][队列][音量]。可读性靠底部渐变暗角+辉光。 -->
+        <div class="seek-row lf-seek lf-seek-row">
+          <div id="lf-seek" class="seek" tabindex="0" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00 / 0:00"><div id="lf-seek-fill" class="seek-fill"><span class="seek-knob"></span></div></div>
+          <div class="lf-seek-times" aria-hidden="true"><span id="lf-t-cur" class="time">0:00</span><span class="lf-seek-sep">/</span><span id="lf-t-dur" class="time">0:00</span></div>
+        </div>
+        <div class="lf-btns lf-transport">
+          <button id="lf-shuffle" class="icon-btn lf-orb" title="随机播放" aria-label="随机播放" aria-pressed="false"></button>
+          <button id="lf-prev" class="icon-btn lf-orb" title="上一首" aria-label="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
+          <button id="lf-play" class="icon-btn lf-orb play" title="播放/暂停" aria-label="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
+          <button id="lf-next" class="icon-btn lf-orb" title="下一首" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
+          <button id="lf-repeat" class="icon-btn lf-orb" title="循环模式" aria-label="循环模式"></button>
+        </div>
+        <div class="lf-bottom-row">
+          <button id="lf-lyric" class="lf-act on" title="歌词" aria-label="歌词" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16"/><path d="M4 10.5h16"/><path d="M4 15h8.5"/><path d="M18.6 19.8V12.2"/><path d="M18.6 12.2c1.7.3 2.9 1.2 3.5 2.6"/><circle cx="16.1" cy="19.8" r="2.5"/></svg><span>歌词</span></button>
+          <button id="lf-add" class="lf-act" title="加入歌单" aria-label="加入歌单"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/></svg><span>加入歌单</span></button>
+          <button id="lf-download" class="lf-act" title="下载当前曲目" aria-label="下载当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11.5"/><path d="m7.5 11 4.5 4.5L16.5 11"/><path d="M4.5 20h15"/></svg><span>下载</span></button>
+          <button id="lf-share" class="lf-act" title="分享当前曲目" aria-label="分享当前曲目"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2v11.4"/><path d="m7.8 7.4 4.2-4.2 4.2 4.2"/><path d="M5.2 13.6v5.4c0 .9.7 1.6 1.6 1.6h10.4c.9 0 1.6-.7 1.6-1.6v-5.4"/></svg><span>分享</span></button>
+          <button id="lf-queue" class="lf-act" title="播放队列" aria-label="播放队列"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.6" cy="6" r="1.3"/><circle cx="3.6" cy="12" r="1.3"/><circle cx="3.6" cy="18" r="1.3"/></svg><span>队列</span></button>
+          <span class="lf-vol-slot lf-act-wrap">
+            <button id="lf-vol-ico" class="lf-act" title="音量" aria-label="音量" aria-haspopup="dialog" aria-expanded="false" aria-controls="lf-vol-pop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg><span>音量</span></button>
+            <span id="lf-vol-pop" class="lf-vol-pop" role="dialog" aria-label="音量" hidden>
+              <button id="lf-mute" class="lf-mute" title="静音" aria-label="静音" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="m15.5 9.5 5 5M20.5 9.5l-5 5"/></svg></button>
+              <input id="lf-vol" type="range" min="0" max="100" value="80" aria-label="音量大小">
+              <span id="lf-vol-pct" class="lf-vol-pct">80%</span>
             </span>
-          </div>
+          </span>
         </div>
       </div>
-    </div>
 
     <!-- 播放器底栏 -->
     <footer id="player" class="player" hidden>
@@ -179,7 +185,8 @@
       <div class="center">
         <div class="ctrls">
           <button id="np-love" class="icon-btn" title="收藏"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg></button>
-          <button id="btn-mode" class="icon-btn" title="播放模式">⇄</button>
+          <button id="btn-shuffle" class="icon-btn" title="随机播放" aria-pressed="false"></button>
+          <button id="btn-mode" class="icon-btn" title="循环模式">⇄</button>
           <button id="btn-prev" class="icon-btn" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
           <button id="btn-play" class="icon-btn play" title="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
           <button id="btn-next" class="icon-btn" title="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
@@ -224,6 +231,9 @@
     <div class="sfx-foot"><button type="button" id="sfx-reset">恢复原声</button><span>均衡器实时生效，仅影响本机播放</span></div>
   </div>
 
+  <div id="offline-banner" class="offline-banner" hidden>当前离线 · 本地曲库与已下载内容仍可播放</div>
+  <div id="addpl-dialog" class="dialog" hidden><div class="dialog-box"><h3>加入歌单</h3><div id="addpl-list" class="addpl-list"></div><div class="dlg-btns"><button id="addpl-cancel">取消</button><button id="addpl-ok" class="primary">完成</button></div></div></div>
+  <div id="firstrun-dialog" class="dialog" hidden><div class="dialog-box"><h3>欢迎使用古四音乐</h3><p class="dlg-sub">先定三项偏好，之后可在设置里改。</p><div id="firstrun-body"></div><div class="dlg-btns"><button id="firstrun-ok" class="primary">开始听歌</button></div></div></div>
   <div id="toast" class="toast" hidden></div>
   <div id="dialog" class="dialog" hidden><div class="dialog-box"><h3 id="dlg-title"></h3><input id="dlg-input"><p id="dlg-msg" hidden></p><div class="dlg-btns"><button id="dlg-cancel">取消</button><button id="dlg-ok" class="primary">确定</button></div></div></div>
 <div id="tag-dialog" class="dialog" hidden><div class="dialog-box"><h3>编辑标签</h3><div class="tag-form"><label><span>歌名</span><input id="tag-title" maxlength="200"></label><label><span>歌手</span><input id="tag-artist" maxlength="200"></label><label><span>专辑</span><input id="tag-album" maxlength="200"></label><label><span>年份</span><input id="tag-year" maxlength="10" placeholder="如 2024"></label><label><span>音轨号</span><input id="tag-track" maxlength="6" placeholder="如 3"></label></div><p id="tag-msg" class="tag-hint err" hidden></p><p class="tag-hint">留空表示不修改该字段；仅 mp3 支持写入标签</p><div class="dlg-btns"><button id="tag-cancel">取消</button><button id="tag-ok" class="primary">保存</button></div></div></div>

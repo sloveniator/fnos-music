@@ -15,7 +15,7 @@ import {
   loginBlocked, loginFail, loginSuccess, createSession, verifySession, destroySession,
 } from './session'
 import {
-  createPlaylist, renamePlaylist, removePlaylists, addTrackIds, addSharedTracks, removeMusicIds,
+  createPlaylist, renamePlaylist, removePlaylists, addTrackIds, addSharedTracks, addOnlineTracks, removeMusicIds,
   clearPlaylist, toggleLove, toggleLoveOnline, addLoveTrackIds, recordPlayed, recordPlayedOnline, getPlayed, overwritePlaylistOrder, migrateTrackRefs, dropTrackRefs,
   getListDataStable, recordListenEvent,
 } from './playlists'
@@ -27,6 +27,7 @@ import { lyricWithFallback } from '@/online/lyric-fallback'
 import { fmChannels, fmNext, onlineSearchAll } from '@/online'
 import { fmEnabledSources } from '@/online/fm'
 import { findSodaShare, previewSodaShare } from '@/online/share-link'
+import { previewSpotifyPlaylist } from '@/online/spotify-import'
 import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
 import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, onlineInvalidatePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
 import { pipeHttpStream, fetchWholeBuffer } from '@/utils/httpPipe'
@@ -606,6 +607,36 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     try {
       const imported = await importOnlineUrl(raw)
       ok(res, imported)
+    } catch (e) {
+      fail(res, 502, (e as Error).message)
+    }
+    return true
+  }
+  // /web/api/online/import-spotify?url= —— Spotify 公开歌单导入预览（第九轮）：
+  // 读官方 embed 公开清单，逐首在本应用在线源全源搜索匹配，返回可入歌单的在线快照。
+  if (method == 'GET' && p == '/web/api/online/import-spotify') {
+    const raw = url.searchParams.get('url') ?? ''
+    if (!raw || raw.length > 1500) return fail(res, 400, '请粘贴 Spotify 公开歌单链接'), true
+    try {
+      const preview = await previewSpotifyPlaylist(raw)
+      const list: any[] = []
+      const unmatched: string[] = []
+      const queue = preview.tracks.slice()
+      const worker = async () => {
+        while (queue.length) {
+          const t = queue.shift()!
+          try {
+            const r = await onlineSearchAll('song', (t.name + ' ' + t.singer).trim(), 1, 5)
+            const hit: any = (r.list as any[])[0]
+            if (hit) list.push({ ...hit, spotifyName: t.name })
+            else unmatched.push(t.name + (t.singer ? ' · ' + t.singer : ''))
+          } catch { unmatched.push(t.name + (t.singer ? ' · ' + t.singer : '')) }
+        }
+      }
+      await Promise.all([worker(), worker(), worker(), worker(), worker()])
+      const order = new Map(preview.tracks.map((t, i) => [t.name, i]))
+      list.sort((a, b) => (order.get(a.spotifyName) ?? 0) - (order.get(b.spotifyName) ?? 0))
+      ok(res, { name: preview.name, total: preview.tracks.length, matched: list.length, list, unmatched })
     } catch (e) {
       fail(res, 502, (e as Error).message)
     }
@@ -1200,6 +1231,14 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
         }
         ok(res, { added: await addSharedTracks(userName, listId, preview.list) })
       } catch (err: any) { fail(res, 400, err?.message ?? String(err)) }
+      return true
+    }
+    if (Array.isArray(body?.online) && body.online.length) {
+      try {
+        ok(res, { added: await addOnlineTracks(userName, listId, body.online) })
+      } catch (err: any) {
+        fail(res, 400, err?.message ?? String(err))
+      }
       return true
     }
     const trackIds = (Array.isArray(body?.trackIds) ? body.trackIds : []).map(String).slice(0, 500)

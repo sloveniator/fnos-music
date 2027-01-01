@@ -138,6 +138,9 @@ class MainActivity : AppCompatActivity(), Refreshable {
         })
         b.miniPlayer.miniPlay.setOnClickListener { PlaybackManager.playPause() }
         b.miniPlayer.miniNext.setOnClickListener { PlaybackManager.next() }
+        b.miniPlayer.miniQueue.setOnClickListener {
+            startActivity(Intent(this, PlayerActivity::class.java).putExtra("open_queue", true))
+        }
         b.miniPlayer.miniFav.setOnClickListener {
             if (currentSnapshot.hasTrack) {
                 val added = App.db.toggleFavorite(currentSnapshot.trackId)
