@@ -85,17 +85,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 Windows 可直接运行 `tools\build-local.bat`（debug 包）。
 
-**发布签名包（v1.0.50）**：Windows 运行 `tools\build-release-signed.bat`，自动执行单测、release 构建、`zipalign`、apksigner v1/v2/v3 签名与 `apksigner verify` 校验，产出 `out/gusi-music-local-1.0.50-release.apk`。签名凭据位于 `keystore/gusi-release.jks` 与 `keystore/signing.properties`（已被 `.gitignore` 排除，需本地妥善保管；后续升级必须沿用同一 keystore，否则无法覆盖安装）。该包与旧版 debug 签名不同，真机首次升级需先卸载旧版。
+**发布签名包（v1.0.50）**：Windows 运行 `tools\build-release-signed.bat`，自动执行单测、release 构建、`zipalign`、apksigner v1/v2/v3 签名与 `apksigner verify` 校验，产出 `out/gusi-music-local-1.0.51-release.apk`。签名凭据位于 `keystore/gusi-release.jks` 与 `keystore/signing.properties`（已被 `.gitignore` 排除，需本地妥善保管；后续升级必须沿用同一 keystore，否则无法覆盖安装）。该包与旧版 debug 签名不同，真机首次升级需先卸载旧版。
 
 手工校验命令：
 
 ```bash
-"$ANDROID_HOME/build-tools/35.0.0/apksigner.bat" verify --verbose --print-certs out/gusi-music-local-1.0.50-release.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner.bat" verify --verbose --print-certs out/gusi-music-local-1.0.51-release.apk
 ```
 
 | 文件 | 说明 |
 |---|---|
-| `out/gusi-music-local-1.0.50-release.apk` | 发布签名包（v1/v2/v3，推荐分发） |
+| `out/gusi-music-local-1.0.51-release.apk` | 发布签名包（v1/v2/v3，推荐分发） |
 | `app/build/outputs/apk/debug/app-debug.apk` | debug 签名，可直接覆盖旧 debug 版 |
 | `app/build/outputs/apk/release/app-release-unsigned.apk` | 未签名，需自签后安装 |
 

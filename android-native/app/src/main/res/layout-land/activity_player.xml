@@ -31,26 +31,26 @@
                 android:contentDescription="黑胶唱片封面" />
         </FrameLayout>
     </FrameLayout>
-                <!-- v1.0.50 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右，无文字）：
+                <!-- v1.0.50 喜欢/不喜欢两个独立圆形钮（喜欢左、不喜欢右，无文字）：
                      紧贴专辑组合下方 20dp 与专辑成组；横屏不管歌词显隐都在专辑下方显示 -->
                 <LinearLayout android:id="@+id/player_pref_duo"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal" android:orientation="horizontal"
                     android:gravity="center_vertical"
                     android:layout_marginTop="@dimen/space_250">
-                <ImageButton android:id="@+id/player_dislike"
-                    android:layout_width="@dimen/player_pref_btn" android:layout_height="@dimen/player_pref_btn"
-                    android:padding="@dimen/space_175" android:scaleType="fitCenter"
-                    android:background="@drawable/bg_pref_fab" android:elevation="6dp"
-                    android:src="@drawable/ic_heart_slash_off" android:tint="@color/text_main"
-                    android:contentDescription="不喜欢" />
-                <Space android:layout_width="@dimen/space_300" android:layout_height="1dp" />
                 <ImageButton android:id="@+id/player_fav"
                     android:layout_width="@dimen/player_pref_btn" android:layout_height="@dimen/player_pref_btn"
                     android:padding="@dimen/space_175" android:scaleType="fitCenter"
                     android:background="@drawable/bg_pref_fab" android:elevation="6dp"
                     android:src="@drawable/ic_favorite_off" android:tint="@color/text_main"
                     android:contentDescription="@string/my_favorite" />
+                <Space android:layout_width="@dimen/space_300" android:layout_height="1dp" />
+                <ImageButton android:id="@+id/player_dislike"
+                    android:layout_width="@dimen/player_pref_btn" android:layout_height="@dimen/player_pref_btn"
+                    android:padding="@dimen/space_175" android:scaleType="fitCenter"
+                    android:background="@drawable/bg_pref_fab" android:elevation="6dp"
+                    android:src="@drawable/ic_heart_slash_off" android:tint="@color/text_main"
+                    android:contentDescription="不喜欢" />
                 </LinearLayout>
     </LinearLayout>
 
@@ -72,7 +72,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_download_manager" android:tint="@color/text_main"
                 android:contentDescription="下载管理器" />
-            <ImageButton android:id="@+id/player_queue"
+            <ImageButton android:id="@+id/player_queue" android:layout_marginStart="@dimen/space_100"
                 android:layout_width="@dimen/player_header_button" android:layout_height="@dimen/player_header_button"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_nav_playlists" android:tint="@color/text_main"
@@ -142,34 +142,34 @@
                 android:orientation="horizontal" android:gravity="center"
                 android:layout_marginTop="@dimen/space_050">
                 <ImageButton android:id="@+id/player_mode"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/player_control" android:padding="@dimen/space_125"
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:layout_height="@dimen/player_control" android:padding="@dimen/space_125"
                         android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_mode_sequential" android:tint="@color/text_main"
                         android:contentDescription="播放模式" />
                 <ImageButton android:id="@+id/player_prev"
                     android:layout_width="0dp" android:layout_height="@dimen/player_control"
-                    android:layout_weight="1" android:padding="@dimen/space_125"
+                    android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:padding="@dimen/space_125"
                     android:scaleType="fitCenter"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_notif_prev" android:tint="@color/text_main"
                     android:contentDescription="上一首" />
                 <ImageButton android:id="@+id/player_play"
                     android:layout_width="0dp" android:layout_height="@dimen/player_control"
-                    android:layout_weight="1" android:padding="@dimen/space_100"
+                    android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:padding="@dimen/space_100"
                     android:scaleType="fitCenter"
                     android:background="@drawable/bg_circle"
                     android:src="@drawable/ic_notif_play" android:tint="@color/on_accent"
                     android:contentDescription="播放/暂停" />
                 <ImageButton android:id="@+id/player_next"
                     android:layout_width="0dp" android:layout_height="@dimen/player_control"
-                    android:layout_weight="1" android:padding="@dimen/space_125"
+                    android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:padding="@dimen/space_125"
                     android:scaleType="fitCenter"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
                     android:contentDescription="下一首" />
                 <ImageButton android:id="@+id/player_download_song"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_height="@dimen/player_control" android:padding="@dimen/space_125"
+                        android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:layout_height="@dimen/player_control" android:padding="@dimen/space_125"
                         android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_download" android:tint="@color/text_main"

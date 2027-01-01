@@ -30,16 +30,19 @@
         </LinearLayout>
 
         <ImageButton android:id="@+id/mini_fav"
+            android:layout_marginStart="@dimen/space_050"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_favorite_off" android:tint="@color/text_main"
             android:contentDescription="@string/my_favorite" />
         <ImageButton android:id="@+id/mini_play"
+            android:layout_marginStart="@dimen/space_050"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_notif_play" android:tint="@color/text_main"
             android:contentDescription="播放/暂停" />
         <ImageButton android:id="@+id/mini_next"
+            android:layout_marginStart="@dimen/space_050"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_notif_next" android:tint="@color/text_main"

@@ -31,7 +31,7 @@ call gradlew.bat testDebugUnitTest assembleDebug assembleRelease --no-daemon --c
 if errorlevel 1 exit /b 1
 set "UNSIGNED=app\build\outputs\apk\release\app-release-unsigned.apk"
 set "ALIGNED=out\gusi-music-local-1.0.50-aligned.apk"
-set "SIGNED=out\gusi-music-local-1.0.50-release.apk"
+set "SIGNED=out\gusi-music-local-1.0.51-release.apk"
 "%TOOLS%\zipalign.exe" -p -f 4 "%UNSIGNED%" "%ALIGNED%"
 if errorlevel 1 exit /b 1
 call "%TOOLS%\apksigner.bat" sign --ks "%STORE_FILE%" --ks-key-alias "%KEY_ALIAS%" --ks-pass "pass:%STORE_PASS%" --key-pass "pass:%KEY_PASS%" --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true "%ALIGNED%"

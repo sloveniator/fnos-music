@@ -107,7 +107,7 @@ class PlayerActivity : AppCompatActivity() {
                 render(s)
             } else Ui.toast(this, "暂无可评价的曲目")
         }
-        // v1.0.50 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右）：紧贴专辑下方，显隐按形态规则
+        // v1.0.50 喜欢/不喜欢两个独立圆形钮（喜欢左、不喜欢右）：紧贴专辑下方，显隐按形态规则
         b.playerQueue.setOnClickListener { showQueue() }
         // v1.0.49 音效移入设置页「播放与交互」，顶栏原音效位改歌词切换钮
         // v1.0.50 默认值按形态：竖屏默认显示专辑+双钮，横屏默认显示歌词列；

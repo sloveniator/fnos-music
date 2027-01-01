@@ -4723,7 +4723,7 @@ body {
    ① 音效移入设置页「播放偏好」，迷你/全屏播放界面不再有音效钮；
       全屏左组原音效位改为歌词切换钮，传输行左右平衡不变。
    ② 喜欢/不喜欢拆开胶囊，两个独立圆形玻璃钮（60px，好点击），
-      仅封面模式（不显示歌词）时在封面组合下方正中对称出现（不喜欢左、喜欢右）；
+      仅封面模式（不显示歌词）时在封面组合下方正中对称出现（喜欢左、不喜欢右）；
       歌词模式隐藏不占位不拦截。封面模式舞台单列、封面组合居中放大。
    ③ 唱片中心封面直径 48%→65%，黑胶沟槽外圈+高光+轴孔保留。 */
 
@@ -4862,3 +4862,16 @@ body {
   .lyric-full .lf-disc-wrap, .lyric-full .lf-body { animation: none; }
 }
 /* ==== GUSI_V1060_PLAYER_R5_END ==== */
+
+/* ==== GUSI_V1061_PLAYER_R6_BEGIN ====
+   第六轮：喜欢左/不喜欢右（顺序在 index.html）；底部面板按钮间距拉开
+   （Atlassian 8px 阶梯：左组 8→24、居中三键 10→20、音量组 8→12；
+    窄屏左组 6→16、三键 8→16），左右镜像平衡与面板尺寸不变。 */
+.lyric-full .lf-panel .lf-side { gap: 24px; }
+.lyric-full .lf-panel .lf-transport { gap: 20px; }
+.lyric-full .lf-panel .vol-wrap { gap: 12px; }
+@media (max-width: 680px) {
+  .lyric-full .lf-panel .lf-side { gap: 16px; }
+  .lyric-full .lf-panel .lf-transport { gap: 16px; }
+}
+/* ==== GUSI_V1061_PLAYER_R6_END ==== */

@@ -15,9 +15,9 @@ class V1061ContractTest {
         val html = root("ui/app/index.html")
         val css = root("ui/app/assets/app.css")
         val js = root("ui/app/assets/app.js")
-        assertTrue("双圆钮在专辑组合内、面板外，不喜欢左喜欢右",
+        assertTrue("双圆钮在专辑组合内、面板外，喜欢左不喜欢右",
             html.contains("lf-pref-duo") &&
-                html.indexOf("id=\"lf-dislike\"") < html.indexOf("id=\"lf-love\"") &&
+                html.indexOf("id=\"lf-love\"") < html.indexOf("id=\"lf-dislike\"") &&
                 html.indexOf("lf-pref-duo") < html.indexOf("<div class=\"lf-panel\">"))
         assertTrue("第五轮 CSS 层：宽屏双钮常显、窄屏专辑歌词二选一、双钮贴专辑 20px",
             css.contains("GUSI_V1060_PLAYER_R5_BEGIN") &&
@@ -29,7 +29,7 @@ class V1061ContractTest {
                 js.contains("lfWide") && js.contains("gusi_lf_lyrics") &&
                 js.contains("addEventListener('resize'") &&
                 js.contains("显示专辑") && js.contains("隐藏歌词"))
-        assertTrue("SW 缓存 gusi-v37", root("ui/app/sw.js").contains("gusi-v37"))
+        assertTrue("SW 缓存 gusi-v38", root("ui/app/sw.js").contains("gusi-v38"))
     }
 
     @Test
@@ -41,7 +41,7 @@ class V1061ContractTest {
                 xml.contains("player_cover_wrap") && xml.contains("player_pref_duo") &&
                     xml.contains("android:layout_marginTop=\"@dimen/space_250\"") &&
                     xml.indexOf("player_pref_duo") < xml.indexOf("player_panel") &&
-                    xml.indexOf("player_dislike") < xml.indexOf("player_fav"))
+                    xml.indexOf("player_fav") < xml.indexOf("player_dislike"))
         }
         assertTrue("竖屏默认歌词 gone（默认专辑+双钮）",
             port.contains("player_lyrics_wrap") &&
@@ -57,6 +57,6 @@ class V1061ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 51") && gradle.contains("versionName = \"1.0.50\""))
+        assertTrue(gradle.contains("versionCode = 52") && gradle.contains("versionName = \"1.0.50\""))
     }
 }

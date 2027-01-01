@@ -17,7 +17,7 @@ class V1059ContractTest {
         val css = root("ui/app/assets/app.css")
         val js = root("ui/app/assets/app.js")
         assertFalse("模式/音效/音量无文字标签", html.contains("lf-btn-label") || js.contains("lf-btn-label"))
-        assertTrue("喜欢/不喜欢双圆钮（不喜欢左、喜欢右、无文字）",
+        assertTrue("喜欢/不喜欢双圆钮（喜欢左、不喜欢右、无文字）",
             html.contains("lf-pref-duo") && html.contains("lf-slash") &&
                 !html.contains("lf-pref-label") && !html.contains("lf-pref-pair") &&
                 html.indexOf("id=\"lf-dislike\"") < html.indexOf("id=\"lf-love\"") &&
@@ -48,9 +48,9 @@ class V1059ContractTest {
         assertTrue("随机切歌 const step 修复为 let",
             js.contains("let step = Math.floor(Math.random() * remaining)") &&
                 !js.contains("const step = Math.floor(Math.random() * remaining)"))
-        assertTrue("Service Worker 缓存 gusi-v37 + 预缓存补齐动效/shader",
+        assertTrue("Service Worker 缓存 gusi-v38 + 预缓存补齐动效/shader",
             root("ui/app/sw.js").let {
-                it.contains("gusi-v37") && it.contains("gushi-motion.js") &&
+                it.contains("gusi-v38") && it.contains("gushi-motion.js") &&
                     it.contains("paper-shaders/shaders/mesh-gradient.js")
             })
     }
@@ -85,6 +85,6 @@ class V1059ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 51") && gradle.contains("versionName = \"1.0.50\""))
+        assertTrue(gradle.contains("versionCode = 52") && gradle.contains("versionName = \"1.0.50\""))
     }
 }
