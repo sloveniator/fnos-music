@@ -326,3 +326,6 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
   迷你栏高 98->108（移动92->102）；宽度保持 r30 限宽居中，核心五槽/···
   不变。Android 全屏波形 30->44dp、迷你 mini_progress_height 各档+8dp。
   版本网页 v1.0.86/SW gusi-v63、Android 1.0.75(code76)。
+
+## 第三十二轮（v1.0.87）：下载卡移账号区上方
+- 用户纠正 r31：下载客户端不要放最底下，放在账号区上方。DOM 下载卡移到 side-foot 之前，下载卡 margin-top:auto 推底部组、账号区紧随贴底，下对齐不变。

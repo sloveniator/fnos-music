@@ -7976,3 +7976,8 @@ h2.page.home-page::before,.foryou-slot .row-head h3::before{
     height:40px;-webkit-mask-size:180px 40px;mask-size:180px 40px}
   #lf-seek .seek-knob{height:32px}
 }
+
+/* GUSI_V1087_R32 第三十二轮微调：下载卡账号区上方（用户纠正）
+   底部组下对齐不变：下载卡 margin-top:auto 推底组，账号区紧随其下贴底。 */
+.sidebar .side-app-dl{margin-top:auto;margin-bottom:0}
+.sidebar .side-foot{margin-top:10px}
