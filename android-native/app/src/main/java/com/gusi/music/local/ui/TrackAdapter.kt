@@ -45,6 +45,11 @@ class TrackAdapter(
         val selectMode = selectionHost?.selectionEnabled == true
         val selected = selectMode && selectionHost?.selectedIds?.contains(t.id) == true
         val playing = t.id == currentId
+        // 第七轮唱片内页曲目表：等宽序号（01 起），正在播放时序号随标题走强调色
+        b.songIndex.text = "%02d".format(position + 1)
+        b.songIndex.setTextColor(
+            Skin.resolve(b.root.context, if (playing) R.color.accent else R.color.muted)
+        )
         b.songTitle.text = t.displayTitle
         b.songTitle.setTextColor(
             Skin.resolve(b.root.context, if (playing) R.color.accent else R.color.text_main)

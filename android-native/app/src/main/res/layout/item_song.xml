@@ -3,9 +3,15 @@
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:minHeight="@dimen/row_height"
     android:orientation="horizontal" android:gravity="center_vertical"
-    android:paddingStart="@dimen/space_125" android:paddingEnd="@dimen/space_075"
+    android:paddingStart="@dimen/space_100" android:paddingEnd="@dimen/space_075"
     android:paddingTop="@dimen/space_075" android:paddingBottom="@dimen/space_075"
     android:background="?attr/selectableItemBackground">
+
+    <!-- 第七轮唱片内页曲目表：等宽序号列 -->
+    <TextView android:id="@+id/song_index"
+        android:layout_width="@dimen/song_index_width" android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical" android:gravity="center"
+        style="@style/TextAppearance.Gusi.Index" android:maxLines="1" />
 
     <!-- 固定槽位：普通态圆形封面 / 选择态复选框，切换模式不发生横向跳动 -->
     <FrameLayout android:layout_width="@dimen/song_check_slot"
@@ -39,7 +45,7 @@
 
     <TextView android:id="@+id/song_dur" android:layout_width="@dimen/song_dur_width"
         android:layout_height="wrap_content" android:textColor="@color/muted"
-        android:textSize="@dimen/text_sub" android:gravity="end"
+        android:fontFamily="monospace" android:textSize="@dimen/text_sub" android:gravity="end"
         android:maxLines="1" android:ellipsize="end" />
 
     <ImageButton android:id="@+id/song_more"

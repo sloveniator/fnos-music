@@ -7,7 +7,7 @@
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="@dimen/mini_player_height"
         android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="@dimen/space_150" android:paddingEnd="@dimen/space_100">
+        android:paddingStart="@dimen/space_200" android:paddingEnd="@dimen/space_050">
 
         <ImageView
             android:id="@+id/mini_cover"
@@ -18,10 +18,10 @@
         <LinearLayout
             android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:orientation="vertical"
-            android:paddingStart="@dimen/space_125" android:paddingEnd="@dimen/space_075">
+            android:paddingStart="@dimen/space_150" android:paddingEnd="@dimen/space_050">
             <TextView android:id="@+id/mini_title"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textColor="@color/text_main" android:textSize="@dimen/text_section" android:textStyle="bold"
+                android:fontFamily="serif" android:textColor="@color/text_main" android:textSize="@dimen/text_section" android:textStyle="bold"
                 android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/mini_artist"
                 android:layout_width="match_parent" android:layout_height="wrap_content"

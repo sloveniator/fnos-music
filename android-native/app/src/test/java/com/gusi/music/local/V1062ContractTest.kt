@@ -23,7 +23,7 @@ class V1062ContractTest {
                 css.contains(".lyric-full .lf-panel .vol-wrap { gap: 12px; }") &&
                 css.contains(".lyric-full .lf-panel .lf-side { gap: 16px; }") &&
                 css.contains(".lyric-full .lf-panel .lf-transport { gap: 16px; }"))
-        assertTrue("SW 缓存 gusi-v38", root("ui/app/sw.js").contains("gusi-v38"))
+        assertTrue("SW 缓存 gusi-v39", root("ui/app/sw.js").contains("gusi-v39"))
     }
 
     @Test
@@ -33,9 +33,9 @@ class V1062ContractTest {
         for ((name, xml) in listOf("竖屏" to port, "横屏" to land)) {
             assertTrue("$name 双圆钮喜欢左、不喜欢右",
                 xml.indexOf("player_fav") < xml.indexOf("player_dislike"))
-            assertTrue("$name 传输行五槽水平边距 + 顶栏队列间隔",
-                xml.split("android:layout_marginStart=\"@dimen/space_050\"").size - 1 >= 5 &&
-                    xml.contains("android:id=\"@+id/player_queue\" android:layout_marginStart=\"@dimen/space_100\""))
+            assertTrue("$name 传输行七槽等宽镜像（第七轮取代五槽边距）",
+                xml.split("android:layout_weight=\"1\"").size - 1 >= 7 &&
+                    xml.contains("player_queue"))
         }
         val mini = main("res/layout/view_mini_player.xml")
         assertTrue("迷你播放三钮间隔",
@@ -45,6 +45,6 @@ class V1062ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 52") && gradle.contains("versionName = \"1.0.51\""))
+        assertTrue(gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.52\""))
     }
 }

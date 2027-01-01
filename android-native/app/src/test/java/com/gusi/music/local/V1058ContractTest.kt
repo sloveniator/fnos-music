@@ -51,7 +51,7 @@ class V1058ContractTest {
                 !html.contains("lf-btn-label") && !js.contains("lf-btn-label"))
         assertTrue("顺序图标为三行右箭头，与单曲闭环/随机交叉形态区分",
             js.contains("M4 6h11M13 3l3 3-3 3") && js.contains("SVG_LOOP") && js.contains("SVG_SHUFFLE"))
-        assertTrue("Service Worker 缓存递增至 gusi-v38", root("ui/app/sw.js").contains("gusi-v38"))
+        assertTrue("Service Worker 缓存递增至 gusi-v39", root("ui/app/sw.js").contains("gusi-v39"))
     }
 
     @Test
@@ -82,6 +82,6 @@ class V1058ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 52") && gradle.contains("versionName = \"1.0.50\""))
+        assertTrue(gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.50\""))
     }
 }

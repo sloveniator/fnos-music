@@ -29,7 +29,7 @@ class V1061ContractTest {
                 js.contains("lfWide") && js.contains("gusi_lf_lyrics") &&
                 js.contains("addEventListener('resize'") &&
                 js.contains("显示专辑") && js.contains("隐藏歌词"))
-        assertTrue("SW 缓存 gusi-v38", root("ui/app/sw.js").contains("gusi-v38"))
+        assertTrue("SW 缓存 gusi-v39", root("ui/app/sw.js").contains("gusi-v39"))
     }
 
     @Test
@@ -57,6 +57,6 @@ class V1061ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 52") && gradle.contains("versionName = \"1.0.50\""))
+        assertTrue(gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.50\""))
     }
 }

@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 深色主题（Apple 深色系统层级 + 黑胶暖金默认皮肤）：保持中性炭灰与低饱和对比度 -->
-    <color name="bg">#FF101214</color>
-    <color name="bg_elevated">#FF16191D</color>
-    <color name="card">#FF1C1F24</color>
-    <color name="card2">#FF23272D</color>
-    <color name="line">#FF2F343B</color>
-    <color name="separator">#FF3A4048</color>
-    <color name="separator_soft">#FF2A2F36</color>
-    <color name="fill">#FF2A2F36</color>
-    <color name="fill_strong">#FF363C44</color>
-    <color name="glass">#E61C1F24</color>
+    <!-- 深色主题（深夜唱片店暖炭表面 + 黑胶暖金默认皮肤）：保持中性炭灰与低饱和对比度 -->
+    <color name="bg">#FF121110</color>
+    <color name="bg_elevated">#FF171514</color>
+    <color name="card">#FF1E1C1A</color>
+    <color name="card2">#FF272320</color>
+    <color name="line">#FF37312C</color>
+    <color name="separator">#FF443D35</color>
+    <color name="separator_soft">#FF2C2824</color>
+    <color name="fill">#FF2C2824</color>
+    <color name="fill_strong">#FF3E3831</color>
+    <color name="glass">#E61E1C1A</color>
     <color name="on_accent">#FF14100A</color>
-    <color name="text_main">#FFF2F4F7</color>
-    <color name="muted">#FFA2AAB6</color>
+    <color name="text_main">#FFF5F1EA</color>
+    <color name="muted">#FFABA39A</color>
     <!-- 默认皮肤黑胶暖金（其余 5 款见下方 GUSI_SKINS_V1045 色阶） -->
     <color name="accent">#FFC08D46</color>
     <color name="accent2">#FFC8875A</color>
@@ -27,7 +27,7 @@
     <color name="ok">#FF5FBF99</color>
     <!-- 低饱和中性过渡，仅用于氛围背景与封面占位 -->
     <color name="hero_start">#FF2A1901</color>
-    <color name="hero_end">#FF262B33</color>
+    <color name="hero_end">#FF2A2521</color>
     <color name="cover_placeholder_a">#FF2C3338</color>
     <color name="cover_placeholder_b">#FF1F2429</color>
     <color name="row_selected">#FF3D2603</color>

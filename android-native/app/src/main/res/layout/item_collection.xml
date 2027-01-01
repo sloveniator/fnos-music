@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="@dimen/collection_width" android:layout_height="wrap_content"
-    android:orientation="vertical" android:padding="@dimen/space_100"
-    android:layout_marginEnd="@dimen/space_125" android:background="@drawable/bg_card">
+    android:orientation="vertical" android:padding="@dimen/space_150"
+    android:layout_marginEnd="@dimen/space_100" android:background="@drawable/bg_card">
 
     <com.gusi.music.local.ui.SquareImageView android:id="@+id/collection_cover"
         android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -11,8 +11,8 @@
         android:contentDescription="歌单封面" />
     <TextView android:id="@+id/collection_title"
         android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:textColor="@color/text_main" android:textSize="@dimen/text_row" android:textStyle="bold"
-        android:maxLines="1" android:ellipsize="end" android:layout_marginTop="7dp" />
+        android:textColor="@color/text_main" android:fontFamily="serif" android:textSize="@dimen/text_row" android:textStyle="bold"
+        android:maxLines="1" android:ellipsize="end" android:layout_marginTop="@dimen/space_100" />
     <TextView android:id="@+id/collection_sub"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textColor="@color/muted" android:textSize="@dimen/text_sub"

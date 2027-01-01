@@ -8,19 +8,19 @@
         android:orientation="vertical" android:padding="@dimen/space_250">
         <TextView android:id="@+id/queue_title" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:text="播放队列"
-            android:textColor="@color/text_main" android:textSize="@dimen/text_title" android:textStyle="bold" />
+            android:fontFamily="serif" android:textColor="@color/text_main" android:textSize="@dimen/text_title" android:textStyle="bold" />
         <TextView android:id="@+id/queue_sub" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="@dimen/space_050"
             android:text="点击曲目立即切换" android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
     </LinearLayout>
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/line" />
+    <View android:layout_width="match_parent" android:layout_height="@dimen/groove_height" android:background="@drawable/bg_groove_divider" />
 
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/queue_list"
         android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:clipToPadding="false" android:padding="@dimen/space_150" android:scrollbars="vertical" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/line" />
+    <View android:layout_width="match_parent" android:layout_height="@dimen/groove_height" android:background="@drawable/bg_groove_divider" />
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="end" android:padding="@dimen/space_150">

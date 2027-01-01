@@ -72,7 +72,7 @@ class SettingsFragment : Fragment(), Refreshable {
     /** 统一 24dp 圆形图标徽标 + 14dp 完整图案（与 14sp 行标题字号等大）。 */
     private fun iconBadge(iconRes: Int, tint: Int, violet: Boolean = false, size: Int = BADGE_DP): LinearLayout =
         LinearLayout(requireContext()).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(14) }
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)).apply { marginEnd = dp(12) }
             setBackgroundResource(if (violet) R.drawable.bg_setting_icon_violet else R.drawable.bg_setting_icon)
             gravity = Gravity.CENTER
             addView(iconView(iconRes, tint, ICON_DP))
@@ -87,7 +87,7 @@ class SettingsFragment : Fragment(), Refreshable {
     /** 行间距只存在于相邻行之间，避免卡片末行叠加额外下边距。 */
     private fun rowParams(box: LinearLayout) = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-    ).apply { topMargin = if (box.childCount > 1) 8 else 0 } // 8dp = space.100
+    ).apply { topMargin = if (box.childCount > 1) dp(8) else 0 } // 8dp = space.100
 
     private fun titleBlock(label: String, sub: String = ""): LinearLayout =
         LinearLayout(requireContext()).apply {
@@ -114,7 +114,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundResource(R.drawable.bg_setting_action)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -140,14 +140,14 @@ class SettingsFragment : Fragment(), Refreshable {
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), 0, 0, dp(10))
+                setPadding(dp(2), 0, 0, dp(8))
                 addView(iconBadge(iconRes, R.color.accent, violet))
                 addView(TextView(context).apply {
                     text = title
                     setTextColor(color(R.color.text_main))
                     textSize = TEXT_SECTION
                     TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_section))
-                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
                 })
             })
         }
@@ -165,7 +165,7 @@ class SettingsFragment : Fragment(), Refreshable {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutParams = rowParams(box)
-        setPadding(dp(8), dp(9), dp(8), dp(9))
+        setPadding(dp(8), dp(8), dp(8), dp(8))
         setBackgroundResource(R.drawable.bg_setting_tile)
         isClickable = true
         isFocusable = true
@@ -191,7 +191,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = rowParams(box)
-            setPadding(dp(8), dp(9), dp(10), dp(9))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setBackgroundResource(R.drawable.bg_setting_row)
             addView(iconBadge(iconRes, R.color.text_main))
             addView(titleBlock(label, sub))
@@ -219,7 +219,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = rowParams(box)
-            setPadding(dp(8), dp(8), dp(10), dp(8))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setBackgroundResource(R.drawable.bg_setting_static)
             addView(iconBadge(iconRes, R.color.muted))
             addView(TextView(context).apply {
@@ -265,21 +265,21 @@ class SettingsFragment : Fragment(), Refreshable {
         card.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), 0, 0, dp(10))
+            setPadding(dp(2), 0, 0, dp(8))
             addView(iconBadge(R.drawable.ic_set_account, R.color.accent, violet = true))
             addView(TextView(context).apply {
                 text = "账号与个性化"
                 setTextColor(color(R.color.text_main))
                 textSize = TEXT_SECTION
                 TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_section))
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
             })
         })
         card.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = rowParams(card)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setBackgroundResource(R.drawable.bg_setting_static)
             addView(iconBadge(R.drawable.ic_set_account, if (signedIn) R.color.accent else R.color.muted, violet = signedIn))
             addView(LinearLayout(context).apply {
@@ -298,7 +298,7 @@ class SettingsFragment : Fragment(), Refreshable {
                     textSize = TEXT_SUB
                     TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_sub))
                     setTextColor(color(R.color.muted))
-                    setPadding(0, dp(2), 0, 0)
+                    setPadding(0, dp(4), 0, 0)
                 })
             })
             addView(TextView(context).apply {
@@ -317,7 +317,7 @@ class SettingsFragment : Fragment(), Refreshable {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             layoutParams = rowParams(card)
-            setPadding(dp(4), dp(12), dp(4), dp(12))
+            setPadding(dp(4), dp(16), dp(4), dp(16))
             setBackgroundResource(R.drawable.bg_setting_row)
             val stats = listOf("喜欢" to liked, "不喜欢" to disliked, "偏好标签" to tags)
             stats.forEachIndexed { index, (label, value) ->
@@ -328,14 +328,15 @@ class SettingsFragment : Fragment(), Refreshable {
                     addView(TextView(context).apply {
                         text = value.toString()
                         textSize = TEXT_PAGE
-                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        typeface = android.graphics.Typeface.create(
+                            android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
                         setTextColor(if (index == 0) Skin.resolve(context, R.color.accent) else color(R.color.text_main))
                     })
                     addView(TextView(context).apply {
                         text = label
                         textSize = TEXT_SUB
                         setTextColor(color(R.color.muted))
-                        setPadding(0, dp(2), 0, 0)
+                        setPadding(0, dp(4), 0, 0)
                     })
                 })
                 if (index < stats.size - 1) {
@@ -427,20 +428,20 @@ class SettingsFragment : Fragment(), Refreshable {
 
         b.settingsRoot.addView(LinearLayout(requireContext()).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), 0, 0, dp(14))
+            setPadding(dp(2), 0, 0, dp(16))
             addView(TextView(context).apply {
                 text = "设置"
                 setTextColor(color(R.color.text_main))
                 textSize = TEXT_PAGE
                 TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_page))
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
             })
             addView(TextView(context).apply {
                 text = "外观 · 曲库 · 在线数据源 · 播放偏好"
                 textSize = TEXT_SUB
                 TextViewCompat.setLineHeight(this, resources.getDimensionPixelSize(R.dimen.line_sub))
                 setTextColor(color(R.color.muted))
-                setPadding(0, dp(2), 0, 0)
+                setPadding(0, dp(4), 0, 0)
             })
         })
         val aid = App.db.activeAccountId()
@@ -536,7 +537,7 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.51")
+                .setMessage("古四音乐 v1.0.52")
                 .setPositiveButton("确定", null)
                 .show()
         }
@@ -577,7 +578,7 @@ class SettingsFragment : Fragment(), Refreshable {
             setPadding(dp(4), 0, dp(4), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 8 }
+            ).apply { topMargin = dp(8) }
             addView(actionButton("管理数据源", R.drawable.ic_set_source) {
                 startActivity(Intent(requireContext(), SourceManagerActivity::class.java))
             })
@@ -594,7 +595,7 @@ class SettingsFragment : Fragment(), Refreshable {
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = 10 }
+                ).apply { marginStart = dp(8) }
             })
         })
         box.addView(TextView(requireContext()).apply {
@@ -604,7 +605,7 @@ class SettingsFragment : Fragment(), Refreshable {
             setPadding(dp(4), 0, dp(4), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 8 }
+            ).apply { topMargin = dp(8) }
             maxLines = 2
         })
         b.settingsRoot.addView(box)

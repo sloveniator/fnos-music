@@ -74,8 +74,16 @@ class PlayerActivity : AppCompatActivity() {
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
         listOf(b.playerMode, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
-            b.playerDownloadSong, b.playerLyricToggle, b.playerDownload, b.playerQueue)
+            b.playerDownloadSong, b.playerLyricToggle, b.playerDownload, b.playerQueue, b.playerBack)
             .forEach { Motion.pressable(it) }
+        // 第七轮顶栏真平衡：左返回 / 中眉题 / 右下载管理（歌词、队列已移入底部 7 槽）
+        b.playerBack.setOnClickListener { finish() }
+        // 7 槽等宽镜像：槽框（weight=1 × 56dp）为触控区，点击转发给槽内圆钮，
+        // 窄屏单槽宽不足 48dp 时仍有整槽命中；无障碍仍聚焦圆钮本身（槽框 importantForAccessibility=no）
+        for (i in 0 until b.playerTransportRow.childCount) {
+            val slot = b.playerTransportRow.getChildAt(i) as? ViewGroup ?: continue
+            slot.setOnClickListener { slot.getChildAt(0)?.performClick() }
+        }
         b.playerPrev.setOnClickListener { PlaybackManager.prev() }
         b.playerNext.setOnClickListener { PlaybackManager.next() }
         b.playerMode.setOnClickListener {
@@ -109,7 +117,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         // v1.0.50 喜欢/不喜欢两个独立圆形钮（喜欢左、不喜欢右）：紧贴专辑下方，显隐按形态规则
         b.playerQueue.setOnClickListener { showQueue() }
-        // v1.0.49 音效移入设置页「播放与交互」，顶栏原音效位改歌词切换钮
+        // v1.0.49 音效移入设置页「播放与交互」；第七轮歌词切换钮移入底部 7 槽第 2 槽（与下载镜像）
         // v1.0.50 默认值按形态：竖屏默认显示专辑+双钮，横屏默认显示歌词列；
         // 已手动切换过的持久化状态优先，旋转/形态变化时 applyLyricsMode 按新形态重算显隐。
         val storedLyrics = App.db.getSetting("player_show_lyrics", "")
@@ -121,7 +129,7 @@ class PlayerActivity : AppCompatActivity() {
             applyLyricsMode(animate = true)
         }
         applyLyricsMode(animate = false)
-        // 右上角为下载管理器入口；单曲下载在底部控制栏，喜欢/不喜欢在歌名下方偏好组，职责不混用。
+        // 右上角为下载管理器入口；单曲下载在底部 7 槽第 6 槽，队列第 7 槽，职责不混用。
         b.playerDownload.setOnClickListener { startActivity(Intent(this, DownloadManagerActivity::class.java)) }
         b.playerDownloadSong.setOnClickListener { downloadCurrent() }
         b.playerSeek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
@@ -164,7 +172,7 @@ class PlayerActivity : AppCompatActivity() {
             repeatCount = ObjectAnimator.INFINITE
             interpolator = LinearInterpolator()
         }
-        // 面板入场：唱片 → 曲目行 → 进度行 → 传输行依次上滑淡入 stagger（30-60ms 递减间隔）
+        // 入场：唱片 → 左上角曲名行 → 进度行 → 传输行依次上滑淡入 stagger（30-60ms 递减间隔）
         Motion.staggerEnter(listOf(b.playerSleeve, b.playerDisc, b.playerPrefDuo, b.playerTrackRow, b.playerSeekRow, b.playerTransportRow))
         PlaybackManager.addListener(listener)
     }
@@ -269,8 +277,12 @@ class PlayerActivity : AppCompatActivity() {
             else -> ""
         }
         val rateTag = if (s.rate in 0.1f..3f && s.rate != 1f) " · ${s.rate}x" else ""
-        b.playerSub.text = listOf(s.artist, s.album, kind.ifBlank { null }, rateTag.ifBlank { null })
+        // 第七轮左上角三行：曲名 / 歌手 / 专辑小字（来源与倍速并入专辑行，空行不占位）
+        b.playerSub.text = s.artist
+        b.playerSub.visibility = if (s.artist.isBlank()) View.GONE else View.VISIBLE
+        b.playerAlbum.text = listOf(s.album, kind.ifBlank { null }, rateTag.ifBlank { null })
             .filter { !it.isNullOrBlank() }.joinToString(" · ")
+        b.playerAlbum.visibility = if (b.playerAlbum.text.isBlank()) View.GONE else View.VISIBLE
         b.playerPlay.setImageResource(if (s.playing) R.drawable.ic_notif_pause else R.drawable.ic_notif_play)
         if (s.playing) {
             if (vinylAnimator?.isPaused == true) vinylAnimator?.resume()
@@ -386,6 +398,7 @@ class PlayerActivity : AppCompatActivity() {
                     textSize = resources.getDimension(R.dimen.text_body) / resources.displayMetrics.scaledDensity
                     setPadding(pad, pad / 2, pad, pad / 2)
                     minimumHeight = (52 * resources.displayMetrics.density).toInt()
+                    typeface = android.graphics.Typeface.MONOSPACE
                     gravity = Gravity.CENTER_VERTICAL
                     layoutParams = RecyclerView.LayoutParams(
                         RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT
@@ -396,7 +409,7 @@ class PlayerActivity : AppCompatActivity() {
                 val t = items[position]
                 val active = t.id == s.trackId
                 holder.text.text = if (active) "▶  ${t.displayTitle} — ${t.displayArtist}"
-                else "${position + 1}. ${t.displayTitle} — ${t.displayArtist}"
+                else "%02d  ${t.displayTitle} — ${t.displayArtist}".format(position + 1)
                 holder.text.setTextColor(Skin.resolve(holder.text.context, if (active) R.color.accent else R.color.text_main))
                 holder.text.setOnClickListener {
                     PlaybackManager.playTrack(t.id)

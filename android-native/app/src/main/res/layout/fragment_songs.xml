@@ -10,7 +10,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_weight="1" android:minWidth="0dp"
             android:text="@string/tab_songs" android:maxLines="1" android:ellipsize="end"
-            android:textColor="@color/text_main" android:textSize="@dimen/text_page" android:textStyle="bold" />
+            android:fontFamily="serif" android:textColor="@color/text_main" android:textSize="@dimen/text_page" android:textStyle="bold" />
         <TextView android:id="@+id/songs_select"
             android:layout_width="wrap_content" android:layout_height="36dp"
             android:gravity="center" android:paddingStart="@dimen/space_125" android:paddingEnd="@dimen/space_125"
@@ -28,6 +28,10 @@
             android:src="@android:drawable/ic_menu_search" android:padding="@dimen/space_125"
             android:tint="@color/muted" android:contentDescription="搜索" />
     </LinearLayout>
+
+    <View android:layout_width="match_parent" android:layout_height="@dimen/groove_height"
+        android:layout_marginStart="@dimen/page_padding" android:layout_marginEnd="@dimen/page_padding"
+        android:background="@drawable/bg_groove_divider" />
 
     <LinearLayout android:id="@+id/songs_select_bar" android:layout_width="match_parent"
         android:layout_height="48dp" android:orientation="horizontal"

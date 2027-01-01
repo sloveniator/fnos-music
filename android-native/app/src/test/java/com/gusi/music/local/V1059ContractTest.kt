@@ -48,9 +48,9 @@ class V1059ContractTest {
         assertTrue("随机切歌 const step 修复为 let",
             js.contains("let step = Math.floor(Math.random() * remaining)") &&
                 !js.contains("const step = Math.floor(Math.random() * remaining)"))
-        assertTrue("Service Worker 缓存 gusi-v38 + 预缓存补齐动效/shader",
+        assertTrue("Service Worker 缓存 gusi-v39 + 预缓存补齐动效/shader",
             root("ui/app/sw.js").let {
-                it.contains("gusi-v38") && it.contains("gushi-motion.js") &&
+                it.contains("gusi-v39") && it.contains("gushi-motion.js") &&
                     it.contains("paper-shaders/shaders/mesh-gradient.js")
             })
     }
@@ -85,6 +85,6 @@ class V1059ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 52") && gradle.contains("versionName = \"1.0.50\""))
+        assertTrue(gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.50\""))
     }
 }

@@ -7,30 +7,50 @@
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingStart="@dimen/player_padding" android:paddingEnd="@dimen/player_padding"
+        android:paddingStart="@dimen/space_100" android:paddingEnd="@dimen/space_100"
         android:paddingTop="@dimen/space_100">
 
+        <!-- 第七轮顶栏去重后真平衡：返回 / 正在播放眉题 / 下载管理（歌词与队列已移入底部 7 槽） -->
         <LinearLayout android:layout_width="match_parent" android:layout_height="@dimen/player_top_bar_height"
             android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageButton android:id="@+id/player_lyric_toggle"
+            <ImageButton android:id="@+id/player_back"
                 android:layout_width="@dimen/player_header_button" android:layout_height="@dimen/player_header_button"
+                android:padding="@dimen/space_150" android:scaleType="fitCenter"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_lyrics" android:tint="@color/text_main"
-                android:contentDescription="隐藏歌词" />
+                android:src="@drawable/ic_player_back" android:tint="@color/text_main"
+                android:contentDescription="返回" />
             <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                android:layout_weight="1" android:layout_gravity="bottom|center_horizontal"
-                android:gravity="center_horizontal" android:text="正在播放" android:textColor="@color/muted" android:textSize="@dimen/text_body" />
+                android:layout_weight="1" android:gravity="center" android:text="正在播放"
+                style="@style/TextAppearance.Gusi.Eyebrow" />
             <ImageButton android:id="@+id/player_download"
                 android:layout_width="@dimen/player_header_button" android:layout_height="@dimen/player_header_button"
+                android:padding="@dimen/space_150" android:scaleType="fitCenter"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@drawable/ic_download_manager" android:tint="@color/text_main"
                 android:contentDescription="下载管理器" />
-            <ImageButton android:id="@+id/player_queue" android:layout_marginStart="@dimen/space_100"
-                android:layout_width="@dimen/player_header_button" android:layout_height="@dimen/player_header_button"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_nav_playlists" android:tint="@color/text_main"
-                android:contentDescription="播放队列" />
         </LinearLayout>
+
+        <!-- 第七轮曲名移左上角：顶栏下方左对齐三行层级（曲名衬线大字/歌手/专辑小字），面板只剩进度+传输 -->
+        <LinearLayout android:id="@+id/player_track_row"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:layout_marginStart="@dimen/space_100" android:layout_marginEnd="@dimen/space_100" android:layout_marginTop="@dimen/space_100">
+            <TextView android:id="@+id/player_title" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="start"
+                android:fontFamily="serif" android:textColor="@color/text_main"
+                android:textSize="@dimen/player_title_size" android:textStyle="bold"
+                android:maxLines="2" android:ellipsize="end" />
+            <TextView android:id="@+id/player_sub" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="start"
+                android:textColor="@color/muted" android:textSize="@dimen/text_body"
+                android:layout_marginTop="@dimen/space_050" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/player_album" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:gravity="start"
+                android:textColor="@color/muted" android:textSize="@dimen/text_caption"
+                android:letterSpacing="0.04" android:layout_marginTop="@dimen/space_025"
+                android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="@dimen/groove_height"
+            android:layout_marginStart="@dimen/space_100" android:layout_marginEnd="@dimen/space_100" android:layout_marginTop="@dimen/space_150" android:background="@drawable/bg_groove_divider" />
 
         <!-- 封面弹性居中：权重分配而非固定 220dp + 170dp 歌词空洞，避免不同屏高下控制栏悬空、页面下沉 -->
         <!-- v1.0.50 竖屏规则：专辑组（封面组合+双圆钮）与全屏歌词二选一，默认显示专辑组 -->
@@ -97,37 +117,18 @@
                 android:visibility="gone" />
         </FrameLayout>
 
-        <!-- v1.0.47 统一控制面板瘦身（HIG Layout）：曲目行 + 进度行 + 传输行收进单一卡片容器（经典全屏播放器范式），
-             不再标题/偏好/进度/传输散落页面背景；面板贴近拇指区 -->
+        <!-- v1.0.47 控制面板只剩进度行 + 7 槽传输行收进单一卡片容器；曲名移左上角，面板贴近拇指区 -->
         <LinearLayout android:id="@+id/player_panel"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:background="@drawable/bg_player_panel"
             android:elevation="8dp"
-            android:paddingStart="@dimen/space_175" android:paddingEnd="@dimen/space_175"
-            android:paddingTop="@dimen/space_125" android:paddingBottom="@dimen/space_100"
+            android:paddingStart="@dimen/space_050" android:paddingEnd="@dimen/space_050"
+            android:paddingTop="@dimen/space_100" android:paddingBottom="@dimen/space_100"
             android:layout_marginTop="@dimen/space_150">
 
-            <!-- ① 曲目行：标题/歌手左对齐（喜欢/不喜欢双圆钮紧贴专辑组合下方） -->
-            <LinearLayout android:id="@+id/player_track_row"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center_vertical">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-                    android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:id="@+id/player_title" android:layout_width="match_parent"
-                        android:layout_height="wrap_content" android:gravity="start"
-                        android:textColor="@color/text_main" android:textSize="@dimen/player_title_size" android:textStyle="bold"
-                        android:maxLines="2" android:ellipsize="end" />
-                    <TextView android:id="@+id/player_sub" android:layout_width="match_parent"
-                        android:layout_height="wrap_content" android:gravity="start"
-                        android:textColor="@color/muted" android:textSize="@dimen/text_body"
-                        android:layout_marginTop="@dimen/space_050" android:maxLines="1" android:ellipsize="end" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- ② 进度行：SeekBar 全宽，时长平时隐藏不占位，拖动时两端浮现（v1.0.48） -->
+            <!-- ① 进度行：SeekBar 全宽，时长平时隐藏不占位，拖动时两端浮现（v1.0.48）；拖动读数等宽 -->
             <FrameLayout android:id="@+id/player_seek_row"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_100">
+                android:layout_width="match_parent" android:layout_height="wrap_content">
                 <SeekBar android:id="@+id/player_seek" android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:progressTint="?attr/gusiAccent" android:thumbTint="?attr/gusiAccent"
@@ -135,51 +136,88 @@
                 <TextView android:id="@+id/player_cur" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:layout_gravity="start|center_vertical"
                     android:text="0:00" android:alpha="0" android:importantForAccessibility="no"
-                    android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
+                    android:fontFamily="monospace" android:textColor="@color/muted" android:textSize="@dimen/text_caption" />
                 <TextView android:id="@+id/player_dur" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
                     android:text="0:00" android:alpha="0" android:importantForAccessibility="no"
-                    android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:gravity="end" />
+                    android:fontFamily="monospace" android:textColor="@color/muted" android:textSize="@dimen/text_caption" android:gravity="end" />
             </FrameLayout>
 
-            <!-- ③ 传输行：模式/上一首/播放(大号实心圆,视觉中心)/下一首/下载，五槽等权 -->
+            <!-- 第七轮真对称 7 槽：模式/歌词/上一首/播放/下一首/下载/队列，每槽 weight=1 等宽，次级圆钮同径、播放大一档居中，左右逐槽镜像（1↔7、2↔6、3↔5）；槽框为触控区（高 56dp） -->
             <LinearLayout android:id="@+id/player_transport_row"
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:orientation="horizontal" android:gravity="center"
+                android:layout_width="match_parent" android:layout_height="@dimen/player_transport_height"
+                android:orientation="horizontal" android:gravity="center_vertical"
                 android:layout_marginTop="@dimen/space_050">
-                <ImageButton android:id="@+id/player_mode"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:layout_height="@dimen/player_control" android:padding="@dimen/space_175"
-                        android:scaleType="fitCenter"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:clickable="true" android:focusable="false"
+                    android:importantForAccessibility="no">
+                    <ImageButton android:id="@+id/player_mode"
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_gravity="center" android:padding="@dimen/space_125" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_mode_sequential" android:tint="@color/text_main"
                         android:contentDescription="播放模式" />
-                <ImageButton android:id="@+id/player_prev"
-                    android:layout_width="0dp" android:layout_height="@dimen/player_control"
-                    android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:padding="@dimen/space_125"
-                    android:scaleType="fitCenter"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_notif_prev" android:tint="@color/text_main"
-                    android:contentDescription="上一首" />
-                <ImageButton android:id="@+id/player_play"
-                    android:layout_width="0dp" android:layout_height="@dimen/player_control"
-                    android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:padding="@dimen/space_100"
-                    android:scaleType="fitCenter"
-                    android:background="@drawable/bg_circle"
-                    android:src="@drawable/ic_notif_play" android:tint="@color/on_accent"
-                    android:contentDescription="播放/暂停" />
-                <ImageButton android:id="@+id/player_next"
-                    android:layout_width="0dp" android:layout_height="@dimen/player_control"
-                    android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:padding="@dimen/space_125"
-                    android:scaleType="fitCenter"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
-                    android:contentDescription="下一首" />
-                <ImageButton android:id="@+id/player_download_song"
-                        android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="@dimen/space_050" android:layout_height="@dimen/player_control" android:padding="@dimen/space_175"
-                        android:scaleType="fitCenter"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                </FrameLayout>
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:clickable="true" android:focusable="false"
+                    android:importantForAccessibility="no">
+                    <ImageButton android:id="@+id/player_lyric_toggle"
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_gravity="center" android:padding="@dimen/space_125" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
+                        android:src="@drawable/ic_lyrics" android:tint="@color/text_main"
+                        android:contentDescription="隐藏歌词" />
+                </FrameLayout>
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:clickable="true" android:focusable="false"
+                    android:importantForAccessibility="no">
+                    <ImageButton android:id="@+id/player_prev"
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_gravity="center" android:padding="@dimen/space_100" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
+                        android:src="@drawable/ic_notif_prev" android:tint="@color/text_main"
+                        android:contentDescription="上一首" />
+                </FrameLayout>
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:clickable="true" android:focusable="false"
+                    android:importantForAccessibility="no">
+                    <ImageButton android:id="@+id/player_play"
+                        android:layout_width="@dimen/player_slot_btn_big" android:layout_height="@dimen/player_slot_btn_big"
+                        android:layout_gravity="center" android:padding="@dimen/space_150" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_circle"
+                        android:src="@drawable/ic_notif_play" android:tint="@color/on_accent"
+                        android:contentDescription="播放/暂停" />
+                </FrameLayout>
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:clickable="true" android:focusable="false"
+                    android:importantForAccessibility="no">
+                    <ImageButton android:id="@+id/player_next"
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_gravity="center" android:padding="@dimen/space_100" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
+                        android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
+                        android:contentDescription="下一首" />
+                </FrameLayout>
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:clickable="true" android:focusable="false"
+                    android:importantForAccessibility="no">
+                    <ImageButton android:id="@+id/player_download_song"
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_gravity="center" android:padding="@dimen/space_125" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_player_download" android:tint="@color/text_main"
                         android:contentDescription="下载当前歌曲" />
+                </FrameLayout>
+                <FrameLayout android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:clickable="true" android:focusable="false"
+                    android:importantForAccessibility="no">
+                    <ImageButton android:id="@+id/player_queue"
+                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
+                        android:layout_gravity="center" android:padding="@dimen/space_125" android:scaleType="fitCenter"
+                        android:background="@drawable/bg_slot_circle"
+                        android:src="@drawable/ic_nav_playlists" android:tint="@color/text_main"
+                        android:contentDescription="播放队列" />
+                </FrameLayout>
             </LinearLayout>
         </LinearLayout>
 

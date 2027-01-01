@@ -991,3 +991,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .gusi-liquid, .s-hero-art::before { display: none !important; }
 }
 /* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== *//* ==== GUSI_V1036_DESIGN_END ==== */
+
+/* ==== GUSI_V1062_R7_TOKEN_SYNC_BEGIN ====
+   第七轮设计管理库升级 token 同步（深夜唱片店）：暖纸/暖炭表面 + 衬线标题，
+   与消费者端同一排版/材质轴；皮肤配色轴不动。 */
+:root{--r7-serif:'Songti SC','Noto Serif SC',serif;--r7-paper:#F6F1E7;--r7-ink:#211A12}
+@media (prefers-color-scheme:dark){:root{--r7-paper:#14110D;--r7-ink:#F3EAD9}}
+body{background:var(--r7-paper)}
+h1,h2,h3{font-family:var(--r7-serif);letter-spacing:-.01em}
+/* ==== GUSI_V1062_R7_TOKEN_SYNC_END ==== */

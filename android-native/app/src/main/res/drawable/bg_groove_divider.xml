@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 第七轮唱片沟槽分隔线：三条同心沟槽式细线，替代通用单线分隔 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="0dp" android:height="1dp">
+        <shape android:shape="rectangle"><solid android:color="@color/separator" /></shape>
+    </item>
+    <item android:top="3dp" android:height="1dp">
+        <shape android:shape="rectangle"><solid android:color="@color/separator_soft" /></shape>
+    </item>
+    <item android:top="6dp" android:height="1dp">
+        <shape android:shape="rectangle"><solid android:color="@color/separator_soft" /></shape>
+    </item>
+</layer-list>

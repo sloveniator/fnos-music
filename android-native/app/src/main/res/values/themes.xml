@@ -143,12 +143,14 @@
 
     <!-- 排版阶梯 (DESIGN.md): 页面/分区/行/正文/辅助/标签, 字号取 dimens 令牌 -->
     <style name="TextAppearance.Gusi.Page">
+        <item name="android:fontFamily">serif</item>
         <item name="android:textSize">@dimen/text_page</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/text_main</item>
         <item name="android:lineHeight">@dimen/line_page</item>
     </style>
     <style name="TextAppearance.Gusi.Section">
+        <item name="android:fontFamily">serif</item>
         <item name="android:textSize">@dimen/text_section</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/text_main</item>
@@ -171,6 +173,20 @@
         <item name="android:textSize">@dimen/text_sub</item>
         <item name="android:textColor">@color/muted</item>
         <item name="android:lineHeight">@dimen/line_sub</item>
+    </style>
+
+    <!-- 唱片内页眉题：小字距拉开的辅助标签（正在播放/分区眉题） -->
+    <style name="TextAppearance.Gusi.Eyebrow">
+        <item name="android:textSize">@dimen/text_eyebrow</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.18</item>
+        <item name="android:textColor">@color/muted</item>
+    </style>
+    <!-- 曲目序号/时长：等宽数字，像唱片内页曲目表 -->
+    <style name="TextAppearance.Gusi.Index">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">@dimen/text_caption</item>
+        <item name="android:textColor">@color/muted</item>
     </style>
 
     <style name="BatchBarButton">

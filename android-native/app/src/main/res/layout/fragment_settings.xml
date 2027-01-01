@@ -4,5 +4,5 @@
     <LinearLayout android:id="@+id/settings_root"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="@dimen/page_padding"
-        android:paddingBottom="28dp" />
+        android:paddingBottom="@dimen/space_400" />
 </androidx.core.widget.NestedScrollView>

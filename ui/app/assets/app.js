@@ -1124,7 +1124,7 @@
     setActiveNav('home')
     const v = $('#view')
     const hour = new Date().getHours()
-    v.appendChild(el('h2', 'page', hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'))
+    v.appendChild(el('h2', 'page home-page', hour < 6 ? '夜深了' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'))
 
     // 每日哲学名言：来自同源 /api/quotes/daily（1000 条名言单一事实来源）
     try {
@@ -4562,6 +4562,9 @@ kuwo.cn/playlist_detail/280301309</pre>
       const s = document.getElementById(id)
       if (s) s.value = String(v)
     }
+    const pct = document.getElementById('lf-vol-pct')
+    if (pct) pct.textContent = v + '%'
+    if (v > 0 && a.muted) { a.muted = false; syncMuteIcon() }
   }
   function toggleMute() {
     if (!player.audio) return
@@ -4573,6 +4576,12 @@ kuwo.cn/playlist_detail/280301309</pre>
     for (const id of ['vol-ico', 'lf-vol-ico']) {
       const b = document.getElementById(id)
       if (b) b.classList.toggle('on', muted)
+    }
+    const mb = document.getElementById('lf-mute')
+    if (mb) {
+      mb.classList.toggle('on', muted)
+      mb.setAttribute('aria-pressed', muted ? 'true' : 'false')
+      mb.title = muted ? '取消静音' : '静音'
     }
   }
 
@@ -5062,7 +5071,61 @@ kuwo.cn/playlist_detail/280301309</pre>
       $('#lf-next').onclick = () => this.next(false)
       $('#lf-play').onclick = () => this.toggle()
       $('#lf-vol').oninput = (e) => setVolume(e.target.value / 100)
-      $('#lf-vol-ico').onclick = toggleMute
+      // 第七轮：音量滑杆收进浮层——单击音量钮开/关，桌面 hover 也可开，
+      // 点外/Esc 关闭（Esc 只关浮层不退全屏）；静音迁入浮层内 lf-mute
+      {
+        const volBtn = $('#lf-vol-ico')
+        const volPop = document.getElementById('lf-vol-pop')
+        const volSlot = volBtn.closest('.lf-vol-slot')
+        const muteBtn = document.getElementById('lf-mute')
+        if (muteBtn) muteBtn.onclick = toggleMute
+        const setVolPop = (open) => {
+          if (!volPop) return
+          volPop.hidden = !open
+          volBtn.setAttribute('aria-expanded', open ? 'true' : 'false')
+          if (open) {
+            const cur = Math.round((this.audio ? this.audio.volume : 0.8) * 100)
+            const pct = document.getElementById('lf-vol-pct')
+            if (pct) pct.textContent = cur + '%'
+            const slider = document.getElementById('lf-vol')
+            if (slider) slider.value = String(cur)
+          }
+        }
+        let volHoverOpened = false
+        volBtn.onclick = (e) => {
+          e.stopPropagation()
+          // hover 已打开时单击是「钉住」而非关掉，再单击才关
+          if (volPop && !volPop.hidden && volHoverOpened) { volHoverOpened = false; return }
+          volHoverOpened = false
+          setVolPop(volPop && volPop.hidden)
+        }
+        if (volPop) volPop.addEventListener('pointerdown', (e) => e.stopPropagation())
+        document.addEventListener('pointerdown', (e) => {
+          if (!volPop || volPop.hidden) return
+          if (volSlot && volSlot.contains(e.target)) return
+          setVolPop(false)
+        })
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && volPop && !volPop.hidden) {
+            e.stopPropagation(); e.preventDefault(); setVolPop(false); volBtn.focus()
+          }
+        }, true)
+        if (volSlot && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+          let volHoverTimer = null
+          volSlot.addEventListener('mouseenter', () => {
+            clearTimeout(volHoverTimer)
+            if (volPop && volPop.hidden) { volHoverOpened = true; setVolPop(true) }
+          })
+          volSlot.addEventListener('mouseleave', () => {
+            clearTimeout(volHoverTimer)
+            volHoverTimer = setTimeout(() => {
+              if (volHoverOpened && volPop && !volPop.contains(document.activeElement)) {
+                volHoverOpened = false; setVolPop(false)
+              }
+            }, 240)
+          })
+        }
+      }
       this.restore()
     },
 
@@ -5438,6 +5501,13 @@ kuwo.cn/playlist_detail/280301309</pre>
       // FM 播放时在歌手行尾标注频道来源（含倍速），电台态一眼可辨
       const fmTag = this.fm ? ' · FM ' + this.fm.name + (Number(this.fm.rate) !== 1 ? ' ' + this.fm.rate + '×' : '') : ''
       $('#np-singer').textContent = (t.singer || '未知歌手') + fmTag
+      // 第七轮：全屏左上角曲名三行层级（曲名/歌手/专辑）随当前曲目同步
+      const lfT = document.getElementById('lf-title')
+      if (lfT) lfT.textContent = t.name || ''
+      const lfA = document.getElementById('lf-artist')
+      if (lfA) lfA.textContent = (t.singer || '未知歌手') + fmTag
+      const lfAl = document.getElementById('lf-album')
+      if (lfAl) lfAl.textContent = (t.album && t.album !== '未知专辑') ? t.album : '' 
       const img = $('#np-cover')
       const npLove = $('#np-love')
       const npDl = $('#np-download')
@@ -5591,9 +5661,11 @@ kuwo.cn/playlist_detail/280301309</pre>
   async function loadLyric(pl, track) {
     pl.lyric = null
     pl.lyricIdx = -1
-    $('#lf-title').textContent = track.name + ' - ' + (track.singer || '')
-    const dockTitle = document.getElementById('lf-dock-title')
-    if (dockTitle) dockTitle.textContent = track.name + ' · ' + (track.singer || '未知歌手')
+    $('#lf-title').textContent = track.name || ''
+    const lfArtist = document.getElementById('lf-artist')
+    if (lfArtist) lfArtist.textContent = track.singer || '未知歌手'
+    const lfAlbum = document.getElementById('lf-album')
+    if (lfAlbum) lfAlbum.textContent = (track.album && track.album !== '未知专辑') ? track.album : '' 
     const body = $('#lf-body')
     body.innerHTML = ''
     let d

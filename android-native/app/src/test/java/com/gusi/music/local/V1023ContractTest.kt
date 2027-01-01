@@ -70,7 +70,7 @@ class V1023ContractTest {
     fun versionIs1023() {
         assertTrue("版本号不低于 1.0.42（code 40）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 52") && it.contains("versionName = \"1.0.50\"")
+                it.contains("versionCode = 53") && it.contains("versionName = \"1.0.50\"")
             })
         assertTrue("关于弹窗同步 1.0.42",
             File("src/main/java/com/gusi/music/local/ui/SettingsFragment.kt").readText(Charsets.UTF_8)

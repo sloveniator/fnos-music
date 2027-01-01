@@ -16,7 +16,7 @@ class V1051ContractTest {
             html.contains("id=\"lf-skins\"") && html.contains("id=\"lf-sleeve-cover\"") &&
                 html.contains("id=\"lf-disc-cover\"") && html.contains("class=\"lf-sleeve\""))
         assertTrue("底部为统一控制面板（v1.0.56 合并原播放卡与传输胶囊），含波形播放头与均衡器",
-            html.contains("class=\"lf-panel\"") && html.contains("id=\"lf-dock-title\"") &&
+            html.contains("class=\"lf-panel\"") && html.contains("id=\"lf-title\"") &&
                 html.contains("class=\"lf-dock-eq\"") && html.contains("class=\"seek-knob\"") &&
                 html.contains("class=\"lf-sep\""))
     }
@@ -25,9 +25,9 @@ class V1051ContractTest {
     fun fullPlayerScriptContract() {
         val app = root("ui/app/assets/app.js")
         val glass = root("ui/app/assets/glass.js")
-        assertTrue("封套与圆盘中心圆标共用当前曲目封面，标题同步到播放卡",
+        assertTrue("封套与圆盘中心圆标共用当前曲目封面，标题同步到左上角",
             app.contains("lf-sleeve-cover") && app.contains("lf-disc-cover") &&
-                app.contains("lf-dock-title") && app.contains("syncLfSkins()"))
+                app.contains("lf-artist") && app.contains("syncLfSkins()"))
         assertTrue("色卡点击切皮肤，并输出品牌色令牌供波形/播放键取色",
             app.contains("buildLfSkins()") && app.contains("applySkin(s.id)") &&
                 glass.contains("set('--g-brand', out.accent)"))
@@ -60,6 +60,6 @@ class V1051ContractTest {
     fun fullPlayerPreviewContract() {
         assertTrue("存在 v1051 验收脚本", File("../../tools/preview-v1051.mjs").exists())
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本递增至 gusi-v38（v1.0.55 皮肤同步）", sw.contains("gusi-v38"))
+        assertTrue("缓存版本递增至 gusi-v39（v1.0.55 皮肤同步）", sw.contains("gusi-v39"))
     }
 }
