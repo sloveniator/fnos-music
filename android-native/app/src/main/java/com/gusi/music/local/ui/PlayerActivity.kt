@@ -106,10 +106,9 @@ class PlayerActivity : AppCompatActivity() {
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
         // v1.0.47 统一控制面板瘦身：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
         listOf(b.playerMode, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
-            b.playerVolume, b.playerBack, b.playerMore)
+            b.playerVolume, b.playerMore)
             .forEach { Motion.pressable(it) }
-        // 第七轮顶栏真平衡：左返回 / 中眉题 / 右下载管理（歌词、队列已移入底部 7 槽）
-        b.playerBack.setOnClickListener { finish() }
+        // 第二十七轮：返回钮删除，系统返回键默认 finish() 关全屏（无 OnBackPressed 拦截）
         // 7 槽等宽镜像：槽框（weight=1 × 56dp）为触控区，点击转发给槽内圆钮，
         // 窄屏单槽宽不足 48dp 时仍有整槽命中；无障碍仍聚焦圆钮本身（槽框 importantForAccessibility=no）
         for (i in 0 until b.playerTransportRow.childCount) {

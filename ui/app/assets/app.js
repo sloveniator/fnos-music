@@ -5049,7 +5049,7 @@
           const q2 = $('#queue')
           if (q2 && !q2.hidden) q2.hidden = true
           const lp = $('#lyric-full')
-          if (lp && !lp.hidden) lp.hidden = true
+          if (lp && !lp.hidden) togglePlayPage(false)
           break
       }
     })
@@ -5162,9 +5162,26 @@
   window.addEventListener('resize', () => applyLfLyrics())
 
   // 打开/关闭播放页（歌词全屏 + CD 旋转）；返回时同步刷新背景
-  function togglePlayPage(force) {
+  // 第二十七轮：无返回钮退出路径——打开全屏压一条 history 标记，
+  // 手机系统返回/浏览器返回触发 popstate 关全屏（不退站）；Esc 与程序关闭
+  // 同步 history.back() 退掉标记。歌手跳转带 skipHistory 避免 back 撤销 hash。
+  let lfHistPushed = false
+  window.addEventListener('popstate', () => {
+    const page = $('#lyric-full')
+    if (page && !page.hidden) { lfHistPushed = false; togglePlayPage(false, { fromHistory: true }) }
+  })
+  function togglePlayPage(force, opts) {
     const page = $('#lyric-full')
     const show = (typeof force === 'boolean') ? force : page.hidden
+    const wasHidden = page.hidden
+    if (show && wasHidden && !(opts && opts.fromHistory)) {
+      try { history.pushState({ gusiLf: 1 }, '', location.href); lfHistPushed = true } catch {}
+    }
+    if (!show && lfHistPushed && !(opts && (opts.fromHistory || opts.skipHistory))) {
+      lfHistPushed = false
+      try { history.back() } catch {}
+    }
+    if (!show && opts && opts.skipHistory) lfHistPushed = false
     page.hidden = !show
     document.body.classList.toggle('lf-open', show)
     if (show) { page.classList.remove('lf-expand'); void page.offsetWidth; page.classList.add('lf-expand') }
@@ -5300,7 +5317,6 @@
       this.syncMode()
       $('#btn-queue').onclick = () => { const q = $('#queue'); q.hidden = !q.hidden; if (!q.hidden) { q.classList.remove('sheet-in'); void q.offsetWidth; q.classList.add('sheet-in') } this.renderQueue() }
       $('#queue-close').onclick = () => { $('#queue').hidden = true }
-      $('#lf-close').onclick = () => { togglePlayPage(false) }
       // 第十轮：点封面组合（封套+唱片）切换歌词；喜欢/不喜欢双钮与皮肤胶囊不触发。
       // 单击判定用 pointer 位移/时长，拖动与唱片旋转不受影响；按压有辉光反馈。
       {
@@ -6111,7 +6127,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.81')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.82')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6416,7 +6432,7 @@
     const lfMore = document.getElementById('lf-more')
     if (lfMore) lfMore.onclick = (e) => { e.stopPropagation(); openNpMore(lfMore, true) }
     const artist = document.getElementById('lf-artist')
-    if (artist) { artist.style.cursor = 'pointer'; artist.title = '搜索这位歌手'; artist.onclick = () => { const name = (artist.textContent || '').trim(); if (!name) return; togglePlayPage(false); location.hash = '#/search?q=' + encodeURIComponent(name) } }
+    if (artist) { artist.style.cursor = 'pointer'; artist.title = '搜索这位歌手'; artist.onclick = () => { const name = (artist.textContent || '').trim(); if (!name) return; togglePlayPage(false, { skipHistory: true }); location.hash = '#/search?q=' + encodeURIComponent(name) } }
     const qc = document.getElementById('queue-clear')
     if (qc) qc.onclick = async () => {
       if (!player.queue.length) return

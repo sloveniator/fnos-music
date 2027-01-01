@@ -7726,3 +7726,24 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
     padding-right:48px}
   .lyric-full .lf-orb.play{width:48px;height:48px}
 }
+
+/* GUSI_V1083_R27 第二十七轮：删左上返回钮+触控居中修复（用户反馈）
+   返回钮占地方，退出走系统/浏览器返回（history 标记+popstate）与 Esc；
+   曲名上移补位、头部可用宽放宽。
+   居中审计根源：竖屏核心五槽为避让···加 padding-right 16/48px，
+   整组左移（390 宽播放偏 -8px、320 宽偏 -24px，与波形中心错位）。
+   修复：核心组按舞台真居中（去 padding），···绝对定位右缘不参与对称，
+   窄屏靠收窄列宽/···热区避让，不再牺牲居中。 */
+.lyric-full .lf-head-meta{max-width:min(640px,78vw)}
+@media (max-width:560px){
+  .lyric-full .lf-head-meta{max-width:calc(100vw - 32px)}
+  .lyric-full .lf-transport.lf-core{grid-template-columns:54px 52px 54px 52px 54px;
+    padding-right:0}
+}
+@media (max-width:360px){
+  .lyric-full .lf-transport.lf-core{grid-template-columns:42px 42px 46px 42px 42px;
+    padding-right:0}
+  .lyric-full .lf-orb{width:42px;height:42px;min-width:42px;min-height:42px}
+  .lyric-full .lf-orb.play{width:46px;height:46px}
+  .lyric-full #lf-more{right:8px;width:36px;min-width:36px}
+}

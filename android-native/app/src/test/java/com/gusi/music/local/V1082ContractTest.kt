@@ -21,7 +21,7 @@ class V1082ContractTest {
         assertTrue("桌面五槽固定列宽收紧", css.contains(
             "grid-template-columns:74px 74px 84px 74px 74px"))
         assertTrue("竖屏槽距放宽", css.contains(
-            "grid-template-columns:57px 55px 56px 55px 57px"))
+            "grid-template-columns:54px 52px 54px 52px 54px"))
         assertTrue("波形左右时长常显", css.contains(".lyric-full .lf-time{"))
         assertTrue("迷你总时长常显", css.contains("#player #t-dur{display:block"))
         val html = root("ui/app/index.html")
@@ -35,8 +35,8 @@ class V1082ContractTest {
     @Test
     fun androidSpacingAndTimes() {
         val portrait = main("res/layout/activity_player.xml")
-        assertTrue("竖屏槽距放宽 12dp", portrait.contains(
-            "layout_marginStart=\"6dp\" android:layout_marginEnd=\"6dp\""))
+        assertTrue("竖屏槽距（r27 居中收窄）", portrait.contains(
+            "layout_marginStart=\"1dp\" android:layout_marginEnd=\"1dp\""))
         assertTrue("竖屏时长常显", !portrait.contains("alpha=\"0\""))
         assertTrue("波形避让读数", portrait.contains("paddingStart=\"46dp\""))
         val land = main("res/layout-land/activity_player.xml")
@@ -51,9 +51,9 @@ class V1082ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v58", root("ui/app/sw.js").contains("gusi-v58"))
-        assertTrue("网页 v1.0.81", root("ui/app/assets/app.js").contains("网页 v1.0.81"))
+        assertTrue("SW 缓存 gusi-v59", root("ui/app/sw.js").contains("gusi-v59"))
+        assertTrue("网页 v1.0.82", root("ui/app/assets/app.js").contains("网页 v1.0.82"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 72") && gradle.contains("versionName = \"1.0.71\""))
+        assertTrue(gradle.contains("versionCode = 73") && gradle.contains("versionName = \"1.0.72\""))
     }
 }
