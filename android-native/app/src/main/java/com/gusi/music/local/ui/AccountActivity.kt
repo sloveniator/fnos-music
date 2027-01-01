@@ -33,6 +33,15 @@ class AccountActivity : AppCompatActivity() {
             App.db.logoutAccount()
             afterAccountChanged("已退出登录，当前为本地访客")
         }
+        // 第三十四轮：点状态行重开音乐风格多选（预选已存；访客不弹）
+        b.accountStatus.setOnClickListener {
+            val acc = App.db.activeAccount()
+            if (acc == null) {
+                Ui.toast(this, "登录后才能选音乐风格")
+            } else {
+                StylePicker.show(this, acc.username, StylePicker.savedStyles(acc.username)) { refresh() }
+            }
+        }
         b.accountPersonalization.setOnCheckedChangeListener { _, checked ->
             App.db.setAccountPreference("personalization", if (checked) "1" else "0")
             PlaybackManager.refreshPersonalization()
@@ -67,6 +76,8 @@ class AccountActivity : AppCompatActivity() {
             val acc = if (register) App.db.registerAccount(username, password) else App.db.loginAccount(username, password)
             b.accountPassword.text?.clear()
             afterAccountChanged(if (register) "已注册并登录：${acc.displayName}" else "已登录：${acc.displayName}")
+            // 第三十四轮：登录后风格多选（从未选过才弹）
+            StylePicker.showIfNeeded(this, acc.username) { refresh() }
         } catch (e: IllegalArgumentException) {
             Ui.toast(this, e.message ?: "账号操作失败")
         }
@@ -85,7 +96,10 @@ class AccountActivity : AppCompatActivity() {
         val likes = App.db.likedIds(aid).size
         val dislikes = App.db.dislikedIds(aid).size
         val tags = App.db.tagWeights(aid).size
-        b.accountStatus.text = if (account == null) "当前：本地访客" else "当前：${account.displayName}（${account.username}）"
+        val styles = if (account == null) emptyList() else StylePicker.savedStyles(account.username)
+        b.accountStatus.text = if (account == null) "当前：本地访客"
+        else "当前：${account.displayName}（${account.username}）· 音乐风格：" +
+            (if (styles.isEmpty()) "未选择" else styles.joinToString(" · ")) + "（点此修改）"
         b.accountSummary.text = "喜欢 $likes 首 · 不喜欢 $dislikes 首 · 偏好标签 $tags 个（重启后仍保留）"
         b.accountPersonalization.isChecked = App.db.getAccountPreference("personalization", "1", aid) == "1"
         renderRuleSummary()
@@ -135,5 +149,197 @@ class AccountActivity : AppCompatActivity() {
         } else {
             "个性化已关闭：随机播放与推荐将退回等概率均匀抽样"
         }
+    }
+}
+
+/**
+ * 第三十四轮入场音乐风格多选（与网页端同口径：12 种、白名单、跳过也算选过）。
+ *
+ * 存储：SharedPreferences 按账号用户名分键（chosen 标记 + 已选集合）。
+ * 不调服务端 /web/api/prefs/styles 的原因：Android 端是本机账号体系，
+ * 没有服务端会话 token（CloudApi 只有免登录 GET），调了只会 401；
+ * 若以后 Android 接服务端账号登录，在 save() 里补 POST 即可。
+ * 未登录绝不出现：只在登录/注册成功后（QuickLoginActivity / AccountActivity）
+ * 与账号页手动重开时调用。
+ */
+internal object StylePicker {
+    val OPTIONS = listOf(
+        "流行", "摇滚", "民谣", "电子", "嘻哈", "爵士",
+        "古典", "国风", "粤语", "欧美", "日韩", "轻音乐",
+    )
+
+    private fun chosenKey(username: String) = "style_prefs_chosen_$username"
+    private fun stylesKey(username: String) = "style_prefs_$username"
+
+    fun hasChosen(username: String): Boolean =
+        App.prefs().getBoolean(chosenKey(username), false)
+
+    fun savedStyles(username: String): List<String> =
+        OPTIONS.filter { it in (App.prefs().getStringSet(stylesKey(username), emptySet()) ?: emptySet()) }
+
+    private fun save(username: String, styles: List<String>) {
+        App.prefs().edit()
+            .putBoolean(chosenKey(username), true)
+            .putStringSet(stylesKey(username), styles.toSet())
+            .apply()
+    }
+
+    /** 登录/注册成功后调用：从未选过才弹，选完/跳过后回调 onDone；已选过直接回调。 */
+    fun showIfNeeded(activity: AppCompatActivity, username: String, onDone: () -> Unit) {
+        if (hasChosen(username)) {
+            onDone()
+            return
+        }
+        show(activity, username, savedStyles(username), onDone)
+    }
+
+    /** 全屏多选：标题「选你喜欢的风格」、12 胶囊大小错落、点选双色渐变+✓、
+     *  底部「开始听歌」（选 ≥1 可点）+「先跳过」。保存后关层回调。 */
+    fun show(activity: AppCompatActivity, username: String, initial: List<String>, onDone: () -> Unit) {
+        val density = activity.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val chosen = initial.filter { it in OPTIONS }.toMutableSet()
+
+        val root = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(Skin.resolve(activity, R.color.bg))
+            setPadding(dp(24), dp(40), dp(24), dp(28))
+        }
+        root.addView(TextView(activity).apply {
+            text = "选你喜欢的风格"
+            textSize = 26f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Skin.resolve(activity, R.color.text_main))
+            gravity = Gravity.CENTER
+        })
+        root.addView(TextView(activity).apply {
+            text = "可多选 · 之后在账号页随时能改，推荐会按它来"
+            textSize = 13.5f
+            setTextColor(Skin.resolve(activity, R.color.muted))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(26))
+        })
+
+        val startBtn = TextView(activity).apply {
+            text = "开始听歌"
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(36), dp(14), dp(36), dp(14))
+            isClickable = true
+            isFocusable = true
+        }
+        fun paintStart() {
+            val on = chosen.isNotEmpty()
+            startBtn.isEnabled = on
+            startBtn.alpha = if (on) 1f else 0.38f
+            startBtn.setTextColor(Skin.resolve(activity, R.color.on_accent))
+            startBtn.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Skin.resolve(activity, R.color.accent),
+                    Skin.resolve(activity, R.color.accent2),
+                ),
+            ).apply { cornerRadius = dp(999).toFloat() }
+        }
+
+        // 胶囊云：每行 3 个居中，字号/内边距三档轮换形成大小错落
+        val sizes = listOf(17f to 26, 14.5f to 20, 19f to 30)
+        OPTIONS.chunked(3).forEachIndexed { rowIdx, rowStyles ->
+            val row = android.widget.LinearLayout(activity).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(12) }
+            }
+            rowStyles.forEachIndexed { colIdx, name ->
+                val (fontSize, padH) = sizes[(rowIdx * 3 + colIdx) % sizes.size]
+                val chip = TextView(activity).apply {
+                    textSize = fontSize
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(padH), dp(11), dp(padH), dp(11))
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginStart = dp(6); marginEnd = dp(6) }
+                }
+                fun paintChip() {
+                    val on = name in chosen
+                    chip.text = if (on) "$name ✓" else name
+                    chip.setTextColor(
+                        Skin.resolve(activity, if (on) R.color.on_accent else R.color.text_main),
+                    )
+                    chip.background = if (on) {
+                        android.graphics.drawable.GradientDrawable(
+                            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                            intArrayOf(
+                                Skin.resolve(activity, R.color.accent),
+                                Skin.resolve(activity, R.color.accent2),
+                            ),
+                        ).apply { cornerRadius = dp(999).toFloat() }
+                    } else {
+                        android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = dp(999).toFloat()
+                            setColor(Skin.resolve(activity, R.color.accent_soft))
+                            setStroke(dp(1), Skin.resolve(activity, R.color.line))
+                        }
+                    }
+                }
+                paintChip()
+                chip.setOnClickListener {
+                    if (name in chosen) chosen.remove(name) else chosen.add(name)
+                    paintChip()
+                    paintStart()
+                }
+                row.addView(chip)
+            }
+            root.addView(row)
+        }
+
+        val dialog = android.app.Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val foot = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+        }
+        foot.addView(TextView(activity).apply {
+            text = "先跳过"
+            textSize = 14.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Skin.resolve(activity, R.color.muted))
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                save(username, emptyList())
+                dialog.dismiss()
+                onDone()
+            }
+        })
+        paintStart()
+        startBtn.setOnClickListener {
+            if (chosen.isEmpty()) return@setOnClickListener
+            save(username, OPTIONS.filter { it in chosen })
+            dialog.dismiss()
+            onDone()
+        }
+        foot.addView(startBtn)
+        root.addView(foot)
+
+        dialog.setContentView(
+            android.widget.ScrollView(activity).apply {
+                setBackgroundColor(Skin.resolve(activity, R.color.bg))
+                addView(root)
+            },
+        )
+        dialog.setCancelable(false)
+        dialog.show()
     }
 }

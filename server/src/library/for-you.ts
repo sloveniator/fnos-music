@@ -4,6 +4,7 @@ import { getPlayed, getPlayedOnline, tasteLibrary } from '@/web/playlists'
 import { listTasks } from '@/downloads/queue'
 import { onlineSearchAll, onlineSources } from '@/online'
 import { getUserSpace } from '@/user'
+import { getStylePrefs } from '@/user/prefs'
 
 /**
  * 为你推荐：按账户的听歌喜好生成「今日推荐」与「猜你喜欢」。
@@ -174,6 +175,8 @@ export interface TasteProfile {
   singers: SingerTaste[]
   albums: Array<{ name: string, weight: number }>
   signals: TasteSignals
+  /** 入场时选的音乐风格（第三十四轮）：冷启动推荐的种子，画像长起来后作补位 */
+  styles?: string[]
   /** 一点偏好数据都没有（新账户 / 从没听过）——此时推荐只能给「随便挑几首」 */
   cold: boolean
 }
@@ -512,6 +515,65 @@ const pickOnline = async (
   return out
 }
 
+/**
+ * 按入场选的音乐风格去在线源补歌（第三十四轮）：风格词本身就是搜索种子
+ * （如「民谣」「爵士」），与 pickOnline 同口径——全平台聚合、共享 exclude
+ * 去重、负反馈排除、种子打散保证当天稳定。区别只是不做歌手名校验
+ * （风格搜索结果的歌手五花八门正是要的）。
+ * 用途：① 冷启动（画像为空）时这是唯一的在线种子；② 画像歌手补不满
+ * 目标量时混入补位。风格之间轮流取，避免一种风格占满整份推荐。
+ */
+const pickStyleOnline = async (
+  styles: string[],
+  opts: { limit: number, exclude: Set<string>, seed: number, pool?: Map<string, any[]>, dislike?: DislikeSet },
+): Promise<MixRow[]> => {
+  const enabled = enabledOnlineIds()
+  if (!enabled.length || !styles.length || opts.limit <= 0) return []
+  const pool = opts.pool ?? new Map<string, any[]>()
+  const rand = prng(opts.seed ^ 0x51AB3C9D)
+  const fetchStyle = async (style: string): Promise<any[]> => {
+    const key = 'style:' + style
+    const hit = pool.get(key)
+    if (hit) return hit
+    const ok = (x: any) => x?.id && Number(x.intervalMs) > 0
+      && !(opts.dislike && isDisliked(x.name, x.singer, opts.dislike))
+    const got: any[] = []
+    for (let page = 1; page <= ONLINE_MAX_PAGES; page++) {
+      const res: any = await withTimeout(onlineSearchAll('song', style, page, 20), 7000)
+      const list: any[] = Array.isArray(res?.list) ? res.list : []
+      if (!list.length) break
+      got.push(...list.filter(ok))
+      if (got.length >= ONLINE_PER_SINGER_MAX * 2) break
+    }
+    // 种子打散后存池：两份推荐共用同一池、同一顺序，靠 exclude 分歌
+    for (let k = got.length - 1; k > 0; k--) {
+      const j = Math.floor(rand() * (k + 1))
+      const tmp = got[k]
+      got[k] = got[j]
+      got[j] = tmp
+    }
+    pool.set(key, got)
+    return got
+  }
+  const lists = await Promise.all(styles.map(s => fetchStyle(s)))
+  const out: MixRow[] = []
+  // 轮流取（round-robin）：每种风格先各拿一首，再下一圈，保证多选时口味均衡
+  for (let round = 0; out.length < opts.limit; round++) {
+    let progressed = false
+    for (let i = 0; i < lists.length && out.length < opts.limit; i++) {
+      const x = lists[i][round]
+      if (!x) continue
+      progressed = true
+      const key = trackKey(x.name, x.singer)
+      if (opts.exclude.has(key)) continue
+      opts.exclude.add(key)
+      out.push(toOnlineRow(x, x.source || enabled[0]))
+    }
+    if (!progressed) break
+  }
+  return out
+}
+
 /** 本地与在线交错排列：避免「前半页全是本地、后半页全是在线」的割裂观感 */
 const interleave = (a: MixRow[], b: MixRow[]): MixRow[] => {
   const out: MixRow[] = []
@@ -555,7 +617,7 @@ const topSingers = (p: TasteProfile, n: number): string[] =>
 
 const joinNames = (names: string[], max = 3): string => names.slice(0, max).join(' · ')
 
-const build = async (userName: string): Promise<ForYou> => {
+const build = async (userName: string, styles: string[]): Promise<ForYou> => {
   const all = getTenantTracks(userName)
   const day = dayKey()
   const novelty = noveltyMap(all)
@@ -587,9 +649,17 @@ const build = async (userName: string): Promise<ForYou> => {
   // 之前固定 limit 8 + 5 位歌手 × 4 首、整份只有 20 首，遇到「没有本地曲库」的账户
   // （在线听歌为主）看着就像没做功能。
   const dailySingers = topSingers(broad.pub, DAILY_ONLINE_SINGERS)
-  const dailyOnline = cold || !dailySingers.length
+  const dailyOnlineLimit = Math.max(8, MIX_SIZE - dailyLocal.length)
+  // 第三十四轮：风格偏好真接推荐——冷启动/无画像歌手时风格是唯一在线种子；
+  // 有画像时先按歌手补，补不满目标量再混入风格种子补位（共享 exclude 不重复）。
+  let dailyOnline = cold || !dailySingers.length
     ? []
-    : await pickOnline(broad.pub, { singers: dailySingers, limit: Math.max(8, MIX_SIZE - dailyLocal.length), exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: dailySeed, pool: onlinePool, dislike })
+    : await pickOnline(broad.pub, { singers: dailySingers, limit: dailyOnlineLimit, exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: dailySeed, pool: onlinePool, dislike })
+  if (styles.length && dailyOnline.length < dailyOnlineLimit) {
+    dailyOnline = dailyOnline.concat(await pickStyleOnline(styles, {
+      limit: dailyOnlineLimit - dailyOnline.length, exclude: usedOnline, seed: dailySeed, pool: onlinePool, dislike,
+    }))
+  }
 
   // ---- 猜你喜欢：只看最近在听的窗口，偏向头部歌手的其他作品 ----
   const guessSeed = hash(day + ':' + userName + ':guess')
@@ -597,9 +667,15 @@ const build = async (userName: string): Promise<ForYou> => {
   let guessLocal = pickLocal(all, recent, { limit: GUESS_LOCAL_MAX, seed: guessSeed, perSingerMax: GUESS_LOCAL_PER_SINGER, exclude: heardAll, novelty, dislike, explore })
   if (guessLocal.length < 4) guessLocal = pickLocal(all, recent, { limit: GUESS_LOCAL_MAX, seed: guessSeed, perSingerMax: 2, novelty, dislike, explore })
   const guessSingers = topSingers(recent.pub, GUESS_ONLINE_SINGERS)
-  const guessOnline = cold || !guessSingers.length
+  const guessOnlineLimit = Math.max(10, MIX_SIZE - guessLocal.length)
+  let guessOnline = cold || !guessSingers.length
     ? []
-    : await pickOnline(recent.pub, { singers: guessSingers, limit: Math.max(10, MIX_SIZE - guessLocal.length), exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: guessSeed, pool: onlinePool, dislike })
+    : await pickOnline(recent.pub, { singers: guessSingers, limit: guessOnlineLimit, exclude: usedOnline, perSingerMax: ONLINE_PER_SINGER, seed: guessSeed, pool: onlinePool, dislike })
+  if (styles.length && guessOnline.length < guessOnlineLimit) {
+    guessOnline = guessOnline.concat(await pickStyleOnline(styles, {
+      limit: guessOnlineLimit - guessOnline.length, exclude: usedOnline, seed: guessSeed, pool: onlinePool, dislike,
+    }))
+  }
 
   const dailyTracks = interleave(dailyLocal.map(stripLocal), dailyOnline)
   const guessTracks = interleave(guessLocal.map(stripLocal), guessOnline)
@@ -616,13 +692,14 @@ const build = async (userName: string): Promise<ForYou> => {
     tracks,
   })
 
+  const styleText = styles.length ? joinNames(styles, 3) : ''
   return {
-    profile: broad.pub,
+    profile: { ...broad.pub, styles },
     daily: mk(
       'daily',
       '今日推荐',
       cold
-        ? '还不太了解你的口味，先挑几首给你'
+        ? (styleText ? '按你选的 ' + styleText + ' 风格，先挑几首给你' : '还不太了解你的口味，先挑几首给你')
         : strength < 3
           ? '刚开始了解你：先按最近听到的 ' + joinNames(dailySingers, 2) + ' 起个头'
           : '你常听 ' + joinNames(dailySingers) + (dailyOnline.length ? '，另配 ' + dailyOnline.length + ' 首在线新歌' : ''),
@@ -632,34 +709,41 @@ const build = async (userName: string): Promise<ForYou> => {
       'guess',
       '猜你喜欢',
       cold
-        ? '听几首之后，这里会越来越准'
+        ? (styleText ? '从你喜欢的 ' + styleText + ' 里再挖几首' : '听几首之后，这里会越来越准')
         : '接着你最近在听的 ' + joinNames(guessSingers, 2) + ' 往下挖' + (guessOnline.length ? '（' + guessOnline.length + ' 首你没听过的）' : ''),
       guessTracks,
     ),
   }
 }
 
-// 每用户缓存 + 并发合流：首页刷新不会反复去打第三方
+// 每用户缓存 + 并发合流：首页刷新不会反复去打第三方。
+// 第三十四轮：缓存键含风格指纹（userName|风格,风格）——改了风格偏好即使
+// 没人调 dropForYouCache 也不会吃到旧口味的缓存。
 const cache = new Map<string, { at: number, day: string, data: ForYou }>()
 const inflight = new Map<string, Promise<ForYou>>()
 
 export const forYou = async (userName: string): Promise<ForYou> => {
   const day = dayKey()
-  const hit = cache.get(userName)
+  const styles = getStylePrefs(userName) ?? []
+  const cacheKey = userName + '|' + styles.join(',')
+  const hit = cache.get(cacheKey)
   if (hit && hit.day === day && Date.now() - hit.at < CACHE_TTL) return hit.data
-  const running = inflight.get(userName)
+  const running = inflight.get(cacheKey)
   if (running) return running
-  const task = build(userName)
+  const task = build(userName, styles)
     .then((data) => {
-      cache.set(userName, { at: Date.now(), day, data })
+      cache.set(cacheKey, { at: Date.now(), day, data })
       return data
     })
-    .finally(() => { inflight.delete(userName) })
-  inflight.set(userName, task)
+    .finally(() => { inflight.delete(cacheKey) })
+  inflight.set(cacheKey, task)
   return task
 }
 
 export const dropForYouCache = (userName?: string): void => {
-  if (userName) cache.delete(userName)
-  else cache.clear()
+  if (userName) {
+    for (const key of [...cache.keys()]) {
+      if (key == userName || key.startsWith(userName + '|')) cache.delete(key)
+    }
+  } else cache.clear()
 }

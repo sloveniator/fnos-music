@@ -21,7 +21,8 @@ import {
 } from './playlists'
 import { getEvaluation, clearListenEvents } from '@/db/listen-events'
 import { getUserSpace } from '@/user'
-import { forYou } from '@/library/for-you'
+import { getStylePrefs, saveStylePrefs, hasInvalidStyle } from '@/user/prefs'
+import { forYou, dropForYouCache } from '@/library/for-you'
 import { LIST_IDS } from '@/constants'
 import { lyricWithFallback } from '@/online/lyric-fallback'
 import { fmChannels, fmNext, onlineSearchAll } from '@/online'
@@ -1690,6 +1691,32 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     // 同样走稳定读取：否则冷启动时返回空集合，收藏心形会全部显示成未收藏
     const data = await getListDataStable(userName)
     ok(res, { ids: data.loveList.map(m => m.id) })
+    return true
+  }
+  // ---------------- 音乐风格偏好（第三十四轮入场流程） ----------------
+  // GET → { styles, chosen }：chosen=false 表示从未选过，登录后弹全屏多选；
+  // POST { styles:[...] } 白名单校验后保存，空数组 = 跳过（同样算 chosen）。
+  if (method == 'GET' && p == '/web/api/prefs/styles') {
+    const styles = getStylePrefs(userName)
+    ok(res, { styles: styles ?? [], chosen: styles != null })
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/prefs/styles') {
+    let body: any
+    try {
+      body = parseJson(await readBody(req))
+    } catch {
+      return fail(res, 400, '请求体异常'), true
+    }
+    if (hasInvalidStyle(body?.styles)) return fail(res, 400, '风格不在可选范围内'), true
+    try {
+      const styles = saveStylePrefs(userName, body.styles)
+      // 风格参与推荐生成：存完立刻让该用户推荐缓存失效，下一次首页就是新口味
+      dropForYouCache(userName)
+      ok(res, { styles, chosen: true })
+    } catch (err: any) {
+      fail(res, 400, err?.message ?? String(err))
+    }
     return true
   }
 

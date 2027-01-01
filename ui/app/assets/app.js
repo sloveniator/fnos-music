@@ -383,6 +383,75 @@
     const on = isAdminAccount()
     document.querySelectorAll('[data-admin-entry]').forEach((e) => { e.hidden = !on })
   }
+  // ---------------- 第三十四轮：入场音乐风格多选 ----------------
+  // 旧 firstrun 弹窗（主题/语言/地区）在 boot 时就弹，旧 token 残留时未登录也弹，
+  // 已删除——那三项只在设置页。入场只问一件事：喜欢什么风格（账号级、服务端存，
+  // 直接喂推荐种子）。未登录绝不出现：只在 enterApp（登录/注册成功或会话恢复）
+  // 与设置页手动重开时创建覆盖层。
+  const STYLE_OPTIONS = ['流行', '摇滚', '民谣', '电子', '嘻哈', '爵士', '古典', '国风', '粤语', '欧美', '日韩', '轻音乐']
+  /**
+   * 全屏风格多选覆盖层。initial=预选数组；onDone(styles) 在保存成功后回调
+   * （跳过时 styles=[]，同样已落盘算 chosen）。保存失败不关层、可重试。
+   */
+  function openStylePicker(initial, onDone) {
+    document.querySelectorAll('.style-picker').forEach(n => n.remove())
+    const chosen = new Set((initial || []).filter(s => STYLE_OPTIONS.includes(s)))
+    const wrap = el('div', 'style-picker')
+    wrap.setAttribute('role', 'dialog')
+    wrap.setAttribute('aria-label', '选你喜欢的风格')
+    const card = el('div', 'style-picker-card')
+    card.appendChild(el('h2', 'style-picker-title', '选你喜欢的风格'))
+    card.appendChild(el('p', 'style-picker-sub', '可多选 · 之后在设置里随时能改，推荐会按它来'))
+    const cloud = el('div', 'style-cloud')
+    const startBtn = el('button', 'style-picker-start', '开始听歌')
+    startBtn.type = 'button'
+    const syncStart = () => { startBtn.disabled = chosen.size === 0 }
+    STYLE_OPTIONS.forEach((name, i) => {
+      const chip = el('button', 'style-chip sz' + (i % 3))
+      chip.type = 'button'
+      chip.setAttribute('aria-pressed', chosen.has(name) ? 'true' : 'false')
+      if (chosen.has(name)) chip.classList.add('on')
+      chip.appendChild(el('span', 'style-chip-name', name))
+      chip.appendChild(el('span', 'style-chip-check', '✓'))
+      chip.onclick = () => {
+        if (chosen.has(name)) chosen.delete(name); else chosen.add(name)
+        chip.classList.toggle('on', chosen.has(name))
+        chip.setAttribute('aria-pressed', chosen.has(name) ? 'true' : 'false')
+        syncStart()
+      }
+      cloud.appendChild(chip)
+    })
+    card.appendChild(cloud)
+    const foot = el('div', 'style-picker-foot')
+    const skipBtn = el('button', 'style-picker-skip', '先跳过')
+    skipBtn.type = 'button'
+    let saving = false
+    const save = async (styles) => {
+      if (saving) return
+      saving = true
+      startBtn.disabled = true
+      skipBtn.disabled = true
+      try {
+        const d = await api('/api/prefs/styles', { method: 'POST', body: { styles } })
+        wrap.remove()
+        if (onDone) onDone((d && d.styles) || styles)
+      } catch (e) {
+        toast('保存失败：' + e.message, true)
+        saving = false
+        skipBtn.disabled = false
+        syncStart()
+      }
+    }
+    startBtn.onclick = () => { if (chosen.size) save(STYLE_OPTIONS.filter(s => chosen.has(s))) }
+    skipBtn.onclick = () => save([])
+    foot.appendChild(skipBtn)
+    foot.appendChild(startBtn)
+    card.appendChild(foot)
+    wrap.appendChild(card)
+    document.body.appendChild(wrap)
+    syncStart()
+    return wrap
+  }
   async function enterApp() {
     $('#login').hidden = true
     $('#shell').hidden = false
@@ -392,9 +461,21 @@
     closeUserMenu()
     applyAdminEntry()
     await Promise.all([loadUserState(), refreshPlaylists()])
-    route()
-    // 打开网页/APP 自动开台（FM 电台）：等首屏渲染落地后再起播，不抢首屏
-    setTimeout(maybeFmAutoplay, 400)
+    const goHome = () => {
+      route()
+      // 打开网页/APP 自动开台（FM 电台）：等首屏渲染落地后再起播，不抢首屏
+      setTimeout(maybeFmAutoplay, 400)
+    }
+    // 第三十四轮：登录后先查账号风格偏好——从未选过才弹全屏多选，
+    // 选完/跳过保存后进首页；已选过（含跳过）直接进。查不到（旧服务端/网络）
+    // 不拦人，直接进首页。
+    let prefs = null
+    try { prefs = await api('/api/prefs/styles') } catch {}
+    if (prefs && !prefs.chosen) {
+      openStylePicker([], goHome)
+      return
+    }
+    goHome()
   }
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault()
@@ -3290,7 +3371,6 @@
     // ---- 搜索框：平时一小条，点进来（focus）才展开 ----
     const hero = el('div', 'dl-hero')
     const bar = el('div', 'dl-hero-bar')
-    bar.appendChild(el('span', 'dl-hero-ic', '⌕'))
     const inp = el('input')
     inp.type = 'search'
     inp.placeholder = '搜索歌曲 / 歌手'
@@ -6136,13 +6216,24 @@
     r9Row(grid, '旋转封面', r9Toggle('gusi_rotating_cover', true, (on) => { if (!on) syncDiscSpin(false); else if (player.audio && !player.audio.paused) syncDiscSpin(true) }))
     r9Row(grid, '首页趋势', r9Toggle('gusi_trending', true))
     r9Row(grid, '趋势地区', r9Segment(R9_REGIONS, localStorage.getItem('gusi_region') || 'auto', (val) => { localStorage.setItem('gusi_region', val); toast('趋势地区：' + val) }))
+    // 第三十四轮：音乐风格（入场多选的设置入口，预选已存、保存后推荐即时换口味）
+    const styleBtn = el('button', 'btn', '选择风格')
+    styleBtn.type = 'button'
+    const paintStyleBtn = (styles) => { styleBtn.textContent = styles && styles.length ? styles.join(' · ') : '未选择 · 点此选择' }
+    api('/api/prefs/styles').then(d => paintStyleBtn(d && d.styles)).catch(() => {})
+    styleBtn.onclick = async () => {
+      let cur = []
+      try { const d = await api('/api/prefs/styles'); cur = (d && d.styles) || [] } catch {}
+      openStylePicker(cur, (styles) => { paintStyleBtn(styles); toast(styles.length ? '音乐风格：' + styles.join(' · ') : '已清空音乐风格') })
+    }
+    r9Row(grid, '音乐风格', styleBtn)
     const updBtn = el('button', 'btn', '检查更新')
     updBtn.onclick = async () => {
       updBtn.disabled = true
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.88')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.89')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6503,24 +6594,6 @@
     }
     const qm = document.getElementById('queue-mode')
     if (qm) qm.onclick = () => player.cycleMode()
-    // 首次运行引导（主题/语言/地区）
-    if (!localStorage.getItem('gusi_first_run_done') && token) {
-      const dlg = $('#firstrun-dialog'), body = $('#firstrun-body')
-      if (dlg && body) {
-        const mkRow = (label, control) => { const r = el('div', 'firstrun-row'); r.appendChild(el('span', null, label)); r.appendChild(control); body.appendChild(r) }
-        mkRow('主题', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'dark', m => applyThemeMode(m)))
-        const langSel = el('select', 'set-select')
-        R9_LANGS.forEach(([val, label]) => { const o = el('option', null, label); o.value = val; langSel.appendChild(o) })
-        langSel.onchange = () => { localStorage.setItem('gusi_language', langSel.value); applyLanguage() }
-        mkRow('语言', langSel)
-        const regSel = el('select', 'set-select')
-        R9_REGIONS.forEach(([val, label]) => { const o = el('option', null, label); o.value = val; regSel.appendChild(o) })
-        regSel.onchange = () => localStorage.setItem('gusi_region', regSel.value)
-        mkRow('趋势地区', regSel)
-        dlg.hidden = false
-        $('#firstrun-ok').onclick = () => { localStorage.setItem('gusi_first_run_done', '1'); dlg.hidden = true }
-      }
-    }
   }
 
   initSfxUi()

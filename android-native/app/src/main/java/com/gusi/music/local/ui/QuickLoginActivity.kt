@@ -68,7 +68,8 @@ class QuickLoginActivity : AppCompatActivity() {
             PlaybackManager.refreshPersonalization()
             setResult(RESULT_OK, Intent())
             Ui.toast(this, if (register) "已注册并登录：${acc.displayName}" else "已登录：${acc.displayName}")
-            finish()
+            // 第三十四轮：登录后风格多选（从未选过才弹），选完/跳过再进首页
+            StylePicker.showIfNeeded(this, acc.username) { finish() }
         } catch (e: IllegalArgumentException) {
             Ui.toast(this, e.message ?: "账号操作失败")
         }
