@@ -71,8 +71,10 @@ class PlayerActivity : AppCompatActivity() {
         setContentView(b.root)
         liquid = LiquidBackdrop.apply(this, b.root)
         b.playerPlay.setOnClickListener { PlaybackManager.playPause(); Motion.springTap(b.playerPlay) }
-        Motion.pressable(b.playerPrev)
-        Motion.pressable(b.playerNext)
+        // v1.0.46 统一控制面板：全部控件按压即时缩放+弹簧回弹（Emil/Motion，不消费事件）
+        listOf(b.playerMode, b.playerPrev, b.playerNext, b.playerFav, b.playerDislike,
+            b.playerDownloadSong, b.playerEq, b.playerDownload, b.playerQueue)
+            .forEach { Motion.pressable(it) }
         b.playerPrev.setOnClickListener { PlaybackManager.prev() }
         b.playerNext.setOnClickListener { PlaybackManager.next() }
         b.playerMode.setOnClickListener {
@@ -113,9 +115,22 @@ class PlayerActivity : AppCompatActivity() {
             override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) b.playerCur.text = Ui.time(progress.toLong())
             }
-            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) { seeking = true }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
+                seeking = true
+                // 拖动时进度轴纵向放大高亮（与网页波形播放头放大同一语言）
+                if (Motion.enabled(this@PlayerActivity)) {
+                    b.playerSeek.animate().cancel()
+                    b.playerSeek.animate().scaleY(1.3f)
+                        .setInterpolator(Motion.easeOut).setDuration(Motion.PRESS_MS).start()
+                }
+            }
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
                 seeking = false
+                if (Motion.enabled(this@PlayerActivity)) {
+                    b.playerSeek.animate().cancel()
+                    b.playerSeek.animate().scaleY(1f)
+                        .setInterpolator(Motion.springScale).setDuration(Motion.POP_MS).start()
+                } else b.playerSeek.scaleY = 1f
                 seekBar?.let { PlaybackManager.seekTo(it.progress.toLong()) }
             }
         })
@@ -129,7 +144,8 @@ class PlayerActivity : AppCompatActivity() {
             repeatCount = ObjectAnimator.INFINITE
             interpolator = LinearInterpolator()
         }
-        Motion.staggerEnter(listOf(b.playerDisc, b.playerTitle, b.playerSub, b.playerSeek, b.playerPlay))
+        // 面板入场：唱片 → 曲目行 → 进度行 → 传输行依次上滑淡入 stagger（30-60ms 递减间隔）
+        Motion.staggerEnter(listOf(b.playerDisc, b.playerTrackRow, b.playerSeekRow, b.playerTransportRow))
         PlaybackManager.addListener(listener)
     }
 

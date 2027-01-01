@@ -100,3 +100,27 @@ JS 库本身不进原生包：无 WebView、无 JS 依赖，全部翻译为 Kotl
   与 Android 设置页色卡呼应。Service Worker 缓存版本递增至 `gusi-v32`。
 - **生成器**：`tools/oklab-palette.mjs` 的 `SKIN_BASES` 已同步 6 款基色与 vinyl 默认，
   但其色阶为近似派生；精确色值改色先改 `palette_gen.py` 重跑，再同步三入口 CSS。
+
+## 6. 全屏播放统一控制面板（网页 v1.0.56 / Android v1.0.46）
+
+用户反馈两端全屏播放控件割裂（网页进度卡+传输胶囊两件分离、Android 标题/偏好/
+进度/传输散落背景），合并为经典全屏播放器范式（Apple Music / Spotify）的
+**单一控制面板**，两端同一结构语言：
+
+- **结构（三段）**：① 曲目行：标题·歌手左对齐 + EQ（网页）/ 收藏·不喜欢（Android）
+  右侧；② 进度行：当前时间 + 进度（网页保留波形柱状特色，Android SeekBar）+ 总时长；
+  ③ 传输行：左播放模式、居中上一首/播放（大号实心圆，视觉中心）/下一首、
+  右音效+音量（网页）/ 单曲下载（Android 五槽等权）。一个容器、一个圆角（28px/24dp）、
+  一条描边、一层阴影；桌面面板居中限宽 820px，手机全宽贴底安全区、拇指可达。
+- **材质**：网页全屏页为永远深色舞台，面板浅/深系统模式统一深色玻璃
+  （`rgba(30,38,58,.78)→rgba(12,17,30,.88)` + blur 26），修复浅色模式下
+  乳白玻璃底 + 近白文字发白不可读；Android 面板用 `@drawable/bg_player_panel`
+  （`@color/card` 表面 + `@color/line` 描边 + `radius_2xl`），浅/深随 colors 切换，
+  皮肤只换强调色（播放键/进度 `?attr/gusiAccent`）。
+- **动效**：面板入场三段 stagger 上滑淡入（45/38ms 递减间隔、总时长 <300ms）；
+  按压即时缩放回弹（网页 CSS ease-out 曲线、Android `Motion.pressable` 全控件）；
+  进度拖动时播放头/SeekBar 纵向放大高亮；EQ 随播放/暂停；系统关闭动画时静止，
+  省电模式动效照常。高频切歌只用按压反馈。
+- **兼容**：全部既有 id 与 JS/Kotlin 绑定保留（网页 `lf-*`、Android `player_*`，
+  新增面板/行容器 id 仅供入场编排）；封套黑胶、歌词区、皮肤胶囊不动。
+  网页 SW 缓存 `gusi-v33`；Android 1.0.46（code 47）。

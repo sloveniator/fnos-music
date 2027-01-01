@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v1.0.46 全屏播放统一控制面板：单一圆角卡片容器（曲目行+进度行+传输行），
+     card 表面 + line 细描边，浅/深双模式随 colors 自动切换，皮肤只换强调色 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/card" />
+    <stroke android:width="1dp" android:color="@color/line" />
+    <corners android:radius="@dimen/radius_2xl" />
+</shape>

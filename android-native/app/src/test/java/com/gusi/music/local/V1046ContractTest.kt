@@ -41,12 +41,14 @@ class V1046ContractTest {
         assertTrue("底栏喜欢键移入 .ctrls 且位于播放模式键之前",
             ctrls.contains("id=\"np-love\"") && ctrls.contains("id=\"btn-mode\"") &&
                 ctrls.indexOf("id=\"np-love\"") < ctrls.indexOf("id=\"btn-mode\""))
-        val lfBtns = index.substring(index.indexOf("<div class=\"lf-btns\">"), index.indexOf("</div>", index.indexOf("<div class=\"lf-btns\">")))
-        // v1.0.51 按参考图重排全屏传输胶囊：模式 → 上一首 → 播放 → 下一首 → 喜欢 → 音效 / 音量
-        assertTrue("全屏喜欢键在控制条内且位于下一首之后、模式键之后",
-            lfBtns.contains("id=\"lf-love\"") && lfBtns.contains("id=\"lf-mode\"") &&
-                lfBtns.indexOf("id=\"lf-next\"") < lfBtns.indexOf("id=\"lf-love\"") &&
-                lfBtns.indexOf("id=\"lf-mode\"") < lfBtns.indexOf("id=\"lf-love\""))
+        val lfPanel = index.substring(index.indexOf("<div class=\"lf-panel\">"), index.indexOf("id=\"lf-vol\""))
+        // v1.0.56 统一面板经典三段：曲目行（标题+喜欢）→ 波形进度 → 传输行（模式/上首/播放/下首/音效/音量）
+        assertTrue("全屏喜欢键在面板曲目行内、位于进度与传输行之前",
+            lfPanel.contains("id=\"lf-love\"") && lfPanel.contains("id=\"lf-mode\"") &&
+                lfPanel.indexOf("id=\"lf-love\"") < lfPanel.indexOf("id=\"lf-seek\"") &&
+                lfPanel.indexOf("id=\"lf-seek\"") < lfPanel.indexOf("id=\"lf-mode\"") &&
+                lfPanel.indexOf("id=\"lf-prev\"") < lfPanel.indexOf("id=\"lf-play\"") &&
+                lfPanel.indexOf("id=\"lf-play\"") < lfPanel.indexOf("id=\"lf-next\""))
         assertTrue("下载键仍在曲目信息区 / 全屏右上角动作区",
             index.indexOf("id=\"np-download\"") < index.indexOf("<div class=\"center\">") &&
                 index.contains("<span class=\"lf-acts\">") &&
@@ -84,6 +86,6 @@ class V1046ContractTest {
             adminJs.contains("btn-reg-import-all") && adminJs.contains("source-registries/apply") &&
                 adminJs.contains("enable: true"))
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v32", sw.contains("gusi-v32"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v33", sw.contains("gusi-v33"))
     }
 }

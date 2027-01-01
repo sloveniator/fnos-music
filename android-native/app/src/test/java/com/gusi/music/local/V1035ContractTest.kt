@@ -171,10 +171,10 @@ class V1035ContractTest {
     @Test
     fun versionIs1035Code36() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 46"))
-        assertTrue(gradle.contains("versionName = \"1.0.45\""))
-        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.45"))
-        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.45-release.apk"))
+        assertTrue(gradle.contains("versionCode = 47"))
+        assertTrue(gradle.contains("versionName = \"1.0.46\""))
+        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.46"))
+        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.46-release.apk"))
         assertTrue(read("java/com/gusi/music/local/db/Database.kt").contains("private const val DB_VERSION = 5"))
     }
 }

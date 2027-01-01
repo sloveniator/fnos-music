@@ -35,9 +35,11 @@ class V1033ContractTest {
             val dl = buttons.last()
             assertTrue("$p 单曲下载需单曲箭头与描述", dl.contains("@drawable/ic_player_download") && dl.contains("android:contentDescription=\"下载当前歌曲\""))
             assertFalse("$p 不得再出现文字胶囊", xml.contains("@drawable/bg_setting_action") || xml.contains("android:text=\"下载歌曲\""))
-            val info = xml.substring(xml.indexOf("android:id=\"@+id/player_title\""), xml.indexOf("android:id=\"@+id/player_lyrics\""))
-            val titleRow = info.substring(0, info.indexOf("android:id=\"@+id/player_fav\""))
-            assertFalse("$p 标题行不再夹带下载或占位", info.contains("player_download_song") || titleRow.contains("<Space"))
+            // v1.0.46 统一面板：标题/歌手与偏好组同处面板曲目行（歌词区之后），下载在传输行
+            val panel = xml.substring(xml.indexOf("android:id=\"@+id/player_panel\""))
+            val trackRow = panel.substring(0, panel.indexOf("android:id=\"@+id/player_seek_row\""))
+            assertTrue("$p 面板曲目行含标题与偏好组", trackRow.contains("player_title") && trackRow.contains("player_fav"))
+            assertFalse("$p 曲目行不夹带单曲下载", trackRow.contains("player_download_song"))
             assertTrue("$p 底部内容区按 8px 基线留白", xml.contains("@dimen/space_100") &&
                 (xml.contains("@dimen/space_150") || xml.contains("@dimen/space_050")))
         }
@@ -61,9 +63,9 @@ class V1033ContractTest {
     @Test
     fun versionIs1034Code35() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 46"))
-        assertTrue(gradle.contains("versionName = \"1.0.45\""))
-        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.45"))
-        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.45-release.apk"))
+        assertTrue(gradle.contains("versionCode = 47"))
+        assertTrue(gradle.contains("versionName = \"1.0.46\""))
+        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.46"))
+        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.46-release.apk"))
     }
 }

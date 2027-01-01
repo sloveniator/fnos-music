@@ -16,13 +16,12 @@ class V1053ContractTest {
             css.contains("GUSI_V1053_HIG_REFACTOR_BEGIN") && css.contains("GUSI_V1053_HIG_REFACTOR_END") &&
                 css.contains("--g-blur-l1") && css.contains("--g-blur-l2") && css.contains("--g-blur-l3") &&
                 css.contains("--glass-a1") && css.contains("--g-lift-1"))
-        assertTrue("全屏进度卡与传输胶囊共用同一磨玻璃令牌（同 blur、同背景材质、同边框投影）",
-            css.contains(".lf-card,\n.lf-btns {") && css.contains("--lf-glass-bg") &&
-                css.contains("--lf-glass-line") && css.contains("--lf-glass-shadow"))
-        assertTrue("进度卡与传输胶囊同一水平行并列（左进度右触控，同一磨玻璃材质）",
-            css.contains("flex: 1 1 auto; min-width: 0; align-self: center;") &&
-                css.contains("flex: 0 0 auto; align-self: center; justify-content: center;") &&
-                css.contains("display: flex; flex-direction: row; align-items: stretch;"))
+        assertTrue("全屏控件合并为单一玻璃面板（v1.0.56，一个容器/圆角/描边/阴影）",
+            css.contains(".lyric-full .lf-panel {") && css.contains("GUSI_V1056_PLAYER_PANEL_BEGIN") &&
+                css.contains("border-radius: 28px"))
+        assertTrue("面板内经典三段：曲目行/波形进度行/传输行（左模式中传输右音效音量）",
+            css.contains(".lf-track-row") && css.contains("grid-template-columns: 1fr auto 1fr") &&
+                css.contains(".lf-transport"))
         assertTrue("全站卡片/浮层/侧栏/底栏统一到同一玻璃层级令牌",
             css.contains(".card, .fy-card, .fm-card, .set-card, .dl-card, .coll-hero, .bcard, .set-section, .daily-quote {") &&
                 css.contains(".menu, .modal-card, .dialog-box, .queue, .sfx-panel, .user-menu, .help-card, .kb-card, .toast {"))
@@ -52,7 +51,7 @@ class V1053ContractTest {
     @Test
     fun cacheVersionPreservedContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本递增至 gusi-v32（v1.0.55 皮肤同步）", sw.contains("gusi-v32"))
+        assertTrue("缓存版本递增至 gusi-v33（v1.0.55 皮肤同步）", sw.contains("gusi-v33"))
         assertTrue("存在全屏播放页验收脚本", File("../../tools/preview-v1051.mjs").exists())
     }
 }

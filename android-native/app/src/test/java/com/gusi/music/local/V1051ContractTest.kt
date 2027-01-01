@@ -15,8 +15,8 @@ class V1051ContractTest {
         assertTrue("封套、皮肤色卡与黑胶圆盘同处唱片舞台",
             html.contains("id=\"lf-skins\"") && html.contains("id=\"lf-sleeve-cover\"") &&
                 html.contains("id=\"lf-disc-cover\"") && html.contains("class=\"lf-sleeve\""))
-        assertTrue("底部拆分为正在播放卡与传输胶囊，含波形播放头与均衡器",
-            html.contains("class=\"lf-card\"") && html.contains("id=\"lf-dock-title\"") &&
+        assertTrue("底部为统一控制面板（v1.0.56 合并原播放卡与传输胶囊），含波形播放头与均衡器",
+            html.contains("class=\"lf-panel\"") && html.contains("id=\"lf-dock-title\"") &&
                 html.contains("class=\"lf-dock-eq\"") && html.contains("class=\"seek-knob\"") &&
                 html.contains("class=\"lf-sep\""))
     }
@@ -45,9 +45,9 @@ class V1051ContractTest {
             css.contains(".lf-sleeve {") && css.contains("rotate(-5.5deg)") &&
                 css.contains("repeating-radial-gradient") && css.contains("conic-gradient(from 18deg") &&
                 css.contains(".lf-disc-inner {") && css.contains(".lf-disc-hub {"))
-        assertTrue("右上角皮肤胶囊带选中对勾，底部波形卡与传输胶囊同一水平行并列",
+        assertTrue("右上角皮肤胶囊带选中对勾，底部统一面板含波形进度与传输行",
             css.contains(".lf-skins {") && css.contains(".lf-skin.on::after") &&
-                css.contains(".lf-card {") && css.contains("--lf-wave: url(\"data:image/svg+xml") &&
+                css.contains(".lyric-full .lf-panel {") && css.contains("--lf-wave: url(\"data:image/svg+xml") &&
                 css.contains(".lf-btns {"))
         assertTrue("减少动效时均衡器改为静态柱，不依赖动画",
             css.contains(".lf-dock-eq i { animation: none;") &&
@@ -60,6 +60,6 @@ class V1051ContractTest {
     fun fullPlayerPreviewContract() {
         assertTrue("存在 v1051 验收脚本", File("../../tools/preview-v1051.mjs").exists())
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本递增至 gusi-v32（v1.0.55 皮肤同步）", sw.contains("gusi-v32"))
+        assertTrue("缓存版本递增至 gusi-v33（v1.0.55 皮肤同步）", sw.contains("gusi-v33"))
     }
 }

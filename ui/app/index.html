@@ -128,29 +128,35 @@
         </div>
         <div id="lf-body" class="lf-body"></div>
       </div>
-      <!-- 播放控制条：桌面端与底栏重复显示；移动端底栏隐藏，此条是主控台 -->
+      <!-- v1.0.56 统一控制面板：曲目行 + 波形进度行 + 传输行收进单一玻璃 Dock（经典全屏播放器范式），不再左右/上下两件分离 -->
       <div class="lf-ctrls" id="lf-ctrls">
-        <!-- v1.0.51：正在播放卡（标题 + 波形进度）与传输胶囊分开错落排布 -->
-        <div class="lf-card">
-          <div class="lf-dock-head">
-            <span id="lf-dock-title" class="lf-dock-title">—</span>
-            <span class="lf-dock-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div class="lf-panel">
+          <div class="lf-track-row">
+            <div class="lf-dock-head">
+              <span id="lf-dock-title" class="lf-dock-title">—</span>
+              <span class="lf-dock-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+            <button id="lf-love" class="icon-btn lf-love" title="收藏"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg></button>
           </div>
           <div class="seek-row lf-seek">
             <span id="lf-t-cur" class="time">0:00</span>
             <div id="lf-seek" class="seek"><div id="lf-seek-fill" class="seek-fill"><span class="seek-knob"></span></div></div>
             <span id="lf-t-dur" class="time">0:00</span>
           </div>
-        </div>
-        <div class="lf-btns">
-          <button id="lf-mode" class="icon-btn" title="播放模式">⇄</button>
-          <button id="lf-prev" class="icon-btn" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
-          <button id="lf-play" class="icon-btn play" title="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
-          <button id="lf-next" class="icon-btn" title="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
-          <button id="lf-love" class="icon-btn" title="收藏"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg></button>
-          <span class="lf-sep" aria-hidden="true"></span>
-          <button id="lf-sfx" class="icon-btn" title="音效"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
-          <div class="vol-wrap"><button id="lf-vol-ico" class="icon-btn" title="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg></button><input id="lf-vol" type="range" min="0" max="100" value="80"></div>
+          <div class="lf-btns">
+            <div class="lf-side lf-side-left">
+              <button id="lf-mode" class="icon-btn" title="播放模式">⇄</button>
+            </div>
+            <div class="lf-transport">
+              <button id="lf-prev" class="icon-btn" title="上一首"><svg viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.5 8.5 12 18 17.5z"/></svg></button>
+              <button id="lf-play" class="icon-btn play" title="播放/暂停"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg></button>
+              <button id="lf-next" class="icon-btn" title="下一首"><svg viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.5 15.5 12 6 17.5z"/></svg></button>
+            </div>
+            <div class="lf-side lf-side-right">
+              <button id="lf-sfx" class="icon-btn" title="音效"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></button>
+              <div class="vol-wrap"><button id="lf-vol-ico" class="icon-btn" title="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6L12 18.8V5.2L7.6 9.2Z"/><path d="M15.2 8.4a5.4 5.4 0 0 1 0 7.2"/><path d="M18 5.6a9.4 9.4 0 0 1 0 12.8"/></svg></button><input id="lf-vol" type="range" min="0" max="100" value="80"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

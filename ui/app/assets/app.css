@@ -4391,3 +4391,118 @@ body {
   #player .icon-btn, .lf-btns .icon-btn { transition: none; }
 }
 /* ==== GUSI_V1054_PLAYER_UNIFY_END ==== */
+
+/* ==== GUSI_V1056_PLAYER_PANEL_BEGIN ==== */
+/* v1.0.56 全屏播放统一控制面板：原 .lf-card（进度卡）与 .lf-btns（传输胶囊）两件分离玻璃
+   合并为单一 Dock 面板（一个容器/圆角/描边/阴影），内部经典三段——曲目行（标题·歌手+EQ+收藏）
+   → 波形进度行（时长+波形+时长）→ 传输行（左模式 / 中 上一首·播放·下一首 / 右音效·音量），
+   对齐 Apple Music / Spotify 全屏播放器范式，播放键为视觉中心、拇指区贴底。
+   全屏页为永远深色舞台，面板在浅/深系统模式下统一深色玻璃，修复浅色下乳白底+白字发白。 */
+.lyric-full .lf-ctrls {
+  display: flex; flex-direction: row; justify-content: center; align-items: flex-end;
+  padding: 0 clamp(12px, 3vw, 40px) calc(var(--safe-bottom) + 20px);
+  background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.lyric-full .lf-panel {
+  width: min(820px, 100%); margin: 0 auto;
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 14px 20px 12px; border-radius: 28px;
+  background: linear-gradient(165deg, rgba(30, 38, 58, .78) 0%, rgba(12, 17, 30, .88) 100%);
+  border: 1px solid rgba(255, 255, 255, .14); border-top-color: rgba(255, 255, 255, .26);
+  -webkit-backdrop-filter: blur(26px) saturate(1.55); backdrop-filter: blur(26px) saturate(1.55);
+  box-shadow: 0 32px 64px -24px rgba(0, 0, 0, .85), inset 0 1px 0 rgba(255, 255, 255, .18);
+  color: #F5F8FF;
+}
+/* ① 曲目行 */
+.lyric-full .lf-panel .lf-track-row {
+  display: flex; align-items: center; gap: 12px; padding: 0 2px;
+}
+.lyric-full .lf-panel .lf-dock-head {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0;
+}
+.lyric-full .lf-panel .lf-dock-title {
+  font-size: 15px; font-weight: 650; letter-spacing: .01em; color: #F5F8FF;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lyric-full .lf-panel .lf-love {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%;
+  color: rgba(236, 242, 255, .82); background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .10);
+}
+.lyric-full .lf-panel .lf-love.on { color: var(--g-brand); background: color-mix(in srgb, var(--g-brand) 18%, transparent); }
+/* ② 波形进度行（特色保留） */
+.lyric-full .lf-panel .lf-seek { width: 100%; max-width: none; margin: 0; }
+.lyric-full .lf-panel .time {
+  width: auto; min-width: 38px; font-size: 11.5px; color: rgba(230, 238, 255, .74);
+  font-variant-numeric: tabular-nums;
+}
+.lyric-full .lf-panel .time:last-child { text-align: right; }
+.lyric-full .lf-panel #lf-seek { transition: filter .18s cubic-bezier(.23, 1, .32, 1); }
+.lyric-full .lf-panel #lf-seek-fill {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--g-brand) 58%, #fff), var(--g-brand));
+}
+.lyric-full .lf-panel #lf-seek:hover { filter: brightness(1.18); }
+.lyric-full .lf-panel #lf-seek .seek-knob { transition: transform .18s cubic-bezier(.23, 1, .32, 1), box-shadow .18s; }
+.lyric-full .lf-panel #lf-seek:hover .seek-knob,
+.lyric-full .lf-panel #lf-seek:active .seek-knob {
+  transform: translateY(-50%) scaleY(1.18);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--g-brand) 46%, transparent), 0 0 20px rgba(255, 255, 255, .95);
+}
+/* ③ 传输行：左模式 / 中传输三键 / 右音效音量，播放键居中为视觉中心 */
+.lyric-full .lf-panel .lf-btns {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  width: 100%; max-width: none; align-self: stretch; margin: 2px 0 0; padding: 0; gap: 8px;
+  background: none; border: none; border-radius: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; transform: none;
+}
+.lyric-full .lf-panel .lf-side { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lyric-full .lf-panel .lf-side-left { justify-self: start; }
+.lyric-full .lf-panel .lf-side-right { justify-self: end; }
+.lyric-full .lf-panel .lf-transport { display: flex; align-items: center; gap: 14px; justify-self: center; }
+.lyric-full .lf-panel .icon-btn {
+  width: 46px; height: 46px; border-radius: 50%;
+  color: rgba(236, 242, 255, .84); background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(255, 255, 255, .10);
+  transition: transform .18s cubic-bezier(.23, 1, .32, 1), background .18s, color .18s, filter .18s;
+}
+.lyric-full .lf-panel .icon-btn:hover { color: #fff; background: rgba(255, 255, 255, .14); }
+.lyric-full .lf-panel .icon-btn:active { transform: scale(.94); }
+.lyric-full .lf-panel .icon-btn:focus-visible {
+  outline: 2px solid var(--g-brand); outline-offset: 2px;
+}
+.lyric-full .lf-panel .icon-btn.on { color: var(--g-brand); }
+.lyric-full .lf-panel .icon-btn.play {
+  width: 64px; height: 64px; border: none; color: var(--g-on-accent, #fff);
+  background:
+    radial-gradient(120% 100% at 32% 2%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(140deg, color-mix(in srgb, var(--g-brand) 84%, #fff) 0%, var(--g-brand) 56%, color-mix(in srgb, var(--g-brand) 74%, var(--g-aurora-2)) 100%);
+  box-shadow: 0 16px 30px -10px color-mix(in srgb, var(--g-brand) 60%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, .48), inset 0 -3px 8px rgba(0, 0, 0, .16);
+}
+.lyric-full .lf-panel .icon-btn.play svg { width: 26px; height: 26px; }
+.lyric-full .lf-panel .vol-wrap { display: flex; align-items: center; gap: 2px; }
+.lyric-full .lf-panel .vol-wrap input { width: 84px; accent-color: var(--g-brand); }
+/* 面板入场：三段依次上滑淡入 stagger（45/38ms 递减间隔，总时长 <300ms） */
+@keyframes lf-panel-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.lyric-full:not([hidden]) .lf-panel > * {
+  animation: lf-panel-in .28s cubic-bezier(.23, 1, .32, 1) both;
+}
+.lyric-full:not([hidden]) .lf-panel > *:nth-child(2) { animation-delay: 45ms; }
+.lyric-full:not([hidden]) .lf-panel > *:nth-child(3) { animation-delay: 83ms; }
+@media (max-width: 680px) {
+  .lyric-full .lf-ctrls { padding: 0 10px calc(var(--safe-bottom) + 12px); }
+  .lyric-full .lf-panel { padding: 12px 14px 10px; border-radius: 24px; }
+  .lyric-full .lf-panel .lf-dock-title { font-size: 14px; }
+  .lyric-full .lf-panel .icon-btn { width: 42px; height: 42px; }
+  .lyric-full .lf-panel .icon-btn.play { width: 58px; height: 58px; }
+  .lyric-full .lf-panel .lf-transport { gap: 10px; }
+  .lyric-full .lf-panel .vol-wrap input { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-full:not([hidden]) .lf-panel > * { animation: none; }
+  .lyric-full .lf-panel .icon-btn { transition: none; }
+}
+/* ==== GUSI_V1056_PLAYER_PANEL_END ==== */
