@@ -7686,3 +7686,43 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
 #player #np-more{background:none;border:none;border-radius:0;box-shadow:none}
 #player #np-more:hover{background:none;box-shadow:none;color:var(--accent)}
 #player #np-more:active{background:none;transform:scale(.92)}
+
+/* GUSI_V1082_R26 第二十六轮：按钮间距分形态校准+波形右侧总时长（用户反馈）
+   网页端太松散（桌面槽距 115/57px）→ 固定列宽收紧成组；移动端太拥挤
+   （竖屏 7/3px、320 宽 0px）→ 播放微缩+槽距放宽、核心组左移避让···。
+   波形左右常显当前/总时长（等宽数字弱化色），波形缩短避让；拖动气泡保留
+   （修复 scrubbing 类挂不存在的 .lf-panel 导致气泡失效）。迷你波形带右侧
+   同显总时长。核心五槽镜像对称不变。 */
+.lyric-full .lf-transport.lf-core{grid-template-columns:74px 74px 84px 74px 74px;
+  justify-content:center}
+.lyric-full .lf-seek-row{display:flex;align-items:center;gap:12px}
+.lyric-full .lf-seek-row #lf-seek{flex:1;min-width:0;width:auto}
+.lyric-full .lf-time{min-width:38px;font-size:12.5px;font-weight:600;
+  color:rgba(230,238,255,.62);font-variant-numeric:tabular-nums;text-align:center}
+.lyric-full .lf-ctrls.scrubbing .lf-seek-times{opacity:1;transform:translate(-50%,0)}
+#player .ctrls{gap:10px}
+#player .seek-row{display:flex;align-items:center;gap:8px}
+#player #seek{flex:1;min-width:0}
+#player #t-cur{display:none}
+#player #t-dur{display:block;min-width:34px;text-align:right;font-size:11px;
+  font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full .lf-transport.lf-core{grid-template-columns:62px 62px 70px 62px 62px}
+  .lyric-full .lf-time{min-width:34px;font-size:12px}
+}
+@media (max-width:900px){
+  #player .ctrls{gap:6px}
+}
+@media (max-width:560px){
+  .lyric-full .lf-transport.lf-core{grid-template-columns:57px 55px 56px 55px 57px;
+    padding-right:16px}
+  .lyric-full .lf-orb.play{width:52px;height:52px}
+  .lyric-full .lf-seek-row{gap:8px}
+  .lyric-full .lf-time{min-width:32px;font-size:11.5px}
+  #player #t-dur{min-width:30px;font-size:10.5px}
+}
+@media (max-width:360px){
+  .lyric-full .lf-transport.lf-core{grid-template-columns:52px 50px 52px 50px 52px;
+    padding-right:48px}
+  .lyric-full .lf-orb.play{width:48px;height:48px}
+}

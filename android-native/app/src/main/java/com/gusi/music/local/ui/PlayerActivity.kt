@@ -193,10 +193,7 @@ class PlayerActivity : AppCompatActivity() {
             }
             override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) {
                 seeking = true
-                // v1.0.48：时长平时隐藏，拖动时两端浮现当前/全曲，松手淡出
-                listOf(b.playerCur, b.playerDur).forEach {
-                    it.animate().cancel(); it.animate().alpha(1f).setDuration(Motion.PRESS_MS).start()
-                }
+                // 第二十六轮：当前/总时长常显于波形左右，拖动不再淡入淡出
                 // 拖动时进度轴纵向放大高亮（与网页波形播放头放大同一语言）
                 if (Motion.enabled(this@PlayerActivity)) {
                     b.playerSeek.animate().cancel()
@@ -206,9 +203,6 @@ class PlayerActivity : AppCompatActivity() {
             }
             override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) {
                 seeking = false
-                listOf(b.playerCur, b.playerDur).forEach {
-                    it.animate().cancel(); it.animate().alpha(0f).setDuration(Motion.PRESS_MS).start()
-                }
                 if (Motion.enabled(this@PlayerActivity)) {
                     b.playerSeek.animate().cancel()
                     b.playerSeek.animate().scaleY(1f)

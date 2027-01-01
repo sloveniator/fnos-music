@@ -366,6 +366,7 @@ class MainActivity : AppCompatActivity(), Refreshable {
         b.miniPlayer.root.isVisible = s.hasTrack
         if (!s.hasTrack) return
         b.miniPlayer.miniTitle.text = s.title
+        b.miniPlayer.miniDur.text = Ui.time(s.durationMs) // 第二十六轮迷你总时长常显
         b.miniPlayer.miniArtist.text = s.artist
         if (!miniSeeking) {
             b.miniPlayer.miniProgress.progress = if (s.durationMs > 0) {

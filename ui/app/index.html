@@ -145,9 +145,13 @@
              无外框容器，波形悬浮；控制行五钮 [随机][上一首][播放68][下一首][循环]
              镜像对称（随机↔循环、上一首↔下一首）；底部行图标+标签无框均布
              [歌词][加入歌单][下载][分享][队列][音量]。可读性靠底部渐变暗角+辉光。 -->
+        <!-- 第二十六轮：波形左右常显当前/总时长（界面大了右侧放得下完整时长），
+             波形缩短避让；拖动气泡保留 -->
         <div class="seek-row lf-seek lf-seek-row">
+          <span id="lf-t-cur" class="lf-time" aria-hidden="true">0:00</span>
           <div id="lf-seek" class="seek" tabindex="0" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00 / 0:00"><div id="lf-seek-fill" class="seek-fill"><span class="seek-knob"></span></div></div>
-          <div class="lf-seek-times" aria-hidden="true"><span id="lf-t-cur" class="time">0:00</span><span class="lf-seek-sep">/</span><span id="lf-t-dur" class="time">0:00</span></div>
+          <span id="lf-t-dur" class="lf-time" aria-hidden="true">0:00</span>
+          <div class="lf-seek-times" aria-hidden="true"><span id="lf-b-cur" class="time">0:00</span><span class="lf-seek-sep">/</span><span id="lf-b-dur" class="time">0:00</span></div>
         </div>
         <div class="lf-btns lf-transport lf-core">
           <!-- 第二十四轮单行合并（用户定版）：核心五槽对称 [模式][上一首][播放][下一首][音量]

@@ -5447,7 +5447,7 @@
       //    命中区仍是 29px（手指位置不会跳），松手复原。
       const lfAxis = $('#lf-seek')
       if (lfAxis) {
-        const lfPanel = lfAxis.closest('.lf-panel')
+        const lfPanel = lfAxis.closest('.lf-ctrls') // r26 修复：.lf-panel 不存在，气泡类挂控制区
         let lfTimesTimer = 0
         // v1.0.58：时长平时隐藏不占位，拖动/键盘调整时浮现「当前 / 全曲」气泡，松手淡出
         const lfShowTimes = (on, autoHide) => {
@@ -5463,7 +5463,7 @@
         }
         bindSeekAxis(lfAxis, {
           ready: () => !!this.audio.duration,
-          preview: (r) => { setDragging(true); lfShowTimes(true); lfAria(r); paint('#lf-seek-fill', r, '#lf-t-cur') },
+          preview: (r) => { setDragging(true); lfShowTimes(true); lfAria(r); paint('#lf-seek-fill', r, '#lf-t-cur'); const bc = document.getElementById('lf-b-cur'); if (bc) bc.textContent = document.getElementById('lf-t-cur').textContent },
           end: () => { setDragging(false); lfShowTimes(false) },
           commit: seekTo,
         })
@@ -5919,8 +5919,10 @@
         if (!dragging) {
           lfFill.style.width = (d ? (c / d * 100) : 0) + '%'
           document.getElementById('lf-t-cur').textContent = fmtDur(c)
+          const bc = document.getElementById('lf-b-cur'); if (bc) bc.textContent = fmtDur(c)
         }
         document.getElementById('lf-t-dur').textContent = fmtDur(d)
+        const bd = document.getElementById('lf-b-dur'); if (bd) bd.textContent = fmtDur(d)
         const lfAxisEl = document.getElementById('lf-seek')
         if (lfAxisEl && d && !dragging) {
           lfAxisEl.setAttribute('aria-valuenow', String(Math.round(c / d * 100)))
@@ -6109,7 +6111,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.80')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.81')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }

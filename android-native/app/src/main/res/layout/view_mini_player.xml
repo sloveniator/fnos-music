@@ -4,17 +4,25 @@
     android:orientation="vertical" android:paddingBottom="@dimen/space_075"
     android:background="@drawable/bg_mini_player" android:visibility="gone">
 
+    <!-- 第二十六轮：迷你波形带右侧常显总时长，波形缩短避让 -->
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
     <com.gusi.music.local.ui.WaveSeekBar
         android:id="@+id/mini_progress"
         android:layout_width="match_parent" android:layout_height="@dimen/mini_progress_height"
         android:layout_marginTop="6dp" android:layout_marginBottom="6dp"
         android:max="1000" android:progress="0"
         android:minHeight="@dimen/mini_progress_height" android:maxHeight="@dimen/mini_progress_height"
-        android:paddingStart="16dp" android:paddingEnd="16dp"
+        android:paddingStart="16dp" android:paddingEnd="52dp"
         android:thumbOffset="5dp"
         android:thumb="@android:color/transparent"
         android:progressDrawable="@android:color/transparent"
         android:splitTrack="false" />
+    <TextView android:id="@+id/mini_dur" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_gravity="end|center_vertical"
+        android:layout_marginEnd="16dp" android:text="0:00"
+        android:fontFamily="monospace" android:textColor="@color/muted"
+        android:textSize="@dimen/text_caption" android:importantForAccessibility="no" />
+    </FrameLayout>
 
     <View android:layout_width="match_parent" android:layout_height="1dp"
         android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
@@ -46,26 +54,26 @@
         </LinearLayout>
 
         <ImageButton android:id="@+id/mini_fav"
-            android:layout_marginStart="@dimen/space_050"
+            android:layout_marginStart="8dp"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_favorite_off" android:tint="@color/text_main"
             android:contentDescription="@string/my_favorite" />
         <ImageButton android:id="@+id/mini_play"
-            android:layout_marginStart="@dimen/space_050"
+            android:layout_marginStart="8dp"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_notif_play" android:tint="@color/text_main"
             android:contentDescription="播放/暂停" />
         <ImageButton android:id="@+id/mini_next"
-            android:layout_marginStart="@dimen/space_050"
+            android:layout_marginStart="8dp"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
             android:contentDescription="下一首" />
         <!-- 第二十五轮：···去圆圈单独三点，贴最右留白 16dp -->
         <ImageButton android:id="@+id/mini_more"
-            android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="12dp"
+            android:layout_marginStart="8dp" android:layout_marginEnd="12dp"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
             android:background="@android:color/transparent"
             android:src="@drawable/ic_more_dots" android:tint="@color/text_main"
