@@ -3,7 +3,7 @@
    策略：静态外壳 network-first —— 局域网内足够快，且保证服务端升级后立即生效
         （旧版 cache-first 会让 /assets/app.js 永远停在首次缓存，升级看不见）
         离线/网络异常时回退缓存 */
-const CACHE = 'gusi-v52' // v1.0.75 第二十轮（迷你波形两行结构零重叠修复），递增缓存版本
+const CACHE = 'gusi-v53' // v1.0.76 第二十一轮（车机触控缩回正常尺寸），递增缓存版本
 const SHELL = ['./', './index.html', './manifest.json', './assets/app.css', './assets/app.js', './assets/glass.js', './assets/gushi-motion.js', './assets/vendor/chroma.min.js', './assets/vendor/paper-shaders/shader-mount.js', './assets/vendor/paper-shaders/shader-sizing.js', './assets/vendor/paper-shaders/shader-utils.js', './assets/vendor/paper-shaders/vertex-shader.js', './assets/vendor/paper-shaders/shaders/mesh-gradient.js', './assets/icon.png']
 
 self.addEventListener('install', (e) => {

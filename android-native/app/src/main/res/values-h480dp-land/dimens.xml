@@ -18,7 +18,7 @@
     <!-- v1.0.48 双封面：方形封套约占组合 55% 宽、唱片中心封面标约直径 48% -->
     <dimen name="player_sleeve">128dp</dimen>
     <dimen name="player_disc_label">102dp</dimen>
-    <dimen name="player_pref_btn">56dp</dimen>
+    <dimen name="player_pref_btn">48dp</dimen>
     <dimen name="player_combo">220dp</dimen>
     <dimen name="player_hole">24dp</dimen>
     <dimen name="player_lyrics_height">80dp</dimen>
@@ -52,8 +52,8 @@
     <dimen name="text_section">14sp</dimen>
     <dimen name="text_row">12sp</dimen>
     <dimen name="text_sub">10sp</dimen>
-    <dimen name="player_slot_btn">56dp</dimen>
-    <dimen name="player_slot_btn_big">72dp</dimen>
-    <dimen name="player_transport_height">72dp</dimen>
-    <dimen name="player_bottom_btn">56dp</dimen>
+    <dimen name="player_slot_btn">48dp</dimen>
+    <dimen name="player_slot_btn_big">64dp</dimen>
+    <dimen name="player_transport_height">64dp</dimen>
+    <dimen name="player_bottom_btn">48dp</dimen>
 </resources>

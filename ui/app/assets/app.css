@@ -7437,47 +7437,48 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
   .lyric-full #lf-title{font-size:20px}
 }
 /* ---- 车机/矮横屏（横屏且高≤500）：专属构图，非缩放 ----
-   grid 重排：左列唱片大圆（按高度 62vh）+双钮，右列标题/歌词/传输；
-   曲名最大、专辑行与皮肤点隐藏（控件最少），触控≥56 驾驶余光可辨。 */
+   GUSI_V1077_R21 车机≠老年大字版：构图适配（左唱片/右信息歌词传输），
+   尺寸与桌面同档正常值（播放64/传输48/双钮48/底部48/曲名22），
+   省出空间给唱片（66vh）与歌词呼吸。专辑行与皮肤点隐藏（控件最少）。 */
 @media (orientation:landscape) and (max-height:500px){
   .lyric-full{display:grid;grid-template-columns:minmax(300px,42%) 1fr;
     grid-template-rows:auto minmax(0,1fr) auto}
   .lyric-full .lf-stage{display:contents}
-  .lyric-full .lf-disc-wrap{grid-column:1;grid-row:1/4;padding:16px 16px 92px}
+  .lyric-full .lf-disc-wrap{grid-column:1;grid-row:1/4;padding:14px 16px 76px}
   .lyric-full:not(.lf-no-lyrics) .lf-disc-wrap{display:flex}
   .lyric-full:not(.lf-no-lyrics) .lf-pref-duo{opacity:1;visibility:visible;pointer-events:auto}
-  .lyric-full,.lyric-full.lf-no-lyrics{--disc:min(62vh,36vw)}
+  .lyric-full,.lyric-full.lf-no-lyrics{--disc:min(66vh,38vw)}
   .lyric-full .lf-skins{display:none}
   .lyric-full .lf-disc-wrap .lf-pref-duo,
   .lyric-full.lf-no-lyrics .lf-disc-wrap .lf-pref-duo{
     left:calc(50% + var(--disc)*.09);right:auto;top:auto;bottom:16px;
-    transform:translateX(-50%);flex-direction:row;gap:32px}
-  .lyric-full .lf-pref-duo .lf-pref{width:56px;height:56px;min-width:56px;min-height:56px}
-  .lyric-full .lf-pref-duo .lf-pref svg{width:26px;height:26px}
-  .lyric-full .lf-head{grid-column:2;grid-row:1;padding:14px 28px 4px;
+    transform:translateX(-50%);flex-direction:row;gap:28px}
+  .lyric-full .lf-pref-duo .lf-pref{width:48px;height:48px;min-width:48px;min-height:48px}
+  .lyric-full .lf-pref-duo .lf-pref svg{width:22px;height:22px}
+  .lyric-full .lf-head{grid-column:2;grid-row:1;padding:12px 28px 4px;
     justify-content:flex-start;gap:16px;align-items:flex-start}
-  .lyric-full #lf-close{min-width:56px;min-height:48px;font-size:15px}
+  .lyric-full #lf-close{min-width:48px;min-height:44px;font-size:14px}
   .lyric-full .lf-head-meta{min-width:0}
-  .lyric-full #lf-title{font-size:26px;line-height:1.25;white-space:nowrap;
+  .lyric-full #lf-title{font-size:22px;line-height:1.25;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis;max-width:52vw}
-  .lyric-full .lf-artist{font-size:15px}
+  .lyric-full .lf-artist{font-size:14px}
   .lyric-full .lf-album{display:none}
   .lyric-full .lf-body{grid-column:2;grid-row:2;padding:4px 28px 20px;text-align:left;
     -webkit-mask-image:linear-gradient(180deg,#000 78%,transparent);mask-image:linear-gradient(180deg,#000 78%,transparent)}
-  .lyric-full .lf-body p{font-size:16px;line-height:1.9}
-  .lyric-full .lf-body p.on{font-size:21px}
+  .lyric-full .lf-body p{font-size:15px;line-height:1.9}
+  .lyric-full .lf-body p.on{font-size:19px}
   .lyric-full.lf-no-lyrics .lf-body{display:none}
   .lyric-full .lf-ctrls.lf-borderless{grid-column:2;grid-row:3;gap:8px;
     padding:4px 28px calc(12px + var(--safe-bottom));align-items:stretch}
   .lyric-full .lf-borderless .lf-seek-row{width:100%}
-  .lyric-full .lf-transport{gap:24px}
-  .lyric-full .lf-orb{width:56px;height:56px}
-  .lyric-full .lf-orb svg{width:26px;height:26px}
-  .lyric-full .lf-orb.play{width:72px;height:72px}
-  .lyric-full .lf-orb.play svg{width:32px;height:32px}
+  .lyric-full .lf-transport{gap:20px}
+  .lyric-full .lf-orb{width:48px;height:48px}
+  .lyric-full .lf-orb svg{width:22px;height:22px}
+  .lyric-full .lf-orb.play{width:64px;height:64px}
+  .lyric-full .lf-orb.play svg{width:28px;height:28px}
   .lyric-full .lf-bottom-row{width:100%;justify-content:space-between;padding:0 4px}
-  .lyric-full .lf-act{min-width:56px;min-height:52px;padding:8px}
-  .lyric-full .lf-act svg{width:27px;height:27px}
+  .lyric-full .lf-act{min-width:48px;min-height:48px;padding:6px}
+  .lyric-full .lf-act svg{width:24px;height:24px}
 }
 
 /* GUSI_V1075_R19 第十九轮：迷你栏三段式（框架参考网易云）+自有图标语言
