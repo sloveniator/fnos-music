@@ -11,19 +11,34 @@
 
 export type ConflictPolicy = 'skip' | 'rename' | 'overwrite'
 
+export type NameOrder = 'title-artist' | 'artist-title' | 'title'
+
 export interface DownloadSettings {
 pathTpl: string
 nameTpl: string
 conflict: ConflictPolicy
 concurrency: number
+/** 第十四轮聚合定版：下载设置只暴露最基础三项——要不要封面/歌词/歌手歌曲名顺序 */
+embedCover: boolean
+embedLyric: boolean
+nameOrder: NameOrder
 }
 
-/** 默认值与第十二轮之前的落盘行为一致（歌手/专辑/曲名、冲突跳过、并行 3），不静默改变老用户目录结构 */
+/** 后端合理默认（不再暴露设置）：歌手/专辑目录、冲突自动改名、并行 3；不按平台分目录 */
 export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = {
 pathTpl: '{artist}/{album}',
-nameTpl: '{title}',
-conflict: 'skip',
+nameTpl: '{title} - {artist}',
+conflict: 'rename',
 concurrency: 3,
+embedCover: true,
+embedLyric: true,
+nameOrder: 'title-artist',
+}
+
+export const NAME_ORDER_TPL: Record<NameOrder, string> = {
+'title-artist': '{title} - {artist}',
+'artist-title': '{artist} - {title}',
+'title': '{title}',
 }
 
 export const TEMPLATE_VARS = [
@@ -119,21 +134,14 @@ return out
 
 export interface Preset { id: string, label: string, tpl: string, hint: string}
 
-export const PATH_PRESETS: Preset[] = [
-{ id: 'flat', label: '平铺', tpl: '', hint: '所有歌曲直接放下载目录'},
-{ id: 'artist', label: '按歌手', tpl: '{artist}', hint: '下载目录/歌手/文件名'},
-{ id: 'artist_album', label: '按歌手/专辑（默认）', tpl: '{artist}/{album}', hint: '与此前落盘结构一致'},
-{ id: 'platform', label: '按平台', tpl: '{platform}', hint: '按下载来源分目录'},
-{ id: 'platform_artist', label: '按平台/歌手', tpl: '{platform}/{artist}', hint: '区分来源再按歌手'},
-{ id: 'playlist', label: '按歌单', tpl: '{playlist}', hint: '导入歌单时一个歌单一个文件夹（无歌单名时平铺）'},
-]
+// 第十四轮：按平台分目录的预设全部删除（聚合思想：聚拢后不再按平台区分）。
+// 目录固定歌手/专辑，不再暴露设置；PATH_PRESETS 保留空导出兼容旧调用方。
+export const PATH_PRESETS: Preset[] = []
 
 export const NAME_PRESETS: Preset[] = [
-{ id: 'title', label: '歌名（默认）', tpl: '{title}', hint: '与此前落盘命名一致'},
-{ id: 'title_artist', label: '歌名 - 歌手', tpl: '{title} - {artist}', hint: '平铺目录下便于辨认'},
+{ id: 'title_artist', label: '歌名 - 歌手', tpl: '{title} - {artist}', hint: '默认命名顺序'},
 { id: 'artist_title', label: '歌手 - 歌名', tpl: '{artist} - {title}', hint: '按歌手排序'},
-{ id: 'title_artist_q', label: '歌名 - 歌手 [音质]', tpl: '{title} - {artist} [{quality}]', hint: '一眼看出格式'},
-{ id: 'track_title', label: '序号 歌名 - 歌手', tpl: '{track:02} {title} - {artist}', hint: '按歌单顺序排列'},
+{ id: 'title', label: '只歌名', tpl: '{title}', hint: '只用歌曲名'},
 ]
 
 export const clampConflict = (v: unknown): ConflictPolicy =>
@@ -148,15 +156,24 @@ return Math.min(8, Math.max(1, n))
 /** 归一化下载设置（脏值回落默认）；模板非法时抛错由调用方转 400 */
 export const normalizeDownloadSettings = (raw: unknown): DownloadSettings => {
 const o = (raw && typeof raw === 'object'? raw: {}) as Record<string, unknown>
-const pathTpl = typeof o.pathTpl === 'string'? o.pathTpl.trim(): DEFAULT_DOWNLOAD_SETTINGS.pathTpl
-const nameTpl = typeof o.nameTpl === 'string'? o.nameTpl.trim(): DEFAULT_DOWNLOAD_SETTINGS.nameTpl
-const err = validateTemplate(pathTpl) || validateTemplate(nameTpl)
-if (err) throw new Error(err)
+// 第十四轮：只认三项基础设置。旧存档的 pathTpl（含按平台分目录）/conflict/concurrency
+// 一律归一到后端默认——聚合后不再按平台区分，也不把工程参数暴露给用户。
+let nameOrder: NameOrder = DEFAULT_DOWNLOAD_SETTINGS.nameOrder
+if (o.nameOrder === 'artist-title' || o.nameOrder === 'title' || o.nameOrder === 'title-artist') nameOrder = o.nameOrder
+else if (typeof o.nameTpl === 'string') {
+  // 旧存档迁移：按旧文件名模板推断命名顺序
+  const t = o.nameTpl
+  if (t.indexOf('{artist}') >= 0 && t.indexOf('{title}') > t.indexOf('{artist}')) nameOrder = 'artist-title'
+  else if (t.indexOf('{artist}') < 0) nameOrder = 'title'
+}
 return {
-pathTpl,
-nameTpl,
-conflict: clampConflict(o.conflict),
-concurrency: clampConcurrency(o.concurrency),
+pathTpl: DEFAULT_DOWNLOAD_SETTINGS.pathTpl,
+nameTpl: NAME_ORDER_TPL[nameOrder],
+conflict: DEFAULT_DOWNLOAD_SETTINGS.conflict,
+concurrency: DEFAULT_DOWNLOAD_SETTINGS.concurrency,
+embedCover: o.embedCover !== false,
+embedLyric: o.embedLyric !== false,
+nameOrder,
 }
 }
 

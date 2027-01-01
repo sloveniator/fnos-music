@@ -1358,8 +1358,7 @@ const openUserSourceModal = (src) => {
       <label style="flex:1;margin:0">① 从网址导入（.js 直链）<input type="text" id="us-url" placeholder="https://raw.githubusercontent.com/…/source.js"></label>
       <button class="btn" id="us-fetch" style="flex:0 0 auto">导入</button>
     </div>
-    <label>② 或上传本地脚本文件（.js / .mjs / .txt）<input type="file" id="us-file" accept=".js,.mjs,.txt,text/javascript,application/javascript"></label>
-    <label>③ 脚本内容（.js，可粘贴 / 编辑）<textarea id="us-script" placeholder="可直接粘贴，或用上方网址 / 文件导入">${esc(src?.script || '')}</textarea></label>
+    <label>② 脚本内容（.js，粘贴 / 编辑；不接受文件上传）<textarea id="us-script" placeholder="可直接粘贴，或用上方网址导入">${esc(src?.script || '')}</textarea></label>
     <p class="muted-note" id="us-info"></p>
     <div class="btns">
       <button class="btn" data-close>取消</button>
@@ -1399,15 +1398,6 @@ const openUserSourceModal = (src) => {
     }
     fetchBtn.addEventListener('click', doFetch)
     urlEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doFetch() } })
-    // —— 本地文件上传：读为文本填入编辑框，可先过目再保存
-    body.querySelector('#us-file').addEventListener('change', (ev) => {
-      const f = ev.target.files && ev.target.files[0]
-      if (!f) return
-      const rd = new FileReader()
-      rd.onload = () => applyScript(String(rd.result || ''), f.name.replace(/\.(js|mjs|txt)$/i, ''), '已读取 ' + f.name)
-      rd.onerror = () => setInfo('❌ 读取文件失败', 'err')
-      rd.readAsText(f)
-    })
     const save = async (enabled) => {
       const name = nameEl.value.trim()
       const script = scriptEl.value
@@ -1655,34 +1645,7 @@ $('#btn-reg-apply').addEventListener('click', async () => {
   }
 })
 
-// ==================== 上传 ====================
-$('#btn-upload').addEventListener('click', () => {
-  openModal('上传音频到曲库', `
-    <label>选择音频（mp3 / flac / wav / m4a / aac / ogg / opus / ape / wma）<input type="file" id="up-file" accept="audio/*,.ape,.wma"></label>
-    <label>子目录（可选，如 歌手/专辑）<input type="text" id="up-dir" placeholder="周杰伦/范特西"></label>
-    <div class="btns"><button class="btn" data-close>取消</button><button class="btn primary" id="up-ok">上传</button></div>
-    <p class="muted-note" id="up-res" style="margin-top:12px"></p>
-  `, (body) => {
-    body.querySelector('#up-ok').addEventListener('click', async () => {
-      const file = body.querySelector('#up-file').files[0]
-      if (!file) return toast('请选择文件')
-      const qs = new URLSearchParams({ name: file.name, dir: body.querySelector('#up-dir').value.trim() || '' })
-      const resEl = body.querySelector('#up-res')
-      resEl.textContent = '上传中…'
-      try {
-        const resp = await fetch(withBase('/admin/api/library/upload?' + qs.toString()), {
-          method: 'PUT',
-          headers: { 'X-Admin-Token': TOKEN },
-          body: file,
-        })
-        const d = await resp.json().catch(() => null)
-        if (!resp.ok) throw new Error(d?.msg || d?.message || ('HTTP ' + resp.status))
-        resEl.innerHTML = '<span style="color:var(--ok)">✅ 已上传</span> ' + esc(d.data?.filePath || '')
-        toast('上传成功，已触发自动扫描')
-      } catch (err) { resEl.innerHTML = '<span style="color:var(--danger)">❌ ' + esc(err.message) + '</span>' }
-    })
-  })
-})
+// 第十四轮：不允许上传（只允许云端下载与下载到本地），上传入口与接口均已关闭
 
 // ==================== 初始化 ====================
 // 自动恢复会话

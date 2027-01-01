@@ -1110,9 +1110,10 @@
     const n = list.filter(t => (t.kind === 'online' ? !!t.rid : !!t.id)).length
     if (!n) return toast('该曲目无法下载', true)
     const tail = list.length > 1 ? (k) => '（' + k + ' 首）' : () => ''
+    // 第十四轮：只允许云端下载与下载到本地（不允许上传），两入口命名说清去向
     popMenu(anchor, [
-      ['💻 下载到本机' + tail(n), () => downloadLocal(list)],
-      ['☁️ 保存到云盘' + tail(n), () => saveToCloud(list)],
+      ['☁️ 云端下载（到 NAS 曲库）' + tail(n), () => saveToCloud(list)],
+      ['💻 下载到本地（本机设备）' + tail(n), () => downloadLocal(list)],
     ])
   }
 
@@ -1157,9 +1158,9 @@
     v.appendChild(fyBox)
     paintForYou(fyBox).catch(() => { fyBox.remove() })
 
-    // 推荐歌单（网易云推荐歌单 · 横向滚动卡片）
+    // 推荐歌单（全平台聚合 · 各平台综合推荐）
     try {
-      const rec = await api('/api/online/rec-playlists?source=wy&limit=12')
+      const rec = await api('/api/online/rec-playlists?source=all&limit=12') // 全平台聚合推荐歌单
       if (rec.list && rec.list.length) {
         const rh = el('div', 'row-head')
         rh.appendChild(el('h3', null, '推荐歌单'))
@@ -1179,7 +1180,7 @@
           card.appendChild(el('div', 't', rp.name))
           card.appendChild(el('div', 's', (rp.trackCount ? rp.trackCount + ' 首' : '歌单')))
           card.onclick = () => {
-            window.__pendingRec = { source: 'wy', type: 'playlist', item: { id: rp.id, name: rp.name, pic: rp.pic, creator: rp.creator, trackCount: rp.trackCount } }
+            window.__pendingRec = { source: rp.source || 'wy', type: 'playlist', item: { id: rp.id, name: rp.name, pic: rp.pic, creator: rp.creator, trackCount: rp.trackCount } }
             location.hash = '#/online'
           }
           sc.appendChild(card)
@@ -1313,7 +1314,7 @@
         ['▶ 立即播放', () => player.play(list, idx)],
         ['⏭ 下一首播放', () => player.insertNext(t)],
         [isLoved(t) ? '💔 取消喜欢' : '❤ 加入我喜欢', () => toggleLoveOf(t).then(v => { toast(v ? '已加入我喜欢' : '已取消喜欢'); route() }).catch(err => toast(err.message, true))],
-        ['💻 下载到本机', () => askDownload(asOnlineRows([t]), mb)],
+        ['⬇ 下载…', () => askDownload(asOnlineRows([t]), mb)],
         ['☁️ 保存到云盘', () => saveToCloud(asOnlineRows([t]))],
       ])
     }
@@ -1984,7 +1985,7 @@
   let onlTabs = null
   let onlArea = null
   // view 默认 'plaza'（平台歌单广场）：进在线音乐先看歌单，想看搜索框点「搜索」tab
-  let ostate = { view: 'plaza', type: 'song', q: '', source: localStorage.getItem('gusi_provider') || 'kw', page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false, perSource: {} }
+  let ostate = { view: 'plaza', type: 'song', q: '', source: 'all', /* 第十四轮聚合：默认全平台综合，不再默认单源 */ page: 0, size: 20, total: 0, list: [], boards: [], bid: '', loading: false, autoRun: false, perSource: {} }
   let searchGeneration = 0
   const resetSearch = () => {
     searchGeneration++
@@ -2639,8 +2640,8 @@
       card.appendChild(cov)
       card.appendChild(el('div', 't', p.name))
       card.appendChild(el('div', 's', (p.creator ? p.creator + ' · ' : '') + (p.trackCount ? p.trackCount + ' 首' : '歌单')))
-      if (!canOpenPlaylist(source)) card.appendChild(el('span', 'coll-lock', '暂不支持展开'))
-      card.onclick = () => openCollection(source, 'playlist', p)
+      if (!canOpenPlaylist(p.source || source)) card.appendChild(el('span', 'coll-lock', '暂不支持展开'))
+      card.onclick = () => openCollection(p.source || source, 'playlist', p)
       grid.appendChild(card)
     }
     container.appendChild(grid)
@@ -2653,7 +2654,7 @@
     const src = onlineSourcesCache.find(x => x.id === source) || {}
     onlArea.innerHTML = ''
     const head = el('div', 'res-head')
-    const info = el('span', 'res-info', (src.name || source) + ' · ' + (st.hint || '平台歌单'))
+    const info = el('span', 'res-info', '全平台聚合 · ' + (st.hint || '各平台综合歌单'))
     head.appendChild(info)
     const more = el('button', 'btn ghost mini', '换一批')
     head.appendChild(more)
@@ -2665,12 +2666,10 @@
       result.innerHTML = ''
       const loading = busy && !st.list.length
       info.classList.toggle('is-loading', loading)
-      info.textContent = (src.name || source) + ' · ' + (loading ? '正在加载平台歌单…' : (st.hint || '平台歌单'))
+      info.textContent = '全平台聚合 · ' + (loading ? '正在加载各平台歌单…' : (st.hint || '各平台综合歌单'))
       if (st.list.length) return paintPlaylistCards(source, st.list, result)
       if (busy) return result.appendChild(skeletonGrid(8))
-      result.appendChild(el('div', 'empty', canOpenPlaylist(source)
-        ? '这个音源现在拿不到平台歌单，点「换一批」或换个音源再试试'
-        : '这个音源现在拿不到平台歌单（上游没有公开的推荐/分类接口）'))
+      result.appendChild(el('div', 'empty', '全平台歌单暂时都取不到，点「换一批」再试试'))
     }
     const load = async (batch) => {
       if (busy) return
@@ -2691,7 +2690,7 @@
       more.disabled = false
       // 请求期间用户可能已经切音源/切视图，别往别人的页面上画
       if (ostate.view === 'plaza' && ostate.source === source) {
-        info.textContent = (src.name || source) + ' · ' + (st.hint || '平台歌单')
+        info.textContent = '全平台聚合 · ' + (st.hint || '各平台综合歌单')
         paint()
       }
     }
@@ -2813,28 +2812,15 @@
       onlTabs.innerHTML = ''
       return
     }
-    if (ostate.source !== 'all' && !enabled.some(s => s.id === ostate.source)) { ostate.source = enabled[0].id; ostate.boards = []; resetSearch() }
-    for (const s of [...enabled, { id: 'all', name: '全源搜索' }]) {
-      const c = el('button', 'chip' + (s.id === ostate.source ? ' on' : ''), s.name)
-      c.onclick = () => {
-        if (s.id === ostate.source) return
-        ostate.source = s.id
-        ostate.boards = []
-        ostate.bid = ''
-        // 榜单是按源注册的，切源后榜单视图没有意义，退回默认的「歌单广场」
-        if (ostate.view === 'boards' || ostate.view === 'board') ostate.view = 'plaza'
-        if (s.id === 'all') ostate.view = 'search'
-        if (ostate.view === 'search') { ostate.q = ''; ostate.type = 'song' }
-        resetSearch(); ostate.autoRun = false
-        onlColl = null
-        renderChips(); renderTabs(); renderArea()
-      }
-      onlChips.appendChild(c)
-    }
-    // 汽水选中时追加「汽水登录」入口（Cookie 粘贴，扫码被风控拦截）
-    if (ostate.source === 'soda') {
-      const login = el('button', 'chip soda-login', '汽水登录')
-      login.title = '粘贴汽水 Cookie，登录后可听 VIP / 加密流曲目'
+    // 第十四轮聚合：不再按平台切换/区分，搜索与广场恒为全平台综合；
+    // 平台只在内部做召回与换源，用户看到的是一份聚合结果。
+    ostate.source = 'all'
+    const c = el('button', 'chip on', '🌐 全平台聚合')
+    c.title = '各平台综合搜索与推荐，同一首歌跨平台去重'
+    onlChips.appendChild(c)
+    if (enabled.some(s => s.id === 'soda')) {
+      const login = el('button', 'chip soda-login', '汽水账号')
+      login.title = '粘贴汽水 Cookie，登录后可听 VIP / 加密流曲目（账号入口，非内容分区）'
       login.onclick = () => sodaDialog()
       onlChips.appendChild(login)
     }
@@ -2842,24 +2828,13 @@
   const renderTabs = () => {
     onlTabs.innerHTML = ''
     // 默认 tab 是「歌单广场」：进页面先看平台歌单，搜索框只在「搜索」tab 里出现
-    const pt = el('button', 'otab' + (ostate.view === 'plaza' ? ' on' : ''), '歌单广场')
-    pt.onclick = () => {
-      if (ostate.source === 'all') {
-        ostate.source = onlineSourcesCache.find(s => s.enabled)?.id || ''
-        ostate.q = ''; resetSearch(); renderChips()
-      }
-      ostate.view = 'plaza'; renderTabs(); renderArea()
-    }
+    const pt = el('button', 'otab' + (ostate.view === 'plaza' ? ' on' : ''), '聚合歌单')
+    pt.onclick = () => { ostate.view = 'plaza'; renderTabs(); renderArea() }
     onlTabs.appendChild(pt)
     const st = el('button', 'otab' + (ostate.view === 'search' ? ' on' : ''), '搜索')
     st.onclick = () => { ostate.view = 'search'; renderTabs(); renderArea() }
     onlTabs.appendChild(st)
-    const src = onlineSourcesCache.find(s => s.id === ostate.source)
-    if (src && src.boards) {
-      const bt = el('button', 'otab' + (ostate.view === 'boards' || ostate.view === 'board' ? ' on' : ''), '排行榜')
-      bt.onclick = () => loadBoards()
-      onlTabs.appendChild(bt)
-    }
+    // 第十四轮：单平台排行榜下线（聚合思想不按平台分区）；热门内容走聚合歌单/趋势
   }
   // ---- 专辑/歌单集合卡片与详情 ----
   const paintCollectionGrid = (container) => {
@@ -4189,54 +4164,73 @@
     area.appendChild(grid)
   }
 
+  // 第十四轮：导入只一个框兼容所有平台——自动识别分享链接/文案/Spotify/
+  // CSV·M3U·TXT 清单文本，统一走打分确认 → 建歌单/入下载。不允许上传文件。
   function paintImportInto(area) {
-    const guide = el('div', 'dl-paste-guide')
-    guide.innerHTML = `
-      <div class="pg-title">一键导入外部歌单</div>
-      <div class="pg-desc">支持汽水 App 分享文案或官方网页链接；先预览公开曲目，再选择是否加入歌单。也支持网易云、酷我和咪咕集合。</div>
-      <pre class="pg-sample">music.163.com/#/playlist?id=12557423433
-kuwo.cn/playlist_detail/280301309</pre>
-    `
-    area.appendChild(guide)
-    const bar = el('div', 'dl-search-bar')
-    const inp = el('input')
-    inp.type = 'text'
-    inp.placeholder = '粘贴单曲、歌单或专辑分享链接…'
-    inp.maxLength = 1500
-    const btn = el('button', 'btn primary', '预览分享')
-    bar.appendChild(inp); bar.appendChild(btn)
+    const bar = el('div', 'dl-search-bar with-textarea')
+    const ta = el('textarea', 'li-text import-one')
+    ta.placeholder = '粘贴任意平台的歌单/专辑分享链接或文案（汽水/网易云/酷我/酷狗/咪咕/Spotify），或 CSV/M3U/TXT 清单文本，一框全兼容…'
+    ta.rows = 3
+    const btn = el('button', 'btn primary', '导入')
+    bar.appendChild(ta); bar.appendChild(btn)
     area.appendChild(bar)
-    paintSpotifyImport(area)
-    paintListImport(area)
     const result = el('div', 'dl-import-result')
     area.appendChild(result)
     const run = async () => {
+      const text = ta.value.trim()
+      if (!text) { toast('先粘贴链接、分享文案或清单文本', true); return }
+      const urlMatch = text.match(/https?:\/\/[^\s"'<>]+/i)
+      // Spotify 公开歌单
+      if (/open\.spotify\.com|spotify:/i.test(text)) {
+        paintSpotifyImport(result, urlMatch ? urlMatch[0] : text)
+        return
+      }
+      // 清单文本：多行，或 M3U 标记，或「歌名,歌手」式逗号行
+      const lines = text.split(/\r?\n/).filter(x => x.trim())
+      const isList = /#EXTM3U|#EXTINF/i.test(text) || lines.length >= 2 ||
+        (!urlMatch && /[,，]/.test(text))
+      if (isList) { paintListImport(result, text); return }
+      // 平台分享链接/文案
       if (btn.disabled) return
-      const url = inp.value.trim()
-      if (!url) { toast('请先粘贴链接', true); return }
       btn.disabled = true; btn.textContent = '导入中…'
-      result.innerHTML = ''; result.appendChild(el('p', 'hint', '🔍 正在解析并拉取曲目…'))
+      result.innerHTML = ''; result.appendChild(el('p', 'hint', '🔍 正在识别平台并拉取曲目…'))
       try {
-        const d = await api('/api/online/import?url=' + encodeURIComponent(url))
+        const d = await api('/api/online/import?url=' + encodeURIComponent(text))
         const info = d.info || {}
         const list = d.list || []
         result.innerHTML = ''
         if (d.metadataOnly) { paintSodaShare(result, d); return }
-        result.appendChild(el('div', 'coll-type', (d.type === 'album' ? '专辑' : '歌单') + ' · ' + (srcName(d.source) || d.source)))
+        result.appendChild(el('div', 'coll-type', (d.type === 'album' ? '专辑' : '歌单') + ' · 全平台聚合导入'))
         result.appendChild(el('div', 'coll-name', info.name || ''))
         result.appendChild(el('div', 'coll-sub', (info.creator || '') + ' · 共 ' + list.length + ' 首'))
         const btns = el('div', 'btns')
         const bPlay = el('button', 'btn primary')
         bPlay.innerHTML = SVG.play + '<span>播放全部</span>'
         bPlay.onclick = () => { if (list.length) player.play(toOnlineRows(list), 0) }
-        const bDl = el('button', 'btn')
-        bDl.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 3.5v10"/><path d="m7.5 10 4.5 4 4.5-4"/><path d="M4.5 16.5v2.8c0 .6.5 1.2 1.2 1.2h12.6c.7 0 1.2-.6 1.2-1.2v-2.8"/></svg><span>下载全部</span>'
+        const bCreate = el('button', 'btn', '建为我的歌单')
+        bCreate.onclick = async () => {
+          if (!list.length) { toast('无可导入曲目', true); return }
+          bCreate.disabled = true
+          try {
+            const name = await prompt2('歌单名称', info.name || '导入歌单', '创建')
+            if (!name) return
+            const made = await api('/api/playlists', { method: 'POST', body: { name } })
+            const id = made.id || made.playlist?.id
+            const added = await api('/api/playlists/' + encodeURIComponent(id) + '/add', {
+              method: 'POST',
+              body: { online: list.map(t => ({ source: t.source, rid: t.rid || t.id, name: t.name, singer: t.singer, album: t.album, intervalMs: t.intervalMs, pic: t.pic })) },
+            })
+            toast('已创建歌单并加入 ' + (added.added ?? list.length) + ' 首')
+            refreshPlaylists()
+          } catch (e) { toast(e.message, true) }
+          bCreate.disabled = false
+        }
+        const bDl = el('button', 'btn', '云端下载全部')
         bDl.onclick = () => {
           if (!list.length) { toast('无可下载曲目', true); return }
           askDownload(asOnlineRows(list), bDl)
         }
-        btns.appendChild(bPlay); btns.appendChild(bDl)
-        btns.appendChild(selDlBtn('btn'))
+        btns.appendChild(bPlay); btns.appendChild(bCreate); btns.appendChild(bDl)
         result.appendChild(btns)
         if (!list.length) { result.appendChild(el('div', 'empty', '该歌单暂无曲目')); return }
         const rows = toOnlineRows(list)
@@ -4249,11 +4243,10 @@ kuwo.cn/playlist_detail/280301309</pre>
         result.appendChild(tbl)
       } catch (e) {
         result.innerHTML = ''
-        result.appendChild(el('div', 'empty', e.message))
-      } finally { btn.disabled = false; btn.textContent = '预览分享' }
+        result.appendChild(el('div', 'empty', '识别失败：' + e.message + '。支持汽水/网易云/酷我/酷狗/咪咕/Spotify 链接与分享文案，或粘贴 CSV/M3U/TXT 清单文本。'))
+      } finally { btn.disabled = false; btn.textContent = '导入' }
     }
     btn.onclick = run
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') run() })
   }
 
 // 第十三轮：导入整合——平台链接/Spotify/清单文件三类导入统一收进设置页一处，
@@ -4261,14 +4254,15 @@ kuwo.cn/playlist_detail/280301309</pre>
   function paintImportSettings(v) {
     const sec = el('section', 'set-section import-sec')
     sec.appendChild(el('h3', 'set-sec-h', '导入'))
-    sec.appendChild(el('p', 'set-hint', '外部歌单都从这里进来：平台分享链接（汽水/网易云/酷我/咪咕）、Spotify 公开歌单、CSV/M3U/TXT 清单文件。导入结果建为我的歌单或加入下载队列。'))
+    sec.appendChild(el('p', 'set-hint', '一个框兼容所有平台：粘贴分享链接/文案或清单文本，自动识别并聚合匹配，建为我的歌单或云端下载。不接受文件上传。'))
     paintImportInto(sec)
     v.appendChild(sec)
   }
 
-  // 第十三轮紧凑化：十余行下拉/输入 → 打勾 chips 两三行。
-  // 一行放五六个选项（目录/文件名预设、冲突、并行），点选即保存；
-  // 自定义模板收进「自定义」展开才出现输入框；预览保留一行小字。
+  // 第十四轮：下载设置只留最基础三项，一行勾选解决——
+  // (a) 要不要封面 (b) 要不要歌词 (c) 歌手/歌曲名命名顺序。
+  // 目录（歌手/专辑）、冲突（自动改名）、并行数是后端默认，不再暴露；
+  // 按平台分目录删除（聚合后不再按平台区分）。
   function paintDownloadSettings(v) {
     const sec = el('section', 'set-section dlset-sec')
     sec.appendChild(el('h3', 'set-sec-h', '下载设置'))
@@ -4276,90 +4270,49 @@ kuwo.cn/playlist_detail/280301309</pre>
     body.appendChild(el('p', 'hint', '载入中…'))
     sec.appendChild(body)
     v.appendChild(sec)
-    const state = { pathTpl: '', nameTpl: '', conflict: 'skip', concurrency: 3 }
-    let pathPresets = [], namePresets = []
+    const state = { embedCover: true, embedLyric: true, nameOrder: 'title-artist' }
     const preview = el('div', 'dlset-preview', '')
-    const chipRow = (label, options, current, onPick) => {
-      const rowEl = el('div', 'chip-row')
-      rowEl.appendChild(el('span', 'chip-label', label))
-      const wrap = el('div', 'chip-wrap')
-      options.forEach(([val, text]) => {
-        const b = el('button', 'set-chip' + (val === current ? ' on' : ''), (val === current ? '✓ ' : '') + text)
-        b.type = 'button'
-        b.dataset.val = val
-        b.onclick = () => onPick(val)
-        wrap.appendChild(b)
-      })
-      rowEl.appendChild(wrap)
-      return rowEl
-    }
-    const refreshPreview = () => {
-      preview.textContent = '落盘预览：' + tplPreview(state.pathTpl, state.nameTpl) + '（晴天 - 周杰伦）'
-    }
     let saveTimer = null
-    const save = (quiet) => {
+    const save = () => {
       clearTimeout(saveTimer)
       saveTimer = setTimeout(async () => {
         try {
-          const r = await api('/api/downloads/settings', { method: 'POST', body: { settings: { pathTpl: state.pathTpl, nameTpl: state.nameTpl, conflict: state.conflict, concurrency: state.concurrency } } })
-          preview.textContent = '落盘预览：' + r.preview + '（服务端渲染）'
-          if (!quiet) toast('下载设置已保存')
+          const r = await api('/api/downloads/settings', { method: 'POST', body: { settings: { ...state } } })
+          Object.assign(state, r.settings)
+          preview.textContent = '云端下载落盘：' + r.preview
+          toast('下载设置已保存')
+          paint()
         } catch (e) { toast(e.message, true) }
-      }, 250)
+      }, 200)
     }
     function paint() {
       body.innerHTML = ''
-      const customBox = el('div', 'dlset-custom')
-      const mkCustom = (label, key, ph) => {
-        const inp = el('input', 'set-input')
-        inp.placeholder = ph
-        inp.value = state[key]
-        inp.oninput = () => { state[key] = inp.value.trim(); refreshPreview(); save(true) }
-        const lab = el('label', 'dlset-custom-lab', label)
-        lab.appendChild(inp)
-        return lab
-      }
-      const pathCustom = mkCustom('目录模板', 'pathTpl', '如 {artist}/{album}，空=平铺')
-      const nameCustom = mkCustom('文件名模板', 'nameTpl', '如 {title} - {artist}')
-      customBox.appendChild(pathCustom); customBox.appendChild(nameCustom)
-      const pathIsCustom = state._pathCustom ?? !pathPresets.some(p2 => p2.tpl === state.pathTpl)
-      const nameIsCustom = state._nameCustom ?? !namePresets.some(p2 => p2.tpl === state.nameTpl)
-      pathCustom.style.display = pathIsCustom ? '' : 'none'
-      nameCustom.style.display = nameIsCustom ? '' : 'none'
-      body.appendChild(chipRow('目录', [...pathPresets.map(p2 => [p2.tpl, p2.label]), ['__custom', '自定义']],
-        pathIsCustom ? '__custom' : state.pathTpl,
-        (val) => { state._pathCustom = val === '__custom'; if (val !== '__custom') { state.pathTpl = val; save() } paint() }))
-      body.appendChild(chipRow('文件名', [...namePresets.map(p2 => [p2.tpl, p2.label]), ['__custom', '自定义']],
-        nameIsCustom ? '__custom' : state.nameTpl,
-        (val) => { state._nameCustom = val === '__custom'; if (val !== '__custom') { state.nameTpl = val; save() } paint() }))
-      const row3 = el('div', 'chip-row')
-      row3.appendChild(el('span', 'chip-label', '冲突'))
-      const wrap3 = el('div', 'chip-wrap')
-      ;[['skip', '跳过'], ['rename', '自动改名'], ['overwrite', '覆盖进回收站']].forEach(([val, text]) => {
-        const b = el('button', 'set-chip' + (val === state.conflict ? ' on' : ''), (val === state.conflict ? '✓ ' : '') + text)
+      const row = el('div', 'chip-row')
+      row.appendChild(el('span', 'chip-label', '下载时'))
+      const wrap = el('div', 'chip-wrap')
+      const toggle = (key, label) => {
+        const b = el('button', 'set-chip' + (state[key] ? ' on' : ''), (state[key] ? '✓ ' : '') + label)
         b.type = 'button'
-        b.onclick = () => { state.conflict = val; save(); paint() }
-        wrap3.appendChild(b)
+        b.onclick = () => { state[key] = !state[key]; paint(); save() }
+        wrap.appendChild(b)
+      }
+      toggle('embedCover', '封面')
+      toggle('embedLyric', '歌词')
+      wrap.appendChild(el('span', 'chip-label inline', '命名'))
+      ;[['title-artist', '歌名 - 歌手'], ['artist-title', '歌手 - 歌名'], ['title', '只歌名']].forEach(([val, text]) => {
+        const b = el('button', 'set-chip' + (val === state.nameOrder ? ' on' : ''), (val === state.nameOrder ? '✓ ' : '') + text)
+        b.type = 'button'
+        b.onclick = () => { state.nameOrder = val; paint(); save() }
+        wrap.appendChild(b)
       })
-      wrap3.appendChild(el('span', 'chip-label inline', '并行'))
-      for (let i = 1; i <= 8; i++) {
-        const b = el('button', 'set-chip num' + (i === state.concurrency ? ' on' : ''), String(i))
-        b.type = 'button'
-        b.title = i + ' 首同时下载'
-        b.onclick = () => { state.concurrency = i; save(); paint() }
-        wrap3.appendChild(b)
-      }
-      row3.appendChild(wrap3)
-      body.appendChild(row3)
-      body.appendChild(customBox)
+      row.appendChild(wrap)
+      body.appendChild(row)
       body.appendChild(preview)
-      body.appendChild(el('p', 'set-hint dlset-note', '点选即保存、落盘真生效。变量 {title} {artist} {album} {platform} {quality} {playlist} {track:02} {year}；暂停/失败保留断点续传（汽水加密流整包重下）。'))
-      refreshPreview()
+      body.appendChild(el('p', 'set-hint dlset-note', '云端下载到 NAS 曲库、下载到本地设备都按此命名；目录与冲突处理由系统自动安排。'))
     }
     api('/api/downloads/settings').then(d => {
       Object.assign(state, d.settings)
-      pathPresets = d.pathPresets || []
-      namePresets = d.namePresets || []
+      preview.textContent = '云端下载落盘：' + d.preview
       paint()
     }).catch(e => { body.innerHTML = ''; body.appendChild(el('p', 'hint', '载入下载设置失败：' + e.message)) })
   }
@@ -6032,11 +5985,11 @@ kuwo.cn/playlist_detail/280301309</pre>
   }
   function paintR9Settings(v) {
     const sec = el('section', 'set-section')
-    sec.appendChild(el('h3', 'set-sec-h', '通用（openspot 设置吸收）'))
+    sec.appendChild(el('h3', 'set-sec-h', '通用'))
     const grid = el('div', 'set-grid')
     r9Row(grid, '主题模式', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'auto', (m) => { applyThemeMode(m); toast('主题：' + ({ light: '浅色', dark: '深色', auto: '跟随系统' }[m])) }))
     r9Row(grid, '语言', r9Segment(R9_LANGS, r9Lang(), (val) => { localStorage.setItem('gusi_language', val); applyLanguage(); toast(val === 'en' ? 'Language: English (chrome labels)' : '语言：简体中文') }))
-    r9Row(grid, '默认音源', r9Segment([['kw', '酷我'], ['wy', '网易云'], ['mg', '咪咕'], ['kg', '酷狗'], ['soda', '汽水'], ['all', '全源']], localStorage.getItem('gusi_provider') || 'kw', (val) => { localStorage.setItem('gusi_provider', val); ostate.source = val; ostate.boards = []; toast('默认音源已切换，在线音乐页生效') }))
+    // 第十四轮：删除「默认音源」——聚合播放器恒为全平台综合召回、失败自动换源，不设单源默认
     r9Row(grid, '旋转封面', r9Toggle('gusi_rotating_cover', true, (on) => { if (!on) syncDiscSpin(false); else if (player.audio && !player.audio.paused) syncDiscSpin(true) }))
     r9Row(grid, '首页趋势', r9Toggle('gusi_trending', true))
     r9Row(grid, '趋势地区', r9Segment(R9_REGIONS, localStorage.getItem('gusi_region') || 'auto', (val) => { localStorage.setItem('gusi_region', val); toast('趋势地区：' + val) }))
@@ -6046,7 +5999,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.68')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.69')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6156,14 +6109,10 @@ kuwo.cn/playlist_detail/280301309</pre>
     localStorage.setItem('gusi_saved_media', JSON.stringify(saved.slice(0, 60)))
     toast('已保存到首页「已保存」')
   }
-  function paintSpotifyImport(area) {
-    const guide = el('div', 'dl-paste-guide')
-    guide.innerHTML = '<div class="pg-title">Import from Spotify</div><div class="pg-desc">粘贴 Spotify 公开歌单链接，读取公开曲目清单并在本应用音源中逐首匹配，匹配结果可建为我的歌单。</div>'
-    area.appendChild(guide)
-    const bar = el('div', 'dl-search-bar')
-    const inp = el('input'); inp.type = 'text'; inp.placeholder = 'https://open.spotify.com/playlist/…'; inp.maxLength = 1500
+  function paintSpotifyImport(area, presetUrl) {
+    const inp = el('input'); inp.type = 'text'; inp.maxLength = 1500
     const btn = el('button', 'btn primary', '导入预览')
-    bar.appendChild(inp); bar.appendChild(btn); area.appendChild(bar)
+    if (!presetUrl) { const bar = el('div', 'dl-search-bar'); bar.appendChild(inp); bar.appendChild(btn); area.appendChild(bar) }
     const result = el('div', 'dl-import-result'); area.appendChild(result)
     btn.onclick = async () => {
       const url = inp.value.trim()
@@ -6202,39 +6151,27 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
       btn.disabled = false; btn.textContent = '导入预览'
     }
+    if (presetUrl) { inp.value = presetUrl; btn.onclick() }
   }
   // 第十一轮：清单文件导入 + 打分确认（LenoMusic 吸收，Apache-2.0 口径独立实现）。
-  // CSV/M3U/M3U8/TXT 上传或粘贴 → 服务端解析+全源搜索打分分档 → 人工确认
+  // CSV/M3U/M3U8/TXT 粘贴文本（不上传文件） → 服务端解析+全源搜索打分分档 → 人工确认
   // （勾选/改选候选）→ 建歌单或入下载队列。高置信默认勾选，其余必须人工勾。
-  function paintListImport(area) {
-    const guide = el('div', 'dl-paste-guide')
-    guide.innerHTML = '<div class="pg-title">清单文件导入 · 打分确认</div>' +
-      '<div class="pg-desc">上传或粘贴 CSV / M3U / M3U8 / TXT 清单（歌名,歌手,专辑,时长），服务端逐行全源搜索并打分分档；确认无误后建为歌单或加入下载队列。</div>' +
-      '<pre class="pg-sample">歌名,歌手,专辑,时长(秒)\n晴天,周杰伦,叶惠美,269</pre>'
-    area.appendChild(guide)
-    const bar = el('div', 'dl-search-bar with-textarea')
+  function paintListImport(area, presetText) {
     const ta = el('textarea', 'li-text')
-    ta.placeholder = '粘贴清单内容，或点「选择文件」上传 .csv / .m3u / .m3u8 / .txt…'
     ta.rows = 4
-    const file = el('input'); file.type = 'file'; file.accept = '.csv,.m3u,.m3u8,.txt,text/plain,text/csv'; file.hidden = true
-    const bFile = el('button', 'btn', '选择文件')
     const btn = el('button', 'btn primary', '解析并打分')
     let filename = ''
-    bFile.onclick = () => file.click()
-    file.onchange = async () => {
-      const f = file.files && file.files[0]
-      if (!f) return
-      filename = f.name
-      ta.value = await f.text()
-      toast('已读取 ' + f.name + '，点「解析并打分」继续')
+    if (!presetText) {
+      ta.placeholder = '粘贴 CSV / M3U / M3U8 / TXT 清单文本（不接受文件上传）…'
+      const bar = el('div', 'dl-search-bar with-textarea')
+      bar.appendChild(ta); bar.appendChild(btn)
+      area.appendChild(bar)
     }
-    bar.appendChild(ta); bar.appendChild(bFile); bar.appendChild(btn); bar.appendChild(file)
-    area.appendChild(bar)
     const result = el('div', 'dl-import-result li-result')
     area.appendChild(result)
     btn.onclick = async () => {
       const text = ta.value.trim()
-      if (!text) { toast('请先上传或粘贴清单内容', true); return }
+      if (!text) { toast('请先粘贴清单文本', true); return }
       btn.disabled = true; btn.textContent = '打分中…'
       result.innerHTML = ''; result.appendChild(el('p', 'hint', '正在解析清单并逐行全源搜索打分…'))
       try {
@@ -6313,6 +6250,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       }
       btn.disabled = false; btn.textContent = '解析并打分'
     }
+    if (presetText) { ta.value = presetText; btn.onclick() }
   }
   async function openAddToPlaylist() {
     const t = player.cur

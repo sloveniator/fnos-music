@@ -2,7 +2,7 @@ import type { TrackInfo } from '@/library/scan'
 import { getTenantTracks } from '@/library/tenant'
 import { getPlayed, getPlayedOnline, tasteLibrary } from '@/web/playlists'
 import { listTasks } from '@/downloads/queue'
-import { onlineSearch, onlineSources } from '@/online'
+import { onlineSearchAll, onlineSources } from '@/online'
 import { getUserSpace } from '@/user'
 
 /**
@@ -432,8 +432,9 @@ const pickOnline = async (
   },
 ): Promise<MixRow[]> => {
   const enabled = enabledOnlineIds()
-  const source = ONLINE_ORDER.find((s) => enabled.includes(s))
-  if (!source) return []
+  if (!enabled.length) return []
+  // 第十四轮聚合：在线补歌全平台综合召回（onlineSearchAll 跨源去重），
+  // 不再只从单一平台走；每首保留自身来源，播放时失败自动换源。
   const out: MixRow[] = []
   const rand = prng(opts.seed ^ 0x9E3779B9)
   const pool = opts.pool ?? new Map<string, any[]>()
@@ -458,7 +459,7 @@ const pickOnline = async (
       && !(opts.dislike && isDisliked(x.name, x.singer, opts.dislike)) // C2：负反馈曲目不进在线候选
     const got: any[] = []
     for (let page = 1; page <= ONLINE_MAX_PAGES; page++) {
-      const res: any = await withTimeout(onlineSearch(source, query, page, 20), 5000)
+      const res: any = await withTimeout(onlineSearchAll('song', query, page, 20), 7000)
       const list: any[] = Array.isArray(res?.list) ? res.list : []
       if (!list.length) break
       got.push(...list.filter(ok))
@@ -500,7 +501,7 @@ const pickOnline = async (
           const key = trackKey(x.name, x.singer)
           if (opts.exclude.has(key)) continue
           opts.exclude.add(key)
-          out.push(toOnlineRow(x, source))
+          out.push(toOnlineRow(x, x.source || enabled[0]))
           n++
         }
         taken.set(singer, n)

@@ -287,66 +287,12 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     return true
   }
 
-  // 上传音频文件到曲库目录（原始字节流，PUT；扩展名白名单 + 路径防逃逸）
+  // 第十四轮聚合定版：只允许云端下载与下载到本地，不允许上传。
+  // 上传音频到曲库的接口关闭并明确拒绝；曲库内容只从各平台聚合下载进来。
   if (method == 'PUT' && p == '/admin/api/library/upload') {
-    const name = String(url.searchParams.get('name') ?? '').trim()
-    const sub = String(url.searchParams.get('dir') ?? '').trim()
-    if (!name) {
-      fail(res, 400, '缺少文件名 (?name=xxx.flac)')
-      return true
-    }
-    const ext = path.extname(name).toLowerCase().replace(/^\./, '')
-    const AUDIO_EXT = new Set(['mp3', 'flac', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'ape', 'wma'])
-    if (!AUDIO_EXT.has(ext)) {
-      fail(res, 400, '仅支持音频文件: ' + [...AUDIO_EXT].join(' / '))
-      return true
-    }
-    const dirs = getSettings().dirs
-    if (!dirs.length) {
-      fail(res, 400, '请先在「音乐库」添加曲库目录')
-      return true
-    }
-    let targetDir = path.resolve(dirs[0])
-    if (sub) {
-      // 只允许一层相对子目录，防路径穿越
-      const safeSub = sub.replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? ''
-      if (!safeSub || /^[\.\s]+$/.test(safeSub) || /^[\/]/.test(sub) || sub.includes('..')) {
-        fail(res, 400, '子目录非法')
-        return true
-      }
-      targetDir = path.join(targetDir, safeSub)
-    }
-    try {
-      fs.mkdirSync(targetDir, { recursive: true })
-    } catch {
-      fail(res, 500, '无法创建目标目录')
-      return true
-    }
-    // 文件名清洗（保中文/字母/数字/空格/连字符，去路径分隔符与危险字符）
-    const safeName = path.basename(name).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim() || ('upload_' + Date.now() + '.' + ext)
-    const finalPath = path.join(targetDir, safeName)
-    const tmpPath = finalPath + '.uploading-' + process.pid
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const out = fs.createWriteStream(tmpPath, { flags: 'w' })
-        req.pipe(out)
-        req.on('error', (e: Error) => { out.destroy(); reject(e) })
-        out.on('error', (e: Error) => { req.unpipe(out); reject(e) })
-        out.on('finish', () => resolve())
-      })
-      fs.renameSync(tmpPath, finalPath)
-      // 入库：若目标目录是已配置的曲库扫描目录（或其子目录），增量扫描立即收录
-      try {
-        scheduleAutoScan(finalPath)
-      } catch { /* ignore */ }
-      ok(res, { filePath: finalPath, scanned: getSettings().autoScanAfterDownload !== false, dirs: getSettings().dirs })
-    } catch (err: any) {
-      try { fs.unlinkSync(tmpPath) } catch { /* ignore */ }
-      fail(res, 500, '写入失败: ' + (err?.message ?? String(err)))
-    }
+    fail(res, 403, '不允许上传：本应用只支持云端下载（到 NAS 曲库）与下载到本地')
     return true
   }
-
   if (method == 'GET' && p == '/admin/api/library/tracks') {
     ok(res, listTracks({
       q: url.searchParams.get('q') ?? undefined,

@@ -485,7 +485,12 @@ const tagTempFile = async (task: DownloadTask, p: Publication, received: number)
   }
   let warning: string | null = null
   try {
-    const [cover, lyric] = await Promise.all([resolveCover(meta, task.pic), fetchLyricFor(meta)])
+    // 第十四轮：下载设置「要不要封面/歌词」真生效，关了就不取不嵌
+    const ds = getDownloadSettings(task.userName)
+    const [cover, lyric] = await Promise.all([
+      ds.embedCover ? resolveCover(meta, task.pic) : Promise.resolve(null),
+      ds.embedLyric ? fetchLyricFor(meta) : Promise.resolve(''),
+    ])
     const result = writeAudioTags(p.temp_path, meta, cover, lyric)
     if (result.error) warning = '标签写入失败：' + result.error
   } catch (err) { warning = '标签写入失败：' + (err as Error).message }

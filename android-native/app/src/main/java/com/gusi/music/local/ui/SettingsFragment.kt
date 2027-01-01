@@ -498,16 +498,16 @@ class SettingsFragment : Fragment(), Refreshable {
         infoRow(lib, R.drawable.ic_set_stats, "曲库统计", "${stats.trackCount} 首本地曲目 · ${stats.playlistCount} 个歌单 · ${Ui.size(stats.totalBytes)}")
         // v1.0.58 第十三轮：导入整合到设置（歌单页回归纯净，只管自己的歌单）；
         // 平台链接/Spotify/清单文件导入在网页设置页「导入」一处，App 歌单页本就只有自己的歌单
-        actionRow(lib, R.drawable.ic_set_folder, "导入歌单（平台链接 / Spotify / 清单文件）", "在网页设置页「导入」统一操作，导入结果建为我的歌单或加入下载队列") {
+        actionRow(lib, R.drawable.ic_set_folder, "导入歌单（一个框兼容所有平台）", "网页设置页「导入」单框粘贴任意链接/文案/清单文本，自动识别聚合匹配") {
             AlertDialog.Builder(requireContext())
                 .setTitle("导入歌单")
-                .setMessage("外部歌单导入已整合到网页端「设置 → 导入」一处：平台分享链接（汽水/网易云/酷我/咪咕）、Spotify 公开歌单、CSV/M3U/TXT 清单文件打分确认。歌单页只保留自己的歌单管理。")
+                .setMessage("外部歌单导入在网页端「设置 → 导入」：一个框兼容所有平台，粘贴分享链接/文案/Spotify/清单文本自动识别。不接受文件上传；只允许云端下载与下载到本地。")
                 .setPositiveButton("知道了", null)
                 .show()
         }
         // v1.0.57 曲库治理入口同步：查重/升级/模板/续传在 NAS 服务端，网页设置页操作；
         // v1.0.58 下载设置网页端已 chips 紧凑化（目录/文件名/冲突/并行打勾两三行）
-        actionRow(lib, R.drawable.ic_set_clean, "曲库治理与下载设置", "网页设置页操作：查重清理只进回收站；下载设置打勾 chips 两三行搞定") {
+        actionRow(lib, R.drawable.ic_set_clean, "曲库治理与下载设置", "网页设置页操作：查重清理只进回收站；下载设置只勾封面/歌词/命名顺序") {
             AlertDialog.Builder(requireContext())
                 .setTitle("曲库治理")
                 .setMessage("NAS 曲库的查重报告、重复清理（只进回收站，可恢复）、低音质一键升级，以及下载目录/文件名模板、冲突策略、并行数与断点续传，都在网页端「设置 → 曲库治理 / 下载设置」操作，服务端真生效。")
@@ -577,7 +577,7 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.58")
+                .setMessage("古四音乐 v1.0.59")
                 .setPositiveButton("确定", null)
                 .show()
         }

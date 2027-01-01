@@ -46,13 +46,13 @@ class V1069ContractTest {
 
     @Test
     fun versionsAndAndroidEntry() {
-        assertTrue("SW 缓存 gusi-v45", root("ui/app/sw.js").contains("gusi-v45"))
-        assertTrue("网页 v1.0.68", root("ui/app/assets/app.js").contains("网页 v1.0.68"))
+        assertTrue("SW 缓存 gusi-v46", root("ui/app/sw.js").contains("gusi-v46"))
+        assertTrue("网页 v1.0.69", root("ui/app/assets/app.js").contains("网页 v1.0.69"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 59") && gradle.contains("versionName = \"1.0.58\""))
+        assertTrue(gradle.contains("versionCode = 60") && gradle.contains("versionName = \"1.0.59\""))
         val settings = main("java/com/gusi/music/local/ui/SettingsFragment.kt")
         assertTrue("Android 导入整合入口+关于版本",
             settings.contains("导入歌单（平台链接 / Spotify / 清单文件）") &&
-                settings.contains("古四音乐 v1.0.58"))
+                settings.contains("古四音乐 v1.0.59"))
     }
 }

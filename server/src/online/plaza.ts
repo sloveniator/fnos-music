@@ -71,6 +71,27 @@ const dedupe = (list: OnlineCollection[], limit: number): OnlineCollection[] => 
 export const platformPlaylists = async (source: string, batch: number, limit: number): Promise<OnlineCollection[]> => {
   const n = Math.min(Math.max(limit | 0, 1), 48)
 
+  // 第十四轮聚合：source=all 时全平台歌单综合交错（各源并行、单源失败不拖垮整页），
+  // 歌单里各平台的都有，不再按平台分广场。每张保留自身 source 供展开详情。
+  if (source === 'all') {
+    const per = Math.max(6, Math.ceil(n / 2))
+    const settled = await Promise.allSettled(
+      ['wy', 'kw', 'mg', 'soda'].map((s) => platformPlaylists(s, batch, per)),
+    )
+    const groups = settled.map((r) => (r.status === 'fulfilled' ? r.value : []))
+    const seen = new Set<string>()
+    const out: OnlineCollection[] = []
+    for (const x of interleave(groups)) {
+      const key = (x.source || '') + '|' + x.id
+      if (!x.id || seen.has(key)) continue
+      seen.add(key)
+      out.push(x)
+      if (out.length >= n) break
+    }
+    if (!out.length) throw new Error('全平台歌单暂时都取不到，稍后再试')
+    return out
+  }
+
   // 网易云走官方推荐歌单（已按天轮换，不需要关键词拼）
   if (source === 'wy') {
     const list = await dailyRecPlaylists(n)
@@ -102,4 +123,5 @@ export const platformPlaylists = async (source: string, batch: number, limit: nu
 
 /** 平台歌单广场的来源说明（前端页头展示，说清这批歌单是怎么来的） */
 export const platformPlaylistsHint = (source: string): string =>
-  source === 'wy' ? '推荐歌单 · 每日轮换' : '平台歌单 · 按热门标签聚合（点「换一批」换一组标签）'
+  source === 'all' ? '全平台聚合歌单 · 各平台综合推荐'
+    : source === 'wy' ? '推荐歌单 · 每日轮换' : '平台歌单 · 按热门标签聚合（点「换一批」换一组标签）'

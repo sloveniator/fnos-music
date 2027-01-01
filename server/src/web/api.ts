@@ -651,7 +651,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     return true
   }
   // /web/api/online/import-list —— 清单文件导入打分确认（第十一轮，LenoMusic 吸收）：
-  //   POST {text, filename?, format?} CSV/M3U/M3U8/TXT 上传或粘贴 → 服务端解析 →
+  //   POST {text, filename?, format?} CSV/M3U/M3U8/TXT 粘贴文本（不允许上传文件）→ 服务端解析 →
   //   逐行全源批量搜索（onlineSearchAll）→ matchScore 打分分档（高/中/低/未匹配，
   //   无歌手/并列最佳不自动勾）→ 前端人工确认（勾选/改选候选）后建歌单或入下载队列。
   //   只做解析+打分预览，不写歌单不下载；上限 100 行、每行候选最多 8 个。
@@ -659,7 +659,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     let body: any
     try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
     const text = String(body?.text ?? '')
-    if (!text.trim()) return fail(res, 400, '请上传或粘贴清单内容'), true
+    if (!text.trim()) return fail(res, 400, '请粘贴清单内容（不接受文件上传）'), true
     if (text.length > 200000) return fail(res, 400, '清单过长（>200000 字符）'), true
     const filename = String(body?.filename ?? '').slice(0, 200)
     const format = ['csv', 'm3u', 'm3u8', 'txt'].includes(String(body?.format)) ? String(body.format) : ''
@@ -724,10 +724,10 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
   }
   // /web/api/online/rec-playlists?source=wy&limit=12&batch=0 —— 平台歌单（音源首页默认视图）
   if (method == 'GET' && p == '/web/api/online/rec-playlists') {
-    const source = url.searchParams.get('source') ?? 'wy'
+    const source = url.searchParams.get('source') ?? 'all'
     const limit = parseInt(url.searchParams.get('limit') ?? '12', 10) || 12
     const batch = Math.max(0, parseInt(url.searchParams.get('batch') ?? '0', 10) || 0)
-    if (!isOnlineSource(source)) return fail(res, 400, '参数非法'), true
+    if (source !== 'all' && !isOnlineSource(source)) return fail(res, 400, '参数非法'), true
     try {
       ok(res, { list: await onlineRecPlaylists(source, limit, batch), hint: onlineRecHint(source) })
     } catch (e: any) { fail(res, 500, '获取平台歌单失败：' + (e?.message || e)) }

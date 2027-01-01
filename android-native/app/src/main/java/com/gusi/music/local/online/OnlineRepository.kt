@@ -40,11 +40,46 @@ object OnlineRepository {
     }
 
     fun searchOneSource(db: Database, source: String, type: String, keyword: String, page: Int, size: Int): OnlineSearchPage {
-        if (source == "all") return searchSongs(db, keyword, page, size)
+        // 第十四轮聚合：单曲/专辑/歌单/歌手恒为全平台综合召回+去重，不按平台分区搜索
+        if (source == "all") {
+            if (type == "song") return searchSongs(db, keyword, page, size)
+            val all = ArrayList<OnlineCollection>()
+            var total = 0
+            for (s in enabledBuiltins(db)) {
+                val r = runCatching { BuiltinSources.searchCollections(s, type, keyword, page, size) }.getOrNull()
+                if (r != null) { all.addAll(r.collections); total += r.total }
+            }
+            val seen = HashSet<String>()
+            val deduped = all.filter { seen.add(it.source + "|" + it.type + "|" + it.id) }
+            return OnlineSearchPage(collections = deduped, total = total, size = size, hasMore = all.size >= size)
+        }
         return when (type) {
             "song" -> runCatching { BuiltinSources.searchSongs(source, keyword, page, size) }.getOrDefault(OnlineSearchPage())
             else -> runCatching { BuiltinSources.searchCollections(source, type, keyword, page, size) }.getOrDefault(OnlineSearchPage())
         }
+    }
+
+    /** 第十四轮聚合广场：全平台歌单交错混合（每源一批、轮流取），不再单平台广场。 */
+    fun recPlaylistsAggregated(db: Database, batch: Int, size: Int = 24): List<OnlineCollection> {
+        val per = maxOf(6, size / 2)
+        val groups = recPlaylistsBySource(db, per).map { it.second }
+        val seen = HashSet<String>()
+        val out = ArrayList<OnlineCollection>()
+        var i = 0
+        while (out.size < size) {
+            var progressed = false
+            for (g in groups) {
+                if (i < g.size) {
+                    progressed = true
+                    val c = g[i]
+                    if (seen.add(c.source + "|" + c.id)) out.add(c)
+                    if (out.size >= size) break
+                }
+            }
+            if (!progressed) break
+            i++
+        }
+        return out
     }
 
     /** 保留真实异常供 UI 区分「能力不支持」与「网络/解析失败」。 */

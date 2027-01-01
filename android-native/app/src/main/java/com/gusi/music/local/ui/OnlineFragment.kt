@@ -36,7 +36,7 @@ class OnlineFragment : Fragment(), Refreshable {
     private var tab = "plaza"
     private var searching = false
     private var searchMode = false
-    private var plazaSource = "wy"
+    private var plazaSource = "all" // 第十四轮聚合：广场恒全平台综合
     private var boardSource = "wy"
     private var type = "song"
     private var currentTracks = emptyList<Track>()
@@ -191,16 +191,8 @@ class OnlineFragment : Fragment(), Refreshable {
     private fun paintChips() {
         b.onlineSources.removeAllViews()
         val enabled = OnlineRepository.enabledBuiltins(App.db)
-        // 5 个内置平台全部可选：酷狗无公开歌单广场，改以真实热歌结果呈现，不伪造歌单。
-        BuiltinSources.SOURCES.filter { it.id in enabled }
-            .forEach { def ->
-                b.onlineSources.addView(chip(def.name, def.id == plazaSource) {
-                    plazaSource = def.id
-                    paintChips()
-                    showDefault()
-                    b.root.scrollTo(0, 0)
-                })
-            }
+        // 第十四轮聚合：不再按平台切换，广场/搜索恒为全平台综合
+        b.onlineSources.addView(chip("🌐 全平台聚合", true) { showDefault() })
         b.onlineTypes.removeAllViews()
         listOf("song" to "单曲", "album" to "专辑", "playlist" to "歌单", "artist" to "歌手").forEach { (id, name) ->
             b.onlineTypes.addView(chip(name, id == type) {
@@ -222,13 +214,8 @@ class OnlineFragment : Fragment(), Refreshable {
             b.onlineBoardNote.text = "暂无可用排行榜，可在「在线数据源管理」启用在线音源"
             return
         }
+        // 第十四轮：排行榜不再按平台筛选，聚合展示官方榜+全平台热歌入口
         if (boardSource !in enabled) boardSource = if ("wy" in enabled) "wy" else defs.first().id
-        defs.forEach { def ->
-            b.onlineBoardSources.addView(chip(def.name, def.id == boardSource) {
-                boardSource = def.id
-                paintBoards()
-            })
-        }
         val group = OnlineRepository.boardsByPlatform(App.db, boardSource) ?: return
         b.onlineBoardNote.text = group.capabilityNote
         val pad = resources.getDimensionPixelSize(R.dimen.card_gap)
@@ -301,7 +288,7 @@ class OnlineFragment : Fragment(), Refreshable {
         if (!plazaLoaded && !searching && currentTracks.isEmpty() && currentCollections.isEmpty()) showDefault()
     }
 
-    /** 广场只展示当前所选平台的歌单（默认网易云音乐），切换平台即直达该平台广场。 */
+    /** 第十四轮聚合广场：全平台歌单综合展示，不按平台分区。 */
     private fun showDefault() {
         selection.exit()
         plazaLoaded = true
@@ -333,32 +320,19 @@ class OnlineFragment : Fragment(), Refreshable {
         plazaLoading = true
         renderPlaza()
         thread {
-            val songs = if (src == "kg") {
-                runCatching { OnlineRepository.kgHotSongs(App.db, batchIndex, plazaPageSize) }.getOrDefault(emptyList())
-            } else emptyList()
-            val result = if (src == "kg") null else runCatching {
-                OnlineRepository.recPlaylistsBatch(App.db, src, batchIndex, plazaPageSize)
-            }.getOrNull()
+            // 第十四轮聚合广场：全平台歌单交错混合，单源失败不拖垮整页
+            val aggregated = runCatching {
+                OnlineRepository.recPlaylistsAggregated(App.db, batchIndex, plazaPageSize)
+            }.getOrDefault(emptyList())
             activity?.runOnUiThread {
-                if (_b == null || seq != plazaRequestSeq || searching || tab != "plaza" || src != plazaSource) return@runOnUiThread
+                if (_b == null || seq != plazaRequestSeq || searching || tab != "plaza") return@runOnUiThread
                 plazaLoading = false
                 var added = 0
-                if (src == "kg") {
-                    val pending = songs.filter { kgKeys.add(it.key) }
-                        .map { it.toTrack(PlaybackService.PENDING_SCHEME + it.key) }
-                    App.db.upsertTracks(pending)
-                    for (t in pending) {
-                        App.db.findBySourceKey(t.sourceKey)?.let { kgItems.add(it); added++ }
-                    }
-                } else {
-                    for (c in result?.second.orEmpty()) {
-                        if (plazaKeys.add(c.favoriteKey)) { plazaItems.add(c); added++ }
-                    }
+                for (c in aggregated) {
+                    if (plazaKeys.add(c.favoriteKey)) { plazaItems.add(c); added++ }
                 }
-                // 连续两批没有新内容才判定到底，避免单批限流或重复导致提前停止
-                plazaEmptyBatches = if (added == 0) plazaEmptyBatches + 1 else 0
-                if (plazaEmptyBatches >= 2) plazaExhausted = true
-                else plazaBatch++
+                if (added == 0) plazaEmptyBatches++ else plazaEmptyBatches = 0
+                if (plazaEmptyBatches >= 2) plazaExhausted = true else plazaBatch++
                 renderPlaza()
             }
         }
@@ -369,15 +343,11 @@ class OnlineFragment : Fragment(), Refreshable {
         val def = BuiltinSources.SOURCES.firstOrNull { it.id == plazaSource }
         val isKg = plazaSource == "kg"
         val count = if (isKg) kgItems.size else plazaItems.size
-        b.onlinePlazaHeader.text = if (isKg) {
-            "${def?.name ?: "酷狗音乐"} · 实时热歌（$count）"
-        } else "${def?.name ?: "歌单"} · 歌单广场（$count）"
+        b.onlinePlazaHeader.text = "🌐 全平台聚合歌单（$count）"
         b.onlinePlazaStatus.text = when {
-            plazaLoading && count == 0 -> if (isKg) "正在拉取酷狗热歌…" else "正在拉取全部歌单…"
-            plazaLoading -> if (isKg) "正在加载更多热歌…" else "正在加载更多歌单…"
-            count == 0 -> if (isKg) "酷狗暂无可用热歌，可点「刷新」重试或在「在线数据源管理」启用酷狗音乐"
-            else "该平台暂无可用歌单，可点「刷新」重试或在「在线数据源管理」启用平台"
-            isKg -> "酷狗无公开歌单接口，展示真实热歌（可播放），已加载 $count 首"
+            plazaLoading && count == 0 -> "正在聚合各平台歌单…"
+            plazaLoading -> "正在加载更多聚合歌单…"
+            count == 0 -> "全平台歌单暂时都取不到，可点「刷新」重试或在「在线数据源管理」启用音源"
             plazaExhausted -> "已加载全部 $count 个歌单"
             else -> "已加载 $count 个歌单，可继续加载更多"
         }
@@ -406,7 +376,7 @@ class OnlineFragment : Fragment(), Refreshable {
             }
             b.onlinePlazaGrid.adapter = CollectionCardAdapter(cards, { i -> openCollection(plazaItems[i]) }, grid = true)
         }
-        b.onlinePlazaMore.text = if (isKg) "加载更多热歌" else "加载更多歌单"
+        b.onlinePlazaMore.text = "加载更多歌单"
         b.onlinePlazaMore.visibility =
             if (plazaLoading || plazaExhausted || count == 0) View.GONE else View.VISIBLE
     }
