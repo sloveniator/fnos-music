@@ -118,4 +118,5 @@
     <dimen name="player_slot_btn_big">52dp</dimen>
     <dimen name="player_transport_height">56dp</dimen>
     <dimen name="song_index_width">24dp</dimen>
+    <dimen name="player_bottom_btn">48dp</dimen>
 </resources>

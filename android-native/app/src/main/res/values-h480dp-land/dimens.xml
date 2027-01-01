@@ -13,17 +13,17 @@
     <dimen name="nav_padding_top">4dp</dimen>
     <dimen name="nav_padding_bottom">4dp</dimen>
     <dimen name="mini_player_height">52dp</dimen>
-    <dimen name="player_cover">123dp</dimen>
-    <dimen name="player_disc">109dp</dimen>
+    <dimen name="player_cover">156dp</dimen>
+    <dimen name="player_disc">141dp</dimen>
     <!-- v1.0.48 双封面：方形封套约占组合 55% 宽、唱片中心封面标约直径 48% -->
-    <dimen name="player_sleeve">101dp</dimen>
-    <dimen name="player_disc_label">80dp</dimen>
+    <dimen name="player_sleeve">128dp</dimen>
+    <dimen name="player_disc_label">102dp</dimen>
     <dimen name="player_pref_btn">56dp</dimen>
-    <dimen name="player_combo">173dp</dimen>
+    <dimen name="player_combo">220dp</dimen>
     <dimen name="player_hole">24dp</dimen>
     <dimen name="player_lyrics_height">80dp</dimen>
     <dimen name="player_padding">10dp</dimen>
-    <dimen name="player_title_size">17sp</dimen>
+    <dimen name="player_title_size">20sp</dimen>
     <dimen name="player_control">48dp</dimen>
     <dimen name="player_control_big">48dp</dimen>
     <dimen name="player_control_main">56dp</dimen>
@@ -52,4 +52,8 @@
     <dimen name="text_section">14sp</dimen>
     <dimen name="text_row">12sp</dimen>
     <dimen name="text_sub">10sp</dimen>
+    <dimen name="player_slot_btn">56dp</dimen>
+    <dimen name="player_slot_btn_big">72dp</dimen>
+    <dimen name="player_transport_height">72dp</dimen>
+    <dimen name="player_bottom_btn">56dp</dimen>
 </resources>

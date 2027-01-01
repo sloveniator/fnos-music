@@ -32,7 +32,7 @@ class V1073ContractTest {
     @Test
     fun adminConsoleRowAdminOnly() {
         val html = root("ui/app/index.html")
-        assertTrue("控制台行形态", html.contains("admin-tile") && html.contains("admin-chev") &&
+        assertTrue("后台图标形态（第十八轮去文字）", html.contains("admin-tile") && html.contains("adm-shield") &&
             html.contains("data-admin-entry hidden"))
         val css = root("ui/app/assets/app.css")
         assertTrue("高44圆角12非胶囊", css.contains("a.admin-entry{\n  height:44px") ||
@@ -56,9 +56,9 @@ class V1073ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v49", root("ui/app/sw.js").contains("gusi-v49"))
-        assertTrue("网页 v1.0.72", root("ui/app/assets/app.js").contains("网页 v1.0.72"))
+        assertTrue("SW 缓存 gusi-v50", root("ui/app/sw.js").contains("gusi-v50"))
+        assertTrue("网页 v1.0.73", root("ui/app/assets/app.js").contains("网页 v1.0.73"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 63") && gradle.contains("versionName = \"1.0.62\""))
+        assertTrue(gradle.contains("versionCode = 64") && gradle.contains("versionName = \"1.0.63\""))
     }
 }

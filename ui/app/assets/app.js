@@ -4979,6 +4979,10 @@
     else if (hasCoverOf(t)) url = mediaUrl('cover', t.id)
     if (bg) bg.style.backgroundImage = "url('" + url + "')"
     if (discCover) {
+      if (discCover.getAttribute('src') !== url) {
+        discCover.classList.remove('lf-disc-cover-swap'); void discCover.offsetWidth
+        discCover.classList.add('lf-disc-cover-swap')
+      }
       discCover.src = url
       discCover.onerror = () => { discCover.src = 'assets/icon.png' }
     }
@@ -5025,7 +5029,7 @@
   // 窄屏（≤900px 竖屏手机浏览器）：专辑+双钮与全屏歌词二选一。
   // 状态持久化 gusi_lf_lyrics；未手动切换过时默认值按形态（宽屏显示歌词、窄屏显示专辑），
   // resize 跨断点即时重算显隐与文案，已手动选择的状态保留。
-  function lfWide() { return window.matchMedia('(min-width: 901px)').matches }
+  function lfWide() { return window.matchMedia('(min-width: 901px)').matches || window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches } // 第十八轮：车机矮横屏按宽屏形态（歌词默认开、双钮常显）
   function lfLyricsOn() {
     const v = localStorage.getItem('gusi_lf_lyrics')
     if (v === 'on') return true
@@ -5076,6 +5080,7 @@
     const show = (typeof force === 'boolean') ? force : page.hidden
     page.hidden = !show
     document.body.classList.toggle('lf-open', show)
+    if (show) { page.classList.remove('lf-expand'); void page.offsetWidth; page.classList.add('lf-expand') }
     if (show) {
       applyLfLyrics()
       maybeCoverHint()
@@ -5199,7 +5204,7 @@
       const shBtn = document.getElementById('btn-shuffle')
       if (shBtn) shBtn.onclick = () => { this.shuffle = !this.shuffle; this._visited = null; this.syncMode() }
       this.syncMode()
-      $('#btn-queue').onclick = () => { $('#queue').hidden = !$('#queue').hidden; this.renderQueue() }
+      $('#btn-queue').onclick = () => { const q = $('#queue'); q.hidden = !q.hidden; if (!q.hidden) { q.classList.remove('sheet-in'); void q.offsetWidth; q.classList.add('sheet-in') } this.renderQueue() }
       $('#queue-close').onclick = () => { $('#queue').hidden = true }
       $('#lf-close').onclick = () => { togglePlayPage(false) }
       // 第十轮：点封面组合（封套+唱片）切换歌词；喜欢/不喜欢双钮与皮肤胶囊不触发。
@@ -6019,7 +6024,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.72')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.73')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6331,7 +6336,7 @@
     const npShare = document.getElementById('np-share')
     if (npShare) npShare.onclick = shareCur
     const q = document.getElementById('lf-queue')
-    if (q) q.onclick = () => { const panel = $('#queue'); panel.hidden = !panel.hidden; player.renderQueue() }
+    if (q) q.onclick = () => { const panel = $('#queue'); panel.hidden = !panel.hidden; if (!panel.hidden) { panel.classList.remove('sheet-in'); void panel.offsetWidth; panel.classList.add('sheet-in') } player.renderQueue() }
     const artist = document.getElementById('lf-artist')
     if (artist) { artist.style.cursor = 'pointer'; artist.title = '搜索这位歌手'; artist.onclick = () => { const name = (artist.textContent || '').trim(); if (!name) return; togglePlayPage(false); location.hash = '#/search?q=' + encodeURIComponent(name) } }
     const qc = document.getElementById('queue-clear')

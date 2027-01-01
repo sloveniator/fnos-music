@@ -32,7 +32,9 @@
   }
 
   function springFrom(el, opts) {
-    if (!el || reduced() || !el.animate) return null
+    if (!el || !el.animate) return null
+    // 第十八轮：reduced-motion 降速降幅不关（用户定版省电常开）——时长×1.5、位移减半
+    if (reduced()) { opts = Object.assign({}, opts, { duration: ((opts && opts.duration) || 320) * 1.5, y: ((opts && opts.y) || 0) / 2 }) }
     var o = opts || {}
     var frames = springCurve(o)
     var startY = o.y || 0, startScale = o.scale == null ? 0.96 : o.scale
@@ -196,7 +198,7 @@
 
   /* ---------- 细腻按压反馈（Emil：标签/目标固定，只有表面响应） ---------- */
   function springOpen(el, trigger) {
-    if (!el || reduced()) return
+    if (!el) return
     var origin = 'center center'
     if (trigger && trigger.getBoundingClientRect && el.getBoundingClientRect) {
       var a = trigger.getBoundingClientRect(), b = el.getBoundingClientRect()
@@ -209,7 +211,6 @@
 
   var PRESS_SEL = 'button, .btn, .icon-btn, .iconbtn, .chip, .tabs button, .otab, .skin-swatch, .s-btn, .s-ic'
   function bindPressAll() {
-    if (reduced()) return
     document.addEventListener('pointerup', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0) return
       var node = e.target && e.target.closest ? e.target.closest(PRESS_SEL) : null
@@ -241,7 +242,7 @@
     if (!root) return
     if (revealObserver) revealObserver.disconnect()
     var nodes = Array.prototype.slice.call(root.querySelectorAll(REVEAL_SEL))
-    if (reduced() || !global.IntersectionObserver) {
+    if (!global.IntersectionObserver) {
       nodes.forEach(function (n) { n.classList.remove('gusi-reveal'); delete n.dataset.motion })
       return
     }

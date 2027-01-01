@@ -184,7 +184,7 @@
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
                     <ImageButton android:id="@+id/player_volume"
-                        android:layout_width="48dp" android:layout_height="48dp"
+                        android:layout_width="@dimen/player_bottom_btn" android:layout_height="@dimen/player_bottom_btn"
                         android:padding="@dimen/space_125" android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_volume" android:tint="@color/text_main"
@@ -193,7 +193,7 @@
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
                     <ImageButton android:id="@+id/player_queue"
-                        android:layout_width="48dp" android:layout_height="48dp"
+                        android:layout_width="@dimen/player_bottom_btn" android:layout_height="@dimen/player_bottom_btn"
                         android:padding="@dimen/space_125" android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_nav_playlists" android:tint="@color/text_main"
@@ -202,7 +202,7 @@
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
                     <ImageButton android:id="@+id/player_add"
-                        android:layout_width="48dp" android:layout_height="48dp"
+                        android:layout_width="@dimen/player_bottom_btn" android:layout_height="@dimen/player_bottom_btn"
                         android:padding="@dimen/space_125" android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_add" android:tint="@color/text_main"
@@ -211,7 +211,7 @@
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
                     <ImageButton android:id="@+id/player_download_song"
-                        android:layout_width="48dp" android:layout_height="48dp"
+                        android:layout_width="@dimen/player_bottom_btn" android:layout_height="@dimen/player_bottom_btn"
                         android:padding="@dimen/space_125" android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_download" android:tint="@color/text_main"
@@ -220,7 +220,7 @@
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical" android:gravity="center">
                     <ImageButton android:id="@+id/player_share"
-                        android:layout_width="48dp" android:layout_height="48dp"
+                        android:layout_width="@dimen/player_bottom_btn" android:layout_height="@dimen/player_bottom_btn"
                         android:padding="@dimen/space_125" android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_player_share" android:tint="@color/text_main"

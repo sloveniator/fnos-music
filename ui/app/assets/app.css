@@ -7341,3 +7341,141 @@ input.row-sel:checked::after,input.all-sel:checked::after{content:"";width:10px;
 
 .btn{min-height:44px!important}
 #view input[type=search],#view input[type=text]{border-radius:12px}
+
+/* GUSI_V1073_R18 第十八轮：分形态真适配 + 后台图标钮 + 动效成熟化
+   决策记录见 .interface-design/system.md 第十八轮。同一 DOM 四种构图，非缩放套模板：
+   车机=余光确认+盲操作，平板=双列阅读，桌面=舞台沉浸，竖屏=拇指单手。 */
+
+/* ---- 后台入口：纯图形钮（盾牌=权限 + 滑杆=控制台），无文字 ---- */
+.side-links a.admin-entry{position:relative;width:44px;height:44px;padding:0;gap:0;
+  border-radius:12px;border:1px solid var(--accent-ring);background:var(--accent-soft);
+  display:inline-flex;align-items:center;justify-content:center;
+  transition:transform .16s cubic-bezier(.23,1,.32,1),background-color .16s,border-color .16s}
+.side-links a.admin-entry[hidden]{display:none}
+.side-links a.admin-entry:hover{border-color:var(--accent);transform:translateY(-1px)}
+.side-links a.admin-entry:active{transform:scale(.97)}
+.side-links a.admin-entry:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.side-links a.admin-entry .admin-tile{width:32px;height:32px;display:grid;place-items:center;
+  border-radius:9px;background:linear-gradient(140deg,var(--accent),var(--accent2));color:#F7FAFC;
+  box-shadow:0 6px 16px -6px var(--accent)}
+.side-links a.admin-entry .admin-tile svg{width:21px;height:21px;fill:none;stroke:currentColor;
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.side-links a.admin-entry .adm-dot{fill:currentColor;stroke:none;transition:transform .22s cubic-bezier(.23,1,.32,1)}
+.side-links a.admin-entry:hover .adm-dot.d1{transform:translateX(2.2px)}
+.side-links a.admin-entry:hover .adm-dot.d2{transform:translateX(-2.4px)}
+.side-links a.admin-entry:hover .adm-dot.d3{transform:translateX(1.6px)}
+.side-links a.admin-entry .admin-badge{position:absolute;top:5px;right:5px;width:7px;height:7px;
+  border-radius:50%;background:var(--accent2);box-shadow:0 0 0 2px var(--bg)}
+body.side-collapsed .side-links a.admin-entry{padding:0}
+
+/* ---- 动效成熟化（PHILOSOPHY §6 / Emil 频率门禁：只动 transform/opacity，<300ms） ---- */
+/* 页面切换：220ms 淡入 + 8px 轻位移（低频导航，解释「换了一页」） */
+.route-in{animation:r18-route-in .22s cubic-bezier(.23,1,.32,1)}
+@keyframes r18-route-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* 列表入场 stagger 克制：gushi-motion 已加 gusi-reveal，这里定参数（40ms 步进、总量≤240ms） */
+.gusi-reveal{opacity:0;transform:translateY(10px)}
+.gusi-reveal[data-motion="done"]{opacity:1;transform:none;
+  transition:opacity .24s cubic-bezier(.23,1,.32,1),transform .24s cubic-bezier(.23,1,.32,1)}
+/* 卡片 hover 抬升 2px（指针设备才有 hover，避免触屏粘滞） */
+@media (hover:hover) and (pointer:fine){
+  .card,.fy-card,.fm-card,.bcard,.recent-card,.saved-card{
+    transition:transform .18s cubic-bezier(.23,1,.32,1),box-shadow .18s}
+  .card:hover,.fy-card:hover,.fm-card:hover,.bcard:hover,.recent-card:hover,.saved-card:hover{
+    transform:translateY(-2px)}
+}
+/* 按下反馈统一 scale(.97) 120ms（高频操作只给表面响应，不位移标签） */
+button:active,.btn:active,.chip:active,.otab:active{transform:scale(.97)}
+button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
+  background-color .15s,color .15s,border-color .15s,opacity .15s}
+/* 队列抽屉 / 弹窗 sheet 滑入 260ms 抽屉缓动 */
+.queue.sheet-in{animation:r18-sheet-in .26s cubic-bezier(.32,.72,0,1)}
+@keyframes r18-sheet-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.dialog .dialog-box{animation:r18-dialog-in .24s cubic-bezier(.23,1,.32,1)}
+@keyframes r18-dialog-in{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+/* 迷你→全屏展开感 280ms（从底部升起，解释层级进入）；关闭即时不动画（高频返回） */
+.lyric-full.lf-expand{animation:r18-lf-expand .28s cubic-bezier(.32,.72,0,1)}
+@keyframes r18-lf-expand{from{opacity:.4;transform:translateY(28px) scale(.985)}to{opacity:1;transform:none}}
+/* 切歌封面交叉淡化 160ms（高频，只淡不移）；标题同拍淡入 */
+.lf-disc-cover-swap,.np-cover-swap{animation:r18-cover-swap .16s cubic-bezier(.23,1,.32,1)}
+@keyframes r18-cover-swap{from{opacity:.25}to{opacity:1}}
+/* 封面↔歌词 240ms 交叉（既有 lf-r5-in 保留，歌词列补淡入） */
+.lyric-full .lf-body{transition:opacity .24s cubic-bezier(.23,1,.32,1)}
+/* 状态反馈：空态有下一步的呼吸留白；loading 骨架微光（延迟显由 JS 既有逻辑） */
+.empty,.q-empty,.fm-empty,.dl-res-empty{animation:r18-route-in .22s cubic-bezier(.23,1,.32,1)}
+/* reduced-motion：降速降幅不关（用户定版省电常开；显式无障碍仍保留反馈但更慢更小） */
+@media (prefers-reduced-motion:reduce){
+  .route-in,.queue.sheet-in,.dialog .dialog-box,.lyric-full.lf-expand,
+  .lf-disc-cover-swap,.np-cover-swap{animation-duration:.4s}
+  @keyframes r18-route-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  @keyframes r18-lf-expand{from{opacity:.6;transform:translateY(12px)}to{opacity:1;transform:none}}
+  .gusi-reveal{transform:translateY(5px)}
+  .gusi-reveal[data-motion="done"]{transition-duration:.36s}
+}
+
+/* ---- 桌面（≥1200）：舞台封顶居中，歌词列限宽，留白呼吸 ---- */
+@media (min-width:1200px){
+  .lyric-full .lf-stage{width:min(1440px,100%);margin:0 auto}
+  .lyric-full .lf-body{max-width:680px;justify-self:center;width:100%}
+  .lyric-full .lf-head{width:min(1440px,100%);margin:0 auto}
+}
+/* ---- 平板/大横屏（901–1199 横屏）：左舞台 46% 右歌词 54% 双列 ---- */
+@media (min-width:901px) and (max-width:1199px) and (orientation:landscape) and (min-height:501px){
+  .lyric-full{--disc:min(288px,40vh)}
+  .lyric-full.lf-no-lyrics{--disc:min(320px,44vh)}
+  .lyric-full .lf-stage{grid-template-columns:46% 54%}
+  .lyric-full .lf-body{padding:6vh 32px 24vh}
+  .lyric-full #lf-title{font-size:24px}
+}
+/* ---- 竖屏手机（≤900 竖屏）：单列，控件沉拇指区，唱片按宽定 ---- */
+@media (max-width:900px) and (orientation:portrait){
+  .lyric-full,.lyric-full.lf-no-lyrics{--disc:min(248px,64vw,38vh)}
+  .lyric-full .lf-ctrls.lf-borderless{gap:16px;padding:12px 16px calc(16px + var(--safe-bottom))}
+  .lyric-full .lf-transport{gap:20px}
+  .lyric-full .lf-orb{width:52px;height:52px}
+  .lyric-full .lf-orb.play{width:68px;height:68px}
+  .lyric-full .lf-act{min-width:56px;min-height:52px}
+  .lyric-full #lf-title{font-size:20px}
+}
+/* ---- 车机/矮横屏（横屏且高≤500）：专属构图，非缩放 ----
+   grid 重排：左列唱片大圆（按高度 62vh）+双钮，右列标题/歌词/传输；
+   曲名最大、专辑行与皮肤点隐藏（控件最少），触控≥56 驾驶余光可辨。 */
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full{display:grid;grid-template-columns:minmax(300px,42%) 1fr;
+    grid-template-rows:auto minmax(0,1fr) auto}
+  .lyric-full .lf-stage{display:contents}
+  .lyric-full .lf-disc-wrap{grid-column:1;grid-row:1/4;padding:16px 16px 92px}
+  .lyric-full:not(.lf-no-lyrics) .lf-disc-wrap{display:flex}
+  .lyric-full:not(.lf-no-lyrics) .lf-pref-duo{opacity:1;visibility:visible;pointer-events:auto}
+  .lyric-full,.lyric-full.lf-no-lyrics{--disc:min(62vh,36vw)}
+  .lyric-full .lf-skins{display:none}
+  .lyric-full .lf-disc-wrap .lf-pref-duo,
+  .lyric-full.lf-no-lyrics .lf-disc-wrap .lf-pref-duo{
+    left:calc(50% + var(--disc)*.09);right:auto;top:auto;bottom:16px;
+    transform:translateX(-50%);flex-direction:row;gap:32px}
+  .lyric-full .lf-pref-duo .lf-pref{width:56px;height:56px;min-width:56px;min-height:56px}
+  .lyric-full .lf-pref-duo .lf-pref svg{width:26px;height:26px}
+  .lyric-full .lf-head{grid-column:2;grid-row:1;padding:14px 28px 4px;
+    justify-content:flex-start;gap:16px;align-items:flex-start}
+  .lyric-full #lf-close{min-width:56px;min-height:48px;font-size:15px}
+  .lyric-full .lf-head-meta{min-width:0}
+  .lyric-full #lf-title{font-size:26px;line-height:1.25;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;max-width:52vw}
+  .lyric-full .lf-artist{font-size:15px}
+  .lyric-full .lf-album{display:none}
+  .lyric-full .lf-body{grid-column:2;grid-row:2;padding:4px 28px 20px;text-align:left;
+    -webkit-mask-image:linear-gradient(180deg,#000 78%,transparent);mask-image:linear-gradient(180deg,#000 78%,transparent)}
+  .lyric-full .lf-body p{font-size:16px;line-height:1.9}
+  .lyric-full .lf-body p.on{font-size:21px}
+  .lyric-full.lf-no-lyrics .lf-body{display:none}
+  .lyric-full .lf-ctrls.lf-borderless{grid-column:2;grid-row:3;gap:8px;
+    padding:4px 28px calc(12px + var(--safe-bottom));align-items:stretch}
+  .lyric-full .lf-borderless .lf-seek-row{width:100%}
+  .lyric-full .lf-transport{gap:24px}
+  .lyric-full .lf-orb{width:56px;height:56px}
+  .lyric-full .lf-orb svg{width:26px;height:26px}
+  .lyric-full .lf-orb.play{width:72px;height:72px}
+  .lyric-full .lf-orb.play svg{width:32px;height:32px}
+  .lyric-full .lf-bottom-row{width:100%;justify-content:space-between;padding:0 4px}
+  .lyric-full .lf-act{min-width:56px;min-height:52px;padding:8px}
+  .lyric-full .lf-act svg{width:27px;height:27px}
+}
