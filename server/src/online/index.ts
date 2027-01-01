@@ -13,6 +13,7 @@ import { wySearch, wyPlayUrl, wyLyric, WY_BOARDS, wyBoardList, wySearchAlbums, w
 import { platformPlaylists, platformPlaylistsHint } from './plaza'
 import { mgSearch, mgPlayUrl, mgLyric, mgSearchPlaylists, mgSearchArtists, mgPlaylistDetail } from './mg'
 import { kgSearch, kgPlayUrl, kgLyric } from './kg'
+import { qqSearch, qqPlayUrl, qqLyric } from './qq'
 import {
   sodaSearch, sodaPlayUrl, sodaLyric, sodaSearchAlbums, sodaSearchPlaylists, sodaSearchArtists,
   sodaAlbumDetail, sodaPlaylistDetail, SODA_REFERER, SODA_AUDIO_EXT,
@@ -85,6 +86,12 @@ const REGISTRY: Record<string, OnlineSourceDef> = {
     // 渠道框架：搜索/歌词走实测可用的公开接口；直链为框架位（公开端点失效），
     // 播放时由 builtin 路捕获异常后继续走第三方源竞速 / 会员曲兜底。专辑/歌单接口未验证，不注册。
   },
+  qq: {
+    id: 'qq', name: 'QQ音乐', search: qqSearch, resolvePlayUrl: qqPlayUrl, lyric: qqLyric,
+    audioExt: 'm4a',
+    // 第十五轮补齐：与 LenoMusic 内置五源同覆盖（酷我/网易/酷狗/QQ + 本地音乐库）。
+    // 免登录 vkey 只给免费曲直链，VIP 曲抛错走洛雪外置兜底；专辑/歌单接口未验证不注册。
+  },
   soda: {
     id: 'soda',
     name: '汽水音乐',
@@ -135,7 +142,7 @@ export const onlineRecPlaylists = async (source: string, limit: number, batch = 
 /** 平台歌单的来源说明（页头小字） */
 export const onlineRecHint = (source: string): string => platformPlaylistsHint(source)
 
-export const onlineSources = (): { id: string; name: string; enabled: boolean; lyric: boolean; boards: boolean; abilities: string[] }[] =>
+export const onlineSources = (): { id: string; name: string; enabled: boolean; lyric: boolean; boards: boolean; abilities: string[]; tier: 'builtin' }[] =>
   KNOWN_IDS.map((id) => ({
     id,
     name: REGISTRY[id].name,
@@ -143,6 +150,7 @@ export const onlineSources = (): { id: string; name: string; enabled: boolean; l
     lyric: !!REGISTRY[id].lyric,
     boards: !!REGISTRY[id].boards,
     abilities: sourceAbilities(REGISTRY[id]),
+    tier: 'builtin' as const, // 第十五轮分层：注册表内皆内置源，洛雪脚本为外置兜底（user-source）
   }))
 
 export const isOnlineSource = (source: string): boolean => enabledIds().includes(source)
@@ -260,7 +268,7 @@ export const onlineClearPlayUrlCache = (): void => {
 
 /**
  * 解析依赖注入点：生产走真实模块，测试用假源复现耗时与失败路径。
- * 内置源与第三方源并行跑，完整整曲优先胜出；只有片段时取最长者；两者都失败才报错。
+ * 内置源优先（先行窗），失败/片段/超时才启动洛雪外置兜底；完整整曲优先于片段。
  */
 export interface ResolvePlayUrlDeps {
   builtin: () => Promise<string>
@@ -279,6 +287,8 @@ export interface ResolvePlayUrlDeps {
   cache?: boolean
   /** 曲目标注时长（毫秒），用于判定候选直链是否为试听/截断片段 */
   expectedDurationMs?: number
+  /** 内置源先行窗（毫秒）：窗内内置整曲胜出则不启动外置；失败/片段/超时才兜底 */
+  builtinHeadStartMs?: number
 }
 
 export interface ResolvePlayUrlOptions {
@@ -286,6 +296,8 @@ export interface ResolvePlayUrlOptions {
   expectedDurationMs?: number
   /** 是否启用解析结果缓存；生产默认 true */
   cache?: boolean
+  /** 内置源先行窗（毫秒），缺省 1500 */
+  builtinHeadStartMs?: number
 }
 
 export const onlineResolvePlayUrl = async (
@@ -342,7 +354,7 @@ export const onlineResolvePlayUrl = async (
   const bestPreview = (list: Winner[]): Winner | null =>
     pickBestAudioCandidate(list, (w) => w.totalBytes, stateOf)
 
-  // 内置适配器不再排在第三方之后：两者同时启动，完整整曲优先胜出；片段保留到各路结束再取最长者。
+  // 内置适配器先行：完整整曲优先胜出；片段保留到各路结束再取最长者。
   // 每个候选仍必须经过探活，避免把 404/JSON 错误页当成音频交给 <audio>。
   const builtinTask = (async (): Promise<Winner | null> => {
     const t0 = performance.now()
@@ -362,7 +374,7 @@ export const onlineResolvePlayUrl = async (
     return null
   })()
 
-  const thirdTask = (async (): Promise<Winner | null> => {
+  const startThirdTask = (): Promise<Winner | null> => (async (): Promise<Winner | null> => {
     // 并发竞速路：race 内部已对每个候选取真实探活与完整度判定，绕开脚本内部抢跑缺陷。
     if (d.race) {
       try {
@@ -407,8 +419,8 @@ export const onlineResolvePlayUrl = async (
     return bestPreview(previews)
   })()
 
-  // 第 4 路：会员曲兜底（服务端直调聚合 API）。仅生产注入 vipFallback 时启用。
-  const vipTask = (async (): Promise<Winner | null> => {
+  // 兜底路：会员曲聚合 API（与洛雪外置同层，内置失败/超时后才启动）。
+  const startVipTask = (): Promise<Winner | null> => (async (): Promise<Winner | null> => {
     if (!d.vipFallback) return null
     try {
       const url = await d.vipFallback()
@@ -427,8 +439,14 @@ export const onlineResolvePlayUrl = async (
     return null
   })()
 
+  // 第十五轮分层：内置源优先。先行窗内（缺省 1500ms，基于本地实测内置搜索
+  // 2.2-3.0s、取流通常更快；洛雪脚本需加载+竞速探活更慢）内置整曲胜出即
+  // 返回、根本不启动外置；内置失败/只给片段/窗内未出结果，才启动洛雪外置
+  // 竞速 + 会员兜底。片段保留择优，整曲永远优先于片段。
+  const headStartMs = options?.builtinHeadStartMs ?? deps?.builtinHeadStartMs ?? 1500
   const winner = await new Promise<Winner>((resolve, reject) => {
-    let pending = d.vipFallback ? 3 : 2
+    let pending = 1 // 先只有内置路；兜底启动时再 +n
+    let fallbackStarted = false
     let done = false
     const collected: Winner[] = []
     const finishWithBest = (): void => {
@@ -439,24 +457,39 @@ export const onlineResolvePlayUrl = async (
     const timer = setTimeout(() => {
       if (done) return
       done = true
+      clearTimeout(headTimer)
       log('warn', `在线解析超时：source=${source} rid=${id} budgetMs=${budgetMs}`)
       finishWithBest()
     }, budgetMs)
     const settle = (w: Winner | null): void => {
       if (done) return
       if (w) {
-        if (w.complete) { done = true; clearTimeout(timer); resolve(w); return }
+        if (w.complete) { done = true; clearTimeout(timer); clearTimeout(headTimer); resolve(w); return }
         collected.push(w)
       }
       if (--pending === 0) {
         done = true
         clearTimeout(timer)
+        clearTimeout(headTimer)
         finishWithBest()
       }
     }
-    builtinTask.then(settle, () => settle(null))
-    thirdTask.then(settle, () => settle(null))
-    if (d.vipFallback) vipTask.then(settle, () => settle(null))
+    const startFallback = (why: string): void => {
+      if (done || fallbackStarted) return
+      fallbackStarted = true
+      clearTimeout(headTimer)
+      log('info', `内置源未整曲胜出（${why}），启动外置兜底：source=${source} rid=${id}`)
+      pending += d.vipFallback ? 2 : 1
+      startThirdTask().then(settle, () => settle(null))
+      if (d.vipFallback) startVipTask().then(settle, () => settle(null))
+    }
+    const headTimer = setTimeout(() => startFallback('先行窗超时'), Math.min(headStartMs, budgetMs))
+    builtinTask.then((w) => {
+      if (w && w.complete) { settle(w); return }
+      // 内置失败或只给片段：立即兜底，不等先行窗走完
+      startFallback(w ? '内置仅片段' : '内置失败')
+      settle(w)
+    }, () => { startFallback('内置异常'); settle(null) })
   })
 
   log('info', `在线解析：source=${source} via=${winner.via} scriptMs=${winner.scriptMs ?? '-'} probeMs=${winner.probeMs} totalMs=${winner.totalMs} complete=${winner.complete}`)
@@ -550,14 +583,14 @@ export type { FmChannel, FmNextResult } from './fm'
  * 实测会 403 拒绝酷我/网易 Referer，只有不带或带抖音自家 Referer 才放行。
  */
 export const onlineStreamReferer = (source: string): string =>
-  source === 'soda' ? SODA_REFERER : 'http://www.kuwo.cn/'
+  source === 'soda' ? SODA_REFERER : source === 'qq' ? 'https://y.qq.com/' : 'http://www.kuwo.cn/'
 
 /**
  * 服务端下载时上游需要的 Referer。
  * 缺省沿用网易云（历史行为）；汽水同上必须换成抖音 Referer。
  */
 export const onlineDownloadReferer = (source: string): string =>
-  source === 'soda' ? SODA_REFERER : 'https://music.163.com/'
+  source === 'soda' ? SODA_REFERER : source === 'qq' ? 'https://y.qq.com/' : 'https://music.163.com/'
 
 /** 该在线源的音频容器扩展名（落盘 / 下载命名用），缺省 mp3 */
 export const onlineAudioExt = (source: string): string => REGISTRY[source]?.audioExt ?? 'mp3'

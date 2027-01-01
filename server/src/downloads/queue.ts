@@ -111,7 +111,7 @@ const safeName = (s: string, max = 120): string => {
 }
 
 const PLATFORM_NAMES: Record<string, string> = {
-  kw: '酷我音乐', wy: '网易云音乐', mg: '咪咕音乐', kg: '酷狗音乐', soda: '汽水音乐',
+  kw: '酷我音乐', wy: '网易云音乐', mg: '咪咕音乐', kg: '酷狗音乐', qq: 'QQ音乐', soda: '汽水音乐',
 }
 
 const templateCtx = (task: DownloadTask): TemplateCtx => {
@@ -1071,7 +1071,7 @@ export interface DownloadSearchResult {
   perSource: { id: string; name: string; count: number; error?: string }[]
 }
 
-const SRC_PRIORITY = ['kw', 'wy', 'mg', 'soda']
+const SRC_PRIORITY = ['kw', 'wy', 'qq', 'mg', 'kg', 'soda']
 
 /** 上游偶发返回 HTML 实体（如 `&nbsp;`），先解码再参与去重与显示，避免同一首歌被拆成两行 */
 const decodeEntities = (s: unknown): string =>

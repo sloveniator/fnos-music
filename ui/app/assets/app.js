@@ -4309,6 +4309,9 @@
       body.appendChild(row)
       body.appendChild(preview)
       body.appendChild(el('p', 'set-hint dlset-note', '云端下载到 NAS 曲库、下载到本地设备都按此命名；目录与冲突处理由系统自动安排。'))
+      // 第十五轮音源分层状态：内置源优先、洛雪外置兜底（聚合，不按平台选歌）
+      const builtinNames = onlineSourcesCache.filter(s => s.enabled).map(s => s.name.replace(/音乐$/, '')).join('、')
+      body.appendChild(el('p', 'set-hint dlset-note', '音源：内置源优先（' + (builtinNames || '酷我、网易云、咪咕、酷狗、QQ、汽水') + '），内置无法播放时自动用洛雪外置源兜底；全平台聚合，不按平台分区。'))
     }
     api('/api/downloads/settings').then(d => {
       Object.assign(state, d.settings)
@@ -5624,6 +5627,19 @@
       // 根因：VIP/版权受限的在线曲是确定性不可播（服务端解析链路已快速失败），
       // 原地 audio.load() 重请求同一 URL 只会再等一遍服务端超时、把单曲代价翻倍，
       // 并让队列堵在这一首。偶发网络抖动也由后续 refill 补新批次兜底，无需重试同曲。
+      // 第十五轮断流续播：已正常播出一段（>5s）后断流，多为直链过期/上游抖动，
+      // 同曲重走服务端解析链（内置优先→洛雪兜底）换一条直链并恢复进度，只试一次；
+      // 起播即失败（VIP/版权）仍按修复③直接跳过，不原地重试。
+      const playedAt = this.audio.currentTime || 0
+      if (t.kind === 'online' && playedAt > 5 && this._stallRetryFor !== t) {
+        this._stallRetryFor = t
+        this._pendingAt = playedAt
+        toast('播放中断，正在换源续播…')
+        this.audio.src = BASE + '/web/media/online/' + encodeURIComponent(t.source) + '/' + encodeURIComponent(t.rid) +
+          '?k=' + encodeURIComponent(token) + '&r=' + Date.now()
+        this.audio.play().catch(() => {})
+        return
+      }
       this._errRetry = null
       if (this._skips.length < 6) this._skips.push(t.name)
       if (this.queue.length <= 1) {
@@ -5728,12 +5744,16 @@
     },
     /** 异步预解析下一首在线曲（失败静默，不阻塞当前播放） */
     _prefetchNext() {
-      const t = this.queue[this.index + 1]
-      if (!t || t.kind !== 'online' || !t.source || !t.rid) return
-      if (!/^[A-Za-z0-9_]{1,16}$/.test(t.source) || !/^[A-Za-z0-9_]{1,48}$/.test(t.rid)) return
-      const path = '/api/online/url?source=' + encodeURIComponent(t.source) + '&rid=' + encodeURIComponent(t.rid) +
-        '&dur=' + encodeURIComponent(String(t.interval || 0))
-      setTimeout(() => { api(path).catch(() => {}) }, 300)
+      // 第十五轮：预解析下两首（顺序队列），切歌命中服务端解析缓存无缝衔接；
+      // 第二首延后预取，不与当前起播抢带宽。
+      ;[1, 2].forEach((off) => {
+        const t = this.queue[this.index + off]
+        if (!t || t.kind !== 'online' || !t.source || !t.rid) return
+        if (!/^[A-Za-z0-9_]{1,16}$/.test(t.source) || !/^[A-Za-z0-9_]{1,48}$/.test(t.rid)) return
+        const path = '/api/online/url?source=' + encodeURIComponent(t.source) + '&rid=' + encodeURIComponent(t.rid) +
+          '&dur=' + encodeURIComponent(String(t.interval || 0))
+        setTimeout(() => { api(path).catch(() => {}) }, off === 1 ? 300 : 4000)
+      })
     },
     toggle() {
       if (!this.cur) return
@@ -5999,7 +6019,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.69')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.70')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }

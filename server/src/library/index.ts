@@ -27,13 +27,13 @@ export interface DownloadTarget {
   password?: string
 }
 
-interface LibrarySettings { dirs: string[], proxyUrl: string, proxySources: string[], downloadTargets: DownloadTarget[], autoScanAfterDownload: boolean, onlineSources: string[] }
+interface LibrarySettings { dirs: string[], proxyUrl: string, proxySources: string[], downloadTargets: DownloadTarget[], autoScanAfterDownload: boolean, onlineSources: string[], qqSeeded?: boolean }
 
 const libFile = () => path.join(global.lx.dataPath, 'library.json')
 const settingsFile = () => path.join(global.lx.dataPath, 'library-settings.json')
 const secretFile = () => path.join(global.lx.dataPath, 'library-secret.json')
 
-const DEFAULT_SETTINGS: LibrarySettings = { dirs: [], proxyUrl: '', proxySources: [], downloadTargets: [], autoScanAfterDownload: true, onlineSources: ['kw', 'wy', 'mg'] }
+const DEFAULT_SETTINGS: LibrarySettings = { dirs: [], proxyUrl: '', proxySources: [], downloadTargets: [], autoScanAfterDownload: true, onlineSources: ['kw', 'wy', 'mg', 'kg', 'qq', 'soda'] }
 
 let tracks: TrackInfo[] = []
 let tracksById = new Map<string, TrackInfo>()
@@ -92,6 +92,14 @@ export const loadLibrary = (): void => {
   loadSecret()
   const stored = readJson<LibrarySettings>(settingsFile())
   if (stored) settings = { ...DEFAULT_SETTINGS, ...stored }
+  // 第十五轮：QQ 内置源上线，存量设置一次性补启用（之后尊重用户在管理端的开关）
+  if (!settings.qqSeeded) {
+    if (Array.isArray(settings.onlineSources) && settings.onlineSources.length && !settings.onlineSources.includes('qq')) {
+      settings.onlineSources = [...settings.onlineSources, 'qq']
+    }
+    settings.qqSeeded = true
+    try { writeJsonAtomic(settingsFile(), settings) } catch {}
+  }
   const lib = readJson<LibraryFile>(libFile())
   if (lib?.tracks) {
     tracks = lib.tracks
@@ -142,7 +150,7 @@ export const saveSettings = (patch: Partial<LibrarySettings>): LibrarySettings =
   if (patch.autoScanAfterDownload !== undefined) settings.autoScanAfterDownload = !!patch.autoScanAfterDownload
   if (patch.onlineSources !== undefined) {
     settings.onlineSources = (Array.isArray(patch.onlineSources) ? patch.onlineSources : [])
-      .map(s => String(s)).filter(s => ['kw', 'wy', 'mg', 'soda', 'kg'].includes(s))
+      .map(s => String(s)).filter(s => ['kw', 'wy', 'mg', 'soda', 'kg', 'qq'].includes(s))
     if (!settings.onlineSources.length) settings.onlineSources = []
   } else if (!Array.isArray(settings.onlineSources)) settings.onlineSources = []
   writeJsonAtomic(settingsFile(), settings)

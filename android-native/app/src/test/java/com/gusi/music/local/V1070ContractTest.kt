@@ -57,9 +57,9 @@ class V1070ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v46", root("ui/app/sw.js").contains("gusi-v46"))
-        assertTrue("网页 v1.0.69", root("ui/app/assets/app.js").contains("网页 v1.0.69"))
+        assertTrue("SW 缓存 gusi-v46", root("ui/app/sw.js").contains("gusi-v47"))
+        assertTrue("网页 v1.0.70", root("ui/app/assets/app.js").contains("网页 v1.0.70"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 60") && gradle.contains("versionName = \"1.0.59\""))
+        assertTrue(gradle.contains("versionCode = 61") && gradle.contains("versionName = \"1.0.60\""))
     }
 }

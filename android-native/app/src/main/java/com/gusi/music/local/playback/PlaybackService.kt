@@ -59,6 +59,7 @@ class PlaybackService : Service() {
     private var seeking = false
     private var lastSavedAt = 0L
     private var consecutiveErrors = 0
+    private var stallRetryTrackId = -1L // 第十五轮断流续播：同曲只换源重试一次
     /** 试听/截断片段直链仅缓存 30s，过期后重播清库重解析以争取完整整曲。 */
     private val previewExpireAt = HashMap<Long, Long>()
     /** 切歌 / 恢复播放时的音量淡入淡出，消除 DSP 效果器启用瞬态造成的破音。 */
@@ -432,6 +433,21 @@ class PlaybackService : Service() {
     /** 播放失败：清坏直链缓存并直接跳下一首，不原地重试同一 URL、不触发长预算重解析。 */
     private fun skipOnError() {
         val failed = current ?: return
+        // 第十五轮断流续播：已播 >5s 后断流（直链过期/抖动），清坏链同曲重走
+        // 服务端解析链（内置优先→洛雪兜底）换链并从断点续播，只试一次；
+        // 起播即失败仍直接跳下一首。
+        val pos = runCatching { player?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
+        if (failed.source == Track.SOURCE_ONLINE && pos > 5000 && stallRetryTrackId != failed.id) {
+            stallRetryTrackId = failed.id
+            val song = OnlineRepository.songFromTrack(failed)
+            OnlineRepository.invalidatePlayUrl(song?.source.orEmpty(), song?.id.orEmpty(), failed.effectiveUri)
+            if (failed.playUrl.isNotBlank()) App.db.clearOnlinePlayUrl(failed.id)
+            App.db.updatePlayPos(failed.id, pos)
+            releasePlayer()
+            Ui.toast(this, "播放中断，正在换源续播…")
+            playById(failed.id)
+            return
+        }
         val song = OnlineRepository.songFromTrack(failed)
         if (failed.source == Track.SOURCE_ONLINE) {
             OnlineRepository.invalidatePlayUrl(song?.source.orEmpty(), song?.id.orEmpty(), failed.effectiveUri)

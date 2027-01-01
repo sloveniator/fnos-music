@@ -413,7 +413,7 @@ const singerTokens = (raw: string): string[] =>
     .map((x) => x.trim())
     .filter(Boolean)
 
-const ONLINE_ORDER = ['kw', 'wy', 'mg', 'soda']
+const ONLINE_ORDER = ['kw', 'wy', 'qq', 'mg', 'kg', 'soda']
 const enabledOnlineIds = (): string[] => onlineSources().filter((s) => s.enabled).map((s) => s.id)
 
 /**
