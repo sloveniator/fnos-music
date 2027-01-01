@@ -19,6 +19,9 @@ import com.gusi.music.local.App
 import com.gusi.music.local.CrashRecorder
 import com.gusi.music.local.R
 import com.gusi.music.local.databinding.ActivityMainBinding
+import com.gusi.music.local.db.Database
+import com.gusi.music.local.library.Downloader
+import com.gusi.music.local.model.Track
 import com.gusi.music.local.library.Importer
 import com.gusi.music.local.library.Scanner
 import com.gusi.music.local.online.OnlineCollection
@@ -141,6 +144,7 @@ class MainActivity : AppCompatActivity(), Refreshable {
         b.miniPlayer.miniQueue.setOnClickListener {
             startActivity(Intent(this, PlayerActivity::class.java).putExtra("open_queue", true))
         }
+        b.miniPlayer.miniMore.setOnClickListener { showMiniMore() }
         b.miniPlayer.miniFav.setOnClickListener {
             if (currentSnapshot.hasTrack) {
                 val added = App.db.toggleFavorite(currentSnapshot.trackId)
@@ -309,6 +313,49 @@ class MainActivity : AppCompatActivity(), Refreshable {
     fun openOnlineCollection(c: OnlineCollection) {
         showTab("online")
         (supportFragmentManager.findFragmentByTag("online") as? OnlineFragment)?.openCollection(c)
+    }
+
+    /** 第十九轮迷你更多菜单：与网页同框架，每项真功能（无一起听假项）。 */
+    private fun showMiniMore() {
+        val s = currentSnapshot
+        if (!s.hasTrack) return
+        val disliked = App.db.preferenceOf(s.trackId) == Database.PREF_DISLIKE
+        val items = arrayOf("下载到本地（本机设备）", "分享", "音效", if (disliked) "取消减少推荐" else "减少推荐")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(s.title)
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        val track = App.db.getTrack(s.trackId)
+                        if (track == null || track.source != Track.SOURCE_ONLINE) {
+                            Ui.toast(this, "该曲目已在本地曲库中")
+                        } else {
+                            Ui.toast(this, "正在下载「${track.displayTitle}」…")
+                            Downloader.downloadAsync(this, track.id, onProgress = {}) { r ->
+                                if (!isDestroyed && !isFinishing) {
+                                    Ui.toast(this, if (r == null) "下载失败，请检查网络或数据源"
+                                        else if (r.alreadyExists) "已下载过：${r.file.name}"
+                                        else "已下载到「${Downloader.DOWNLOAD_FOLDER}」：${r.file.name}")
+                                }
+                            }
+                        }
+                    }
+                    1 -> {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, s.title)
+                            putExtra(Intent.EXTRA_TEXT, "正在听《${s.title}》— ${s.artist}（古四音乐）")
+                        }
+                        startActivity(Intent.createChooser(send, "分享当前曲目"))
+                    }
+                    2 -> startActivity(Intent(this, AudioFxActivity::class.java))
+                    3 -> {
+                        App.db.setPreference(s.trackId, if (disliked) Database.PREF_NONE else Database.PREF_DISLIKE)
+                        Ui.toast(this, if (disliked) "已取消减少推荐" else "已减少推荐，将显著减少推送这首歌")
+                        renderMini(currentSnapshot)
+                    }
+                }
+            }.show()
     }
 
     private fun renderMini(s: PlaybackSnapshot) {

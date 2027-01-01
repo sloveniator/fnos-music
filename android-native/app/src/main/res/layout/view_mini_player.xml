@@ -53,6 +53,12 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_nav_playlists" android:tint="@color/text_main"
             android:contentDescription="播放队列" />
+        <ImageButton android:id="@+id/mini_more"
+            android:layout_marginStart="@dimen/space_050"
+            android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_more_dots" android:tint="@color/text_main"
+            android:contentDescription="更多" />
     </LinearLayout>
 
     <com.gusi.music.local.ui.WaveSeekBar

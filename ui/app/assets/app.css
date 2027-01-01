@@ -7479,3 +7479,90 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
   .lyric-full .lf-act{min-width:56px;min-height:52px;padding:8px}
   .lyric-full .lf-act svg{width:27px;height:27px}
 }
+
+/* GUSI_V1075_R19 第十九轮：迷你栏三段式（框架参考网易云）+自有图标语言
+   左信息/中传输/右工具；顶边动态波形进度（不学细线）；播放钮霓虹双色渐变辉光。 */
+#player{grid-template-columns:minmax(220px,30%) 1fr minmax(230px,30%);height:72px;padding:0 20px;gap:16px}
+#player .np{gap:12px}
+#player .np-cover{width:48px;height:48px;border-radius:12px}
+#player .np-name{font-size:15px;font-weight:650}
+#player .np-singer{font-size:12.5px}
+#player .center{justify-content:center}
+#player .ctrls{gap:14px}
+#player .ctrls .icon-btn{width:44px;height:44px}
+#player .ctrls .icon-btn.play{width:52px;height:52px;color:#F7FAFC;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  box-shadow:0 8px 22px var(--accent-ring),0 0 calc(10px + 14px*var(--neon-glow,1)) var(--wave-glow,var(--accent-ring)),
+    inset 0 1px 0 rgba(247,250,252,.35)}
+#player .ctrls .icon-btn.play svg{width:24px;height:24px;filter:drop-shadow(0 1px 2px rgba(2,5,12,.35))}
+@media (hover:hover) and (pointer:fine){
+  #player .ctrls .icon-btn.play:hover{filter:brightness(1.1)}
+  #player .np-ico:hover{color:var(--text);background:var(--fill);box-shadow:0 0 12px var(--accent-ring)}
+}
+#player .right{gap:6px}
+#player .right .icon-btn{width:44px;height:44px}
+#player .vol-wrap{display:inline-flex;align-items:center;gap:2px}
+#player #vol{width:72px;accent-color:var(--accent)}
+.np-quality{flex:none;font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--accent);
+  border:1px solid var(--accent-ring);border-radius:6px;padding:3px 7px;
+  background:color-mix(in srgb,var(--accent) 10%,transparent);font-variant-numeric:tabular-nums}
+/* 顶边波形进度：全宽贴顶（桌面也走波形，不再中段细轴）；时长拖动才显 */
+#player .seek-row{position:absolute;left:0;right:0;top:0;width:100%;max-width:none;gap:0}
+#player .seek-row .time{display:none}
+#player #seek{height:18px;width:100%}
+#player .np-progress{display:none}
+/* 自有图标语言：线性1.5圆角端点 + accent2 双色点缀 */
+.np-ico svg,.lf-act svg,.np-menu-item svg{fill:none;stroke:currentColor;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round}
+.np-ico svg{width:22px;height:22px}
+.np-ico .ic-duo,.lf-act .ic-duo,.np-menu-item .ic-duo{fill:var(--accent2);stroke:none}
+.np-ico .ic-duo-s,.lf-act .ic-duo-s,.np-menu-item .ic-duo-s{stroke:var(--accent2)}
+#np-love.on,#player #np-love[style*="danger"]{color:var(--danger)}
+/* 更多菜单：玻璃拟态+霓虹描边 sheet 上滑 */
+.np-menu{position:fixed;z-index:66;min-width:248px;padding:8px;border-radius:16px;
+  background:color-mix(in srgb,var(--menu-bg) 82%,transparent);
+  backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);
+  border:1px solid var(--accent-ring);
+  box-shadow:0 22px 54px rgba(2,5,12,.5),0 0 24px var(--accent-ring),inset 0 1px 0 rgba(247,250,252,.14);
+  animation:r19-menu-in .24s cubic-bezier(.32,.72,0,1)}
+@keyframes r19-menu-in{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.np-menu-item{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;
+  padding:10px 12px;border-radius:11px;font-size:14px;color:var(--text);text-align:left;
+  transition:background-color .15s,color .15s,transform .12s cubic-bezier(.23,1,.32,1)}
+.np-menu-item svg{width:21px;height:21px;flex:none;color:var(--muted)}
+.np-menu-item:hover:not(:disabled){background:var(--fill)}
+.np-menu-item:hover:not(:disabled) svg{color:var(--accent)}
+.np-menu-item:active:not(:disabled){transform:scale(.98)}
+.np-menu-item:disabled{opacity:.42;cursor:not-allowed}
+.np-menu-item.danger{color:var(--danger)}
+.np-menu-item.danger svg{color:var(--danger)}
+.np-menu-sep{height:1px;margin:6px 10px;background:var(--line-soft)}
+/* 中窄屏：音量滑杆收起（图标静音保留，全屏内可调），音质徽标保留 */
+@media (max-width:1180px){#player #vol{display:none}}
+/* 手机单行三段压缩：左信息弹性截断 / 中传输 / 右更多，触控≥44 */
+@media (max-width:900px){
+  #player{grid-template-columns:minmax(0,1fr) auto 44px;height:68px;padding:0 8px 0 12px;gap:4px}
+  #player .np{order:1}#player .center{order:2}#player .right{order:3;min-width:44px;display:flex}
+  #player .np{gap:10px;min-width:0}
+  #player .np-meta{overflow:hidden}
+  #player .np-cover{width:44px;height:44px;border-radius:11px}
+  #player .np-meta{flex:1 1 auto;min-width:0}
+  #player #np-love{display:none}
+  #player .ctrls{gap:2px}
+  #player .ctrls .icon-btn{width:44px;height:44px}
+  #player .ctrls .icon-btn.play{width:50px;height:50px}
+  #player #btn-mode,#player #btn-queue{display:none}
+  #player .right{gap:0}
+  #player .np-quality,#player #np-add,#player .vol-wrap{display:none}
+  #player .np-progress{display:block}
+  #player .seek-row{display:none}
+  .np-menu{left:10px;right:10px!important;min-width:0}
+}
+@media (max-width:480px){
+  :root{--player-h:68px}
+  #player{grid-template-columns:minmax(0,1fr) auto 44px;row-gap:0;padding:0 6px 0 10px}
+  #player .center{order:2;width:auto}
+  #player .ctrls{gap:0;justify-content:flex-end}
+  #player .np-cover{width:42px;height:42px}
+}
+@media (prefers-reduced-motion:reduce){.np-menu{animation-duration:.4s}}

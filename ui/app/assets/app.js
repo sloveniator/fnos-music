@@ -1008,6 +1008,80 @@
     if (!t) return toast('当前无曲目', true)
     askDownload([t], anchor)
   }
+  /** 音质徽标：只认真实字段（quality/format/ext），无数据隐藏，绝不造假徽标 */
+  function paintQualityBadge(t) {
+    const b = document.getElementById('np-quality')
+    if (!b) return
+    let label = ''
+    const q = String((t && t.quality) || '').trim()
+    const fmt = String((t && (t.format || t.ext)) || '').toLowerCase().replace(/^\./, '')
+    if (/hi-?res/i.test(q)) label = 'Hi-Res'
+    else if (/无损|lossless/i.test(q) || ['flac', 'wav', 'ape', 'alac', 'aiff'].includes(fmt)) label = fmt ? fmt.toUpperCase() + ' 无损' : '无损'
+    else if (/320/.test(q)) label = '320K'
+    else if (/160/.test(q)) label = '160K'
+    else if (fmt === 'm4a' || fmt === 'aac') label = 'AAC'
+    else if (fmt === 'mp3') label = 'MP3'
+    else if (fmt === 'ogg' || fmt === 'opus') label = fmt.toUpperCase()
+    b.textContent = label
+    b.hidden = !label
+    b.title = label ? '当前曲目音质：' + label : ''
+  }
+  const NP_MENU_ICONS = {
+    cloud: '<svg viewBox="0 0 24 24"><path d="M7 18.5a4.2 4.2 0 0 1-.6-8.35A5.6 5.6 0 0 1 17.3 8.6 4.4 4.4 0 0 1 17.5 18.5Z"/><path class="ic-duo-s" d="M12 11.4v6M9.7 15.2 12 17.5l2.3-2.3"/></svg>',
+    local: '<svg viewBox="0 0 24 24"><path d="M12 3.6v10.6"/><path d="m7.6 10.2 4.4 4.4 4.4-4.4"/><path class="ic-duo-s" d="M4.6 19.6h14.8"/></svg>',
+    share: '<svg viewBox="0 0 24 24"><path d="M12 3.4v10.8"/><path d="m7.9 7.5 4.1-4.1 4.1 4.1"/><path d="M5.4 13.4v5.2c0 1 .8 1.8 1.8 1.8h9.6c1 0 1.8-.8 1.8-1.8v-5.2"/><circle class="ic-duo" cx="12" cy="17.2" r="1.3"/></svg>',
+    artist: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/><circle class="ic-duo" cx="17.8" cy="5.2" r="1.4"/></svg>',
+    album: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="2.6"/><circle class="ic-duo" cx="17.9" cy="6.1" r="1.4"/></svg>',
+    sfx: '<svg viewBox="0 0 24 24"><path d="M5 5v14M12 5v14M19 5v14"/><circle cx="5" cy="14.5" r="2.1"/><circle class="ic-duo" cx="12" cy="9" r="2.1"/><circle cx="19" cy="16.5" r="2.1"/></svg>',
+    reduce: '<svg viewBox="0 0 24 24"><path d="M12 20.4s-7.6-4.8-7.6-9.9A4.35 4.35 0 0 1 12 7.7a4.35 4.35 0 0 1 7.6 2.8c0 5.1-7.6 9.9-7.6 9.9Z"/><path class="ic-duo-s" d="M4.6 4.6 19.4 19.4"/></svg>',
+  }
+  /** 迷你栏更多菜单：玻璃拟态+霓虹描边，向上 sheet 弹出；每项都是真功能（无一起听假项） */
+  function openNpMore(anchor) {
+    const t = player.cur
+    if (!t) return toast('当前无曲目', true)
+    const old = document.querySelector('.np-menu')
+    if (old) { old.remove(); anchor.setAttribute('aria-expanded', 'false'); return }
+    const menu = el('div', 'np-menu')
+    menu.setAttribute('role', 'menu')
+    const close = () => { menu.remove(); anchor.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', onDoc, true) }
+    const onDoc = (e) => { if (!menu.contains(e.target) && e.target !== anchor && !anchor.contains(e.target)) close() }
+    const item = (icon, label, fn, opt) => {
+      const b = el('button', 'np-menu-item' + (opt && opt.danger ? ' danger' : ''))
+      b.type = 'button'; b.setAttribute('role', 'menuitem')
+      b.innerHTML = NP_MENU_ICONS[icon] + '<span></span>'
+      b.querySelector('span').textContent = label
+      if (opt && opt.disabled) { b.disabled = true; b.title = opt.disabled }
+      b.onclick = (e) => { e.stopPropagation(); close(); fn && fn() }
+      menu.appendChild(b)
+      return b
+    }
+    const canDl = t.kind === 'online' ? !!t.rid : !!t.id
+    item('cloud', '云端下载（到 NAS 曲库）', () => saveToCloud([t]), canDl ? null : { disabled: '该曲目无法下载' })
+    item('local', '下载到本地（本机设备）', () => downloadLocal([t]), canDl ? null : { disabled: '该曲目无法下载' })
+    item('share', '分享', () => {
+      if (t.kind === 'online') return toast('在线曲目请先下载到曲库再分享', true)
+      shareDialog({ type: 'track', ids: [String(t.id)], title: t.name, subtitle: t.singer || '', count: 1 })
+    })
+    item('artist', '歌手：' + (t.singer || '未知歌手'), () => { location.hash = '#/search?q=' + encodeURIComponent(t.singer) },
+      t.singer ? null : { disabled: '无歌手信息' })
+    item('album', '专辑：' + (t.album || '未知专辑'), () => {
+      location.hash = '#/album?singer=' + encodeURIComponent(t.singer || '') + '&album=' + encodeURIComponent(t.album)
+    }, t.album && t.album !== '未知专辑' ? null : { disabled: '无专辑信息' })
+    item('sfx', '音效', () => toggleSfxPanel(true))
+    menu.appendChild(el('div', 'np-menu-sep'))
+    item('reduce', isDisliked(t) ? '取消减少推荐' : '减少推荐', () => {
+      toggleDislikeOf(t).then(v => {
+        toast(v ? '已减少推荐，将显著减少推送这首歌' : '已取消减少推荐')
+        player.renderNp()
+      }).catch(e => toast(e.message, true))
+    }, { danger: true })
+    document.body.appendChild(menu)
+    const r = anchor.getBoundingClientRect()
+    menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px'
+    menu.style.bottom = (window.innerHeight - r.top + 10) + 'px'
+    anchor.setAttribute('aria-expanded', 'true')
+    setTimeout(() => document.addEventListener('click', onDoc, true), 0)
+  }
   /** 通用浮层小菜单：anchor 为元素（跟随其位置）、坐标对象 {x,y}，或 null（屏幕中上） */
   function popMenu(anchor, items) {
     document.querySelectorAll('.menu.pop').forEach(m => m.remove())
@@ -4803,7 +4877,7 @@
       if (!panel || panel.hidden) return
       const t = e.target
       if (panel.contains(t)) return
-      if (t.closest && t.closest('#set-sfx-open')) return
+      if (t.closest && t.closest('#set-sfx-open, #np-more, .np-menu')) return
       panel.hidden = true
     })
     document.addEventListener('keydown', (e) => {
@@ -5267,9 +5341,6 @@
         }).catch(e => toast(e.message, true))
       }
       $('#np-love').onclick = loveCur
-      $('#np-download').onclick = (e) => downloadCurrent(e.currentTarget)
-      const npDlM = document.getElementById('np-download-m')
-      if (npDlM) npDlM.onclick = (e) => { e.stopPropagation(); downloadCurrent(e.currentTarget) }
       // 播放页（歌词全屏）喜欢/不喜欢独立悬浮钮 + 下载：与底栏共用逻辑，状态互斥同步
       $('#lf-love').onclick = loveCur
       const lfDislikeBtn = document.getElementById('lf-dislike')
@@ -5342,7 +5413,7 @@
       }
       // 0016 移动端：点播放器信息区/封面 → 展开歌词全屏（进度/音量入口在全屏内）；收藏按钮不触发
       document.querySelector('.np').addEventListener('click', (e) => {
-        if (e.target.closest('#np-love, #np-download-m')) return
+        if (e.target.closest('#np-love')) return
         if (window.matchMedia('(max-width: 900px)').matches && this.cur) {
           // 走 togglePlayPage(true)：这里以前是手写 hidden=false + updateLfBg，
           // 绕过了打开时的歌词强制对齐 —— 手机上点底栏进歌词页，第一眼往往就是
@@ -5393,7 +5464,7 @@
         })
       }
       const lfSh = document.getElementById('lf-shuffle')
-      if (lfSh) lfSh.onclick = () => document.getElementById('btn-shuffle')?.click()
+      if (lfSh) lfSh.onclick = () => { this.shuffle = !this.shuffle; this._visited = null; this.syncMode() }
       const lfRp = document.getElementById('lf-repeat')
       if (lfRp) lfRp.onclick = () => $('#btn-mode').click()
       $('#lf-prev').onclick = () => this.prev()
@@ -5853,7 +5924,7 @@
       if (lfAl) lfAl.textContent = (t.album && t.album !== '未知专辑') ? t.album : '' 
       const img = $('#np-cover')
       const npLove = $('#np-love')
-      const npDl = $('#np-download')
+      paintQualityBadge(t)
       if (t.kind === 'online') {
         img.src = picProxy(t.pic) || 'assets/icon.png'
         img.onerror = () => { img.src = 'assets/icon.png' }
@@ -5862,11 +5933,6 @@
         npLove.style.visibility = canLove ? '' : 'hidden'
         npLove.style.pointerEvents = canLove ? '' : 'none'
         npLove.title = canLove ? '加入我喜欢 / 取消喜欢' : '该曲目无法收藏'
-        // 在线曲目支持下载（服务端 ?dl=1 附加 Content-Disposition: attachment）
-        const canOnlineDl = !!t.rid
-        npDl.style.visibility = canOnlineDl ? '' : 'hidden'
-        npDl.style.pointerEvents = canOnlineDl ? '' : 'none'
-        npDl.title = canOnlineDl ? '下载当前曲目（在线）' : '在线源暂不可下载'
       } else {
         if (hasCoverOf(t)) {
           img.src = mediaUrl('cover', t.id)
@@ -5875,8 +5941,6 @@
         npLove.style.visibility = ''
         npLove.style.pointerEvents = ''
         npLove.title = '加入我喜欢 / 取消喜欢'
-        npDl.style.visibility = t.id ? '' : 'hidden'
-        npDl.style.pointerEvents = t.id ? '' : 'none'
       }
       const loved = isLoved(t)
       $('#np-love').style.color = loved ? 'var(--danger)' : ''
@@ -6024,7 +6088,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.73')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.74')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6333,8 +6397,10 @@
     }
     const share = document.getElementById('lf-share')
     if (share) share.onclick = shareCur
-    const npShare = document.getElementById('np-share')
-    if (npShare) npShare.onclick = shareCur
+    const npAdd = document.getElementById('np-add')
+    if (npAdd) npAdd.onclick = openAddToPlaylist
+    const npMore = document.getElementById('np-more')
+    if (npMore) npMore.onclick = (e) => { e.stopPropagation(); openNpMore(npMore) }
     const q = document.getElementById('lf-queue')
     if (q) q.onclick = () => { const panel = $('#queue'); panel.hidden = !panel.hidden; if (!panel.hidden) { panel.classList.remove('sheet-in'); void panel.offsetWidth; panel.classList.add('sheet-in') } player.renderQueue() }
     const artist = document.getElementById('lf-artist')
@@ -6349,7 +6415,7 @@
       toast('队列已清空')
     }
     const qs = document.getElementById('queue-shuffle')
-    if (qs) qs.onclick = () => document.getElementById('btn-shuffle')?.click()
+    if (qs) qs.onclick = () => { player.shuffle = !player.shuffle; player._visited = null; player.syncMode() }
     // 首次运行引导（主题/语言/地区）
     if (!localStorage.getItem('gusi_first_run_done') && token) {
       const dlg = $('#firstrun-dialog'), body = $('#firstrun-body')
