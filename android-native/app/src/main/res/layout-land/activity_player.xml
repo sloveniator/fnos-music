@@ -102,8 +102,10 @@
             android:layout_marginTop="@dimen/space_150">
 
             <!-- ① 进度行：SeekBar 全宽，时长平时隐藏不占位，拖动时两端浮现（v1.0.48）；拖动读数等宽 -->
+            <!-- 第三十轮：波形行限宽居中（左右留白收窄，不拉满整屏），时长随行 -->
             <FrameLayout android:id="@+id/player_seek_row"
-                android:layout_width="match_parent" android:layout_height="wrap_content">
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginStart="64dp" android:layout_marginEnd="64dp">
                 <com.gusi.music.local.ui.WaveSeekBar android:id="@+id/player_seek" android:layout_width="match_parent"
                     android:paddingStart="46dp" android:paddingEnd="46dp"
                     android:layout_height="30dp" android:thumb="@android:color/transparent" android:progressDrawable="@android:color/transparent"

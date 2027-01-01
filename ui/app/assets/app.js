@@ -6082,7 +6082,7 @@
     })
   }
   function applyThemeMode(mode) {
-    const m = ['light', 'dark', 'auto'].includes(mode) ? mode : (localStorage.getItem('gusi_theme_mode') || 'auto')
+    const m = ['light', 'dark', 'auto'].includes(mode) ? mode : (localStorage.getItem('gusi_theme_mode') || 'dark')
     localStorage.setItem('gusi_theme_mode', m)
     if (m === 'auto') delete document.documentElement.dataset.theme
     else document.documentElement.dataset.theme = m
@@ -6115,7 +6115,7 @@
     const sec = el('section', 'set-section')
     sec.appendChild(el('h3', 'set-sec-h', '通用'))
     const grid = el('div', 'set-grid')
-    r9Row(grid, '主题模式', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'auto', (m) => { applyThemeMode(m); toast('主题：' + ({ light: '浅色', dark: '深色', auto: '跟随系统' }[m])) }))
+    r9Row(grid, '主题模式', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'dark', (m) => { applyThemeMode(m); toast('主题：' + ({ light: '浅色', dark: '深色', auto: '跟随系统' }[m])) }))
     r9Row(grid, '语言', r9Segment(R9_LANGS, r9Lang(), (val) => { localStorage.setItem('gusi_language', val); applyLanguage(); toast(val === 'en' ? 'Language: English (chrome labels)' : '语言：简体中文') }))
     // 第十四轮：删除「默认音源」——聚合播放器恒为全平台综合召回、失败自动换源，不设单源默认
     r9Row(grid, '旋转封面', r9Toggle('gusi_rotating_cover', true, (on) => { if (!on) syncDiscSpin(false); else if (player.audio && !player.audio.paused) syncDiscSpin(true) }))
@@ -6127,7 +6127,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.84')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.85')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6449,7 +6449,7 @@
       const dlg = $('#firstrun-dialog'), body = $('#firstrun-body')
       if (dlg && body) {
         const mkRow = (label, control) => { const r = el('div', 'firstrun-row'); r.appendChild(el('span', null, label)); r.appendChild(control); body.appendChild(r) }
-        mkRow('主题', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'auto', m => applyThemeMode(m)))
+        mkRow('主题', r9Segment([['light', '浅色'], ['dark', '深色'], ['auto', '自动']], localStorage.getItem('gusi_theme_mode') || 'dark', m => applyThemeMode(m)))
         const langSel = el('select', 'set-select')
         R9_LANGS.forEach(([val, label]) => { const o = el('option', null, label); o.value = val; langSel.appendChild(o) })
         langSel.onchange = () => { localStorage.setItem('gusi_language', langSel.value); applyLanguage() }

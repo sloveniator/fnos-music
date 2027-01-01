@@ -5,7 +5,9 @@
     android:background="@drawable/bg_mini_player" android:visibility="gone">
 
     <!-- 第二十六轮：迷你波形带右侧常显总时长，波形缩短避让 -->
-    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+    <!-- 第三十轮：迷你波形带限宽居中（左右各留 28dp），总时长随行 -->
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="28dp" android:layout_marginEnd="28dp">
     <com.gusi.music.local.ui.WaveSeekBar
         android:id="@+id/mini_progress"
         android:layout_width="match_parent" android:layout_height="@dimen/mini_progress_height"
