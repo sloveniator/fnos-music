@@ -35,7 +35,7 @@ class V1072ContractTest {
     @Test
     fun adminEntryRedesignAdminOnly() {
         val html = root("ui/app/index.html")
-        assertTrue("齿轮+后台管理胶囊", html.contains("class=\"admin-entry\"") && html.contains("<span>后台管理</span>"))
+        assertTrue("齿轮+后台管理胶囊", html.contains("class=\"admin-entry\"") && html.contains("系统后台"))
         assertTrue("默认隐藏", html.contains("data-admin-entry hidden"))
         val js = root("ui/app/assets/app.js")
         assertTrue("仅管理员账户放出入口",
@@ -46,9 +46,9 @@ class V1072ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v48", root("ui/app/sw.js").contains("gusi-v48"))
-        assertTrue("网页 v1.0.71", root("ui/app/assets/app.js").contains("网页 v1.0.71"))
+        assertTrue("SW 缓存 gusi-v48", root("ui/app/sw.js").contains("gusi-v49"))
+        assertTrue("网页 v1.0.72", root("ui/app/assets/app.js").contains("网页 v1.0.72"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 62") && gradle.contains("versionName = \"1.0.61\""))
+        assertTrue(gradle.contains("versionCode = 63") && gradle.contains("versionName = \"1.0.62\""))
     }
 }

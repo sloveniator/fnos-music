@@ -1054,7 +1054,7 @@
     if (online.length) {
       try {
         const r = await api('/api/downloads/enqueue', { method: 'POST', body: { items: online.map(toEnqueueItem) } })
-        toast('☁️ 已加入下载队列 ' + (r.accepted || 0) + ' 首' + (list.length ? '，另有 ' + list.length + ' 首待复制' : ''), !(r.accepted || 0))
+        toast('已加入下载队列 ' + (r.accepted || 0) + ' 首' + (list.length ? '，另有 ' + list.length + ' 首待复制' : ''), !(r.accepted || 0))
       } catch (e) { toast(e.message, true) }
       if (!list.length) return
     }
@@ -1066,7 +1066,7 @@
       if (r.missing) parts.push('未找到 ' + r.missing)
       if (r.failed) parts.push('失败 ' + r.failed)
       const mb = r.bytes ? '（' + (r.bytes / 1048576).toFixed(1) + ' MB）' : ''
-      toast('☁️ ' + parts.join('、') + mb + (r.reason ? ' · ' + r.reason : ''), !r.saved)
+      toast('' + parts.join('、') + mb + (r.reason ? ' · ' + r.reason : ''), !r.saved)
     } catch (e) { toast(e.message, true) }
   }
 
@@ -1112,8 +1112,8 @@
     const tail = list.length > 1 ? (k) => '（' + k + ' 首）' : () => ''
     // 第十四轮：只允许云端下载与下载到本地（不允许上传），两入口命名说清去向
     popMenu(anchor, [
-      ['☁️ 云端下载（到 NAS 曲库）' + tail(n), () => saveToCloud(list)],
-      ['💻 下载到本地（本机设备）' + tail(n), () => downloadLocal(list)],
+      ['云端下载（到 NAS 曲库）' + tail(n), () => saveToCloud(list)],
+      ['下载到本地（本机设备）' + tail(n), () => downloadLocal(list)],
     ])
   }
 
@@ -1313,9 +1313,9 @@
       popMenu(mb, [
         ['▶ 立即播放', () => player.play(list, idx)],
         ['⏭ 下一首播放', () => player.insertNext(t)],
-        [isLoved(t) ? '💔 取消喜欢' : '❤ 加入我喜欢', () => toggleLoveOf(t).then(v => { toast(v ? '已加入我喜欢' : '已取消喜欢'); route() }).catch(err => toast(err.message, true))],
+        [isLoved(t) ? '取消喜欢' : '加入我喜欢', () => toggleLoveOf(t).then(v => { toast(v ? '已加入我喜欢' : '已取消喜欢'); route() }).catch(err => toast(err.message, true))],
         ['⬇ 下载…', () => askDownload(asOnlineRows([t]), mb)],
-        ['☁️ 保存到云盘', () => saveToCloud(asOnlineRows([t]))],
+        ['保存到云盘', () => saveToCloud(asOnlineRows([t]))],
       ])
     }
     const tr = trackRowEl(opts, cells)
@@ -1718,7 +1718,7 @@
     const playable = tracks.filter(t => !t.missing && !t.officialUrl && (t.kind === 'online' ? !!t.rid : true))
     const deadCount = tracks.filter(t => t.missing).length
     const rmBtn = el('button', 'btn')
-    rmBtn.textContent = '🗑 删除歌单'
+    rmBtn.textContent = '删除歌单'
     rmBtn.onclick = async () => {
       if (await confirm2('删除歌单', '确定删除「' + d.name + '」？所有设备上同步移除。')) {
         try {
@@ -2806,7 +2806,7 @@
     onlChips.innerHTML = ''
     const enabled = onlineSourcesCache.filter(s => s.enabled)
     if (!enabled.length) {
-      onlChips.appendChild(el('span', 'online-disabled', '⚠ 在线搜索源已在管理后台停用，请到「音源与代理」页开启。'))
+      onlChips.appendChild(el('span', 'online-disabled', '在线搜索源已在管理后台停用，请到「音源与代理」页开启。'))
       ostate.source = ''
       onlArea.innerHTML = ''
       onlTabs.innerHTML = ''
@@ -2815,7 +2815,7 @@
     // 第十四轮聚合：不再按平台切换/区分，搜索与广场恒为全平台综合；
     // 平台只在内部做召回与换源，用户看到的是一份聚合结果。
     ostate.source = 'all'
-    const c = el('button', 'chip on', '🌐 全平台聚合')
+    const c = el('button', 'chip on', '全平台聚合')
     c.title = '各平台综合搜索与推荐，同一首歌跨平台去重'
     onlChips.appendChild(c)
     if (enabled.some(s => s.id === 'soda')) {
@@ -2971,7 +2971,7 @@
     inp.type = 'text'
     inp.placeholder = '粘贴网易云/酷我 歌单或专辑分享链接…'
     inp.maxLength = 512
-    const btn = el('button', 'btn primary', '🚀 一键导入')
+    const btn = el('button', 'btn primary', '一键导入')
     bar.appendChild(inp); bar.appendChild(btn)
     container.appendChild(bar)
     const result = el('div', 'dl-import-result'); container.appendChild(result)
@@ -2979,7 +2979,7 @@
       const url = inp.value.trim()
       if (!url) { toast('请先粘贴链接', true); return }
       btn.disabled = true; btn.textContent = '导入中…'
-      result.innerHTML = ''; result.appendChild(el('p', 'hint', '🔍 正在解析并拉取曲目…'))
+      result.innerHTML = ''; result.appendChild(el('p', 'hint', '正在解析并拉取曲目…'))
       try {
         const d = await api('/api/online/import?url=' + encodeURIComponent(url))
         const info = d.info || {}
@@ -3022,7 +3022,7 @@
         result.innerHTML = ''
         result.appendChild(el('div', 'empty', e.message))
       }
-      btn.disabled = false; btn.textContent = '🚀 一键导入'
+      btn.disabled = false; btn.textContent = '一键导入'
     }
     btn.onclick = run
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') run() })
@@ -3195,7 +3195,7 @@
     // ---- 搜索框：平时一小条，点进来（focus）才展开 ----
     const hero = el('div', 'dl-hero')
     const bar = el('div', 'dl-hero-bar')
-    bar.appendChild(el('span', 'dl-hero-ic', '🔍'))
+    bar.appendChild(el('span', 'dl-hero-ic', '⌕'))
     const inp = el('input')
     inp.type = 'search'
     inp.placeholder = '搜索歌曲 / 歌手'
@@ -3228,7 +3228,7 @@
       const list = onlineSourcesCache || []
       const none = list.length > 0 && !list.some(s => s.enabled)
       tip.hidden = !none
-      tip.textContent = none ? '⚠ 全部在线源已在管理后台停用，请到「音源与代理」页开启' : ''
+      tip.textContent = none ? '全部在线源已在管理后台停用，请到「音源与代理」页开启' : ''
     }
     paintHeroTip()
     // 进页面时刷新在线源（init 快照不可靠）
@@ -3272,7 +3272,7 @@
       const counts = (dlState.perSource || []).filter(x => x.count > 0).map(x => x.name + ' ' + x.count).join(' · ')
       if (counts) info.appendChild(el('span', 'dl-res-src', counts))
       const failed = (dlState.perSource || []).filter(x => x.error)
-      if (failed.length) info.appendChild(el('span', 'dl-res-warn', '⚠ ' + failed.map(f => f.name + ' 失败').join('、')))
+      if (failed.length) info.appendChild(el('span', 'dl-res-warn', '' + failed.map(f => f.name + ' 失败').join('、')))
       res.appendChild(info)
       if (!dlState.list.length) { res.appendChild(el('div', 'dl-res-empty', '没有找到匹配的歌曲，换个关键词试试')); return }
 
@@ -3477,7 +3477,7 @@
         <button class="btn ghost mini" data-op="resume" disabled>▶ 批量继续</button>
         <button class="btn ghost mini" data-op="retry" disabled>↻ 批量重试</button>
         <button class="btn ghost mini" data-op="remove" disabled>✕ 批量移除</button>
-        <button class="btn ghost mini danger" data-op="delete-file" disabled>🗑 文件进回收站</button>
+        <button class="btn ghost mini danger" data-op="delete-file" disabled>文件进回收站</button>
       `
       bar.style.display = 'none'
       bar.addEventListener('click', (e) => {
@@ -4193,7 +4193,7 @@
       // 平台分享链接/文案
       if (btn.disabled) return
       btn.disabled = true; btn.textContent = '导入中…'
-      result.innerHTML = ''; result.appendChild(el('p', 'hint', '🔍 正在识别平台并拉取曲目…'))
+      result.innerHTML = ''; result.appendChild(el('p', 'hint', '正在识别平台并拉取曲目…'))
       try {
         const d = await api('/api/online/import?url=' + encodeURIComponent(text))
         const info = d.info || {}
@@ -6019,7 +6019,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.71')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.72')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
