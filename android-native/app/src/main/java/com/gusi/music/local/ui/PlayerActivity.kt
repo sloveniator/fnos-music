@@ -40,6 +40,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var b: ActivityPlayerBinding
     private var lyrics = emptyList<LyricLine>()
     private var lyricIndex = -1
+    private var lyricPositionMs = 0L // 第十一轮逐字刷色用的当前播放位置
     private var currentTrackId = -1L
     private var seeking = false
     private var showLyrics = true
@@ -51,7 +52,34 @@ class PlayerActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: LyricVH, position: Int) {
             val active = position == lyricIndex
-            holder.text.text = lyrics[position].text
+            val line = lyrics[position]
+            // 第十一轮逐字刷色：当前行有可信逐字数据时按字着色（已唱 accent→accent2
+            // 渐变、正在唱 accent2、未唱 muted）；无逐字退回整行高亮，不报错。
+            if (active && line.words.isNotEmpty()) {
+                val ctx = holder.text.context
+                val sung = Skin.resolve(ctx, R.color.accent)
+                val cur = Skin.resolve(ctx, R.color.accent2)
+                val dim = Skin.resolve(ctx, R.color.muted)
+                val span = android.text.SpannableString(line.text)
+                line.words.forEachIndexed { wi, w ->
+                    val nextStart = line.words.getOrNull(wi + 1)?.startMs ?: (w.endMs + 400)
+                    val end = if (w.endMs > w.startMs) w.endMs else nextStart
+                    val color = when {
+                        lyricPositionMs >= end -> sung
+                        lyricPositionMs >= w.startMs -> cur
+                        else -> dim
+                    }
+                    val from = w.offset.coerceIn(0, line.text.length)
+                    val to = (w.offset + w.length).coerceIn(from, line.text.length)
+                    if (to > from) span.setSpan(
+                        android.text.style.ForegroundColorSpan(color), from, to,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+                holder.text.text = span
+            } else {
+                holder.text.text = line.text
+            }
             holder.text.setTextColor(Skin.resolve(holder.text.context, if (active) R.color.accent else R.color.muted))
             holder.text.textSize = holder.text.resources.getDimension(
                 if (active) R.dimen.text_title else R.dimen.text_body
@@ -381,7 +409,11 @@ class PlayerActivity : AppCompatActivity() {
             currentTrackId = s.trackId
             loadLyrics(s)
         }
+        lyricPositionMs = s.positionMs
         val idx = LyricParser.indexAt(lyrics, s.positionMs)
+        if (idx == lyricIndex && idx >= 0 && lyrics.getOrNull(idx)?.words?.isNotEmpty() == true) {
+            lyricAdapter.notifyItemChanged(idx) // 同行内推进逐字刷色，只刷新当前行
+        }
         if (idx != lyricIndex) {
             lyricIndex = idx
             lyricAdapter.notifyDataSetChanged()

@@ -6,7 +6,8 @@
 //   详情（曲目展开）能力以 capabilities 位暴露，前端据此渲染操作。
 // ---------------------------------------------------------------------------
 
-import { kwSearch, kwPlayUrl, kwParseJSON, kwSearchAlbums, kwSearchPlaylists, kwSearchArtists, kwPlaylistDetail } from './kw'
+import { kwSearch, kwPlayUrl, kwParseJSON, kwSearchAlbums, kwSearchPlaylists, kwSearchArtists, kwPlaylistDetail, kwLyric } from './kw'
+import { enrichLyric } from './word-lyric'
 import type { OnlineItem, OnlineSearchResult, OnlineCollection, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
 import { wySearch, wyPlayUrl, wyLyric, WY_BOARDS, wyBoardList, wySearchAlbums, wySearchPlaylists, wySearchArtists, wyAlbumDetail, wyPlaylistDetail } from './wy'
 import { platformPlaylists, platformPlaylistsHint } from './plaza'
@@ -32,7 +33,7 @@ export interface OnlineSourceDef {
   search: (keyword: string, page: number, size: number) => Promise<OnlineSearchResult>
   resolvePlayUrl: (id: string) => Promise<string>
   /** 可选：歌词（LRC 明文；实现返回空串表示无歌词/接口不可用） */
-  lyric?: (id: string) => Promise<{ lyric: string; tlyric: string }>
+  lyric?: (id: string) => Promise<{ lyric: string; tlyric: string; lxlyric?: string | null }>
   /** 可选：榜单目录 */
   boards?: () => { id: string; name: string }[]
   /** 可选：榜单曲目 */
@@ -56,7 +57,7 @@ export interface OnlineSourceDef {
 
 const REGISTRY: Record<string, OnlineSourceDef> = {
   kw: {
-    id: 'kw', name: '酷我音乐', search: kwSearch, resolvePlayUrl: kwPlayUrl,
+    id: 'kw', name: '酷我音乐', search: kwSearch, resolvePlayUrl: kwPlayUrl, lyric: kwLyric,
     searchAlbums: kwSearchAlbums, searchPlaylists: kwSearchPlaylists, searchArtists: kwSearchArtists,
     // 专辑详情接口受反爬限制（不注册）；歌单详情改走 nplserver pl.svc，免鉴权可用
     playlistDetail: kwPlaylistDetail,
@@ -466,13 +467,17 @@ export const onlineResolvePlayUrl = async (
   return winner.url
 }
 
-/** 在线歌词（源不支持/接口失败时返回空文本，由调用方决定展示） */
-export const onlineLyric = async (source: string, id: string): Promise<{ lyric: string; tlyric: string }> => {
-  if (!isOnlineSource(source) || !REGISTRY[source].lyric) return { lyric: '', tlyric: '' }
+/** 在线歌词（源不支持/接口失败时返回空文本，由调用方决定展示）。
+ *  第十一轮：统一过 enrichLyric 补逐字数据（酷我 lrcx 解析+逐句脏校验，
+ *  译文并行保留；无可信逐字时 wordLines 为逐行、lxlyric=null，前端退回逐行）。 */
+export const onlineLyric = async (source: string, id: string) => {
+  if (!isOnlineSource(source) || !REGISTRY[source].lyric) {
+    return { lyric: '', tlyric: '', lxlyric: null, wordLines: [], wordLineCount: 0 }
+  }
   try {
-    return await REGISTRY[source].lyric!(id)
+    return enrichLyric(await REGISTRY[source].lyric!(id))
   } catch {
-    return { lyric: '', tlyric: '' }
+    return { lyric: '', tlyric: '', lxlyric: null, wordLines: [], wordLineCount: 0 }
   }
 }
 

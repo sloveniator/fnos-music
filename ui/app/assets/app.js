@@ -1544,6 +1544,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       bar.appendChild(inp); bar.appendChild(btn)
       area.appendChild(bar)
       paintSpotifyImport(area)
+      paintListImport(area)
       const result = el('div', 'dl-import-result')
       area.appendChild(result)
       const run = async () => {
@@ -5799,7 +5800,7 @@ kuwo.cn/playlist_detail/280301309</pre>
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.65')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.66')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -5951,6 +5952,117 @@ kuwo.cn/playlist_detail/280301309</pre>
         result.innerHTML = ''; result.appendChild(el('p', 'hint', '导入失败：' + e.message))
       }
       btn.disabled = false; btn.textContent = '导入预览'
+    }
+  }
+  // 第十一轮：清单文件导入 + 打分确认（LenoMusic 吸收，Apache-2.0 口径独立实现）。
+  // CSV/M3U/M3U8/TXT 上传或粘贴 → 服务端解析+全源搜索打分分档 → 人工确认
+  // （勾选/改选候选）→ 建歌单或入下载队列。高置信默认勾选，其余必须人工勾。
+  function paintListImport(area) {
+    const guide = el('div', 'dl-paste-guide')
+    guide.innerHTML = '<div class="pg-title">清单文件导入 · 打分确认</div>' +
+      '<div class="pg-desc">上传或粘贴 CSV / M3U / M3U8 / TXT 清单（歌名,歌手,专辑,时长），服务端逐行全源搜索并打分分档；确认无误后建为歌单或加入下载队列。</div>' +
+      '<pre class="pg-sample">歌名,歌手,专辑,时长(秒)\n晴天,周杰伦,叶惠美,269</pre>'
+    area.appendChild(guide)
+    const bar = el('div', 'dl-search-bar with-textarea')
+    const ta = el('textarea', 'li-text')
+    ta.placeholder = '粘贴清单内容，或点「选择文件」上传 .csv / .m3u / .m3u8 / .txt…'
+    ta.rows = 4
+    const file = el('input'); file.type = 'file'; file.accept = '.csv,.m3u,.m3u8,.txt,text/plain,text/csv'; file.hidden = true
+    const bFile = el('button', 'btn', '选择文件')
+    const btn = el('button', 'btn primary', '解析并打分')
+    let filename = ''
+    bFile.onclick = () => file.click()
+    file.onchange = async () => {
+      const f = file.files && file.files[0]
+      if (!f) return
+      filename = f.name
+      ta.value = await f.text()
+      toast('已读取 ' + f.name + '，点「解析并打分」继续')
+    }
+    bar.appendChild(ta); bar.appendChild(bFile); bar.appendChild(btn); bar.appendChild(file)
+    area.appendChild(bar)
+    const result = el('div', 'dl-import-result li-result')
+    area.appendChild(result)
+    btn.onclick = async () => {
+      const text = ta.value.trim()
+      if (!text) { toast('请先上传或粘贴清单内容', true); return }
+      btn.disabled = true; btn.textContent = '打分中…'
+      result.innerHTML = ''; result.appendChild(el('p', 'hint', '正在解析清单并逐行全源搜索打分…'))
+      try {
+        const d = await api('/api/online/import-list', { method: 'POST', body: { text, filename } })
+        result.innerHTML = ''
+        const c = d.counts || {}
+        result.appendChild(el('div', 'coll-name', d.playlist || '清单导入确认'))
+        result.appendChild(el('div', 'coll-sub',
+          '格式 ' + String(d.format || '').toUpperCase() + ' · 共 ' + d.total + ' 行' +
+          (d.shown < d.total ? '（仅处理前 ' + d.shown + ' 行）' : '') +
+          ' · 高置信 ' + (c.high || 0) + ' / 建议核对 ' + (c.mid || 0) + ' / 低分 ' + (c.low || 0) + ' / 未匹配 ' + (c.none || 0)))
+        const rows = d.rows || []
+        const state = rows.map(r => ({
+          pick: r.candidates && r.candidates.length ? Math.max(0, r.autoPick) : -1,
+          checked: r.autoPick >= 0,
+        }))
+        const list = el('div', 'li-rows')
+        rows.forEach((r, i) => {
+          const rowEl = el('div', 'li-row tier-' + r.tier)
+          const ck = el('input', 'li-ck'); ck.type = 'checkbox'; ck.checked = state[i].checked
+          ck.disabled = !(r.candidates && r.candidates.length)
+          ck.onchange = () => { state[i].checked = ck.checked; syncCount() }
+          const want = el('div', 'li-want')
+          want.appendChild(el('div', 'li-title', r.want.title))
+          want.appendChild(el('div', 'li-sub', (r.want.artist || '（清单未写歌手）') + (r.want.album ? ' · ' + r.want.album : '')))
+          const badge = el('span', 'li-badge tier-' + r.tier, r.tierLabel + ' ' + r.bestScore)
+          const sel = el('select', 'li-sel')
+          if (!r.candidates || !r.candidates.length) {
+            const o = el('option', null, '未找到候选'); o.value = '-1'; sel.appendChild(o); sel.disabled = true
+          } else {
+            r.candidates.forEach((cand, ci) => {
+              const o = el('option', null,
+                cand.score + ' 分 · ' + cand.name + ' — ' + cand.singer + '（' + srcName(cand.source) + (cand.album ? ' · ' + cand.album : '') + '）')
+              o.value = String(ci); sel.appendChild(o)
+            })
+            sel.value = String(state[i].pick)
+          }
+          sel.onchange = () => { state[i].pick = Number(sel.value) }
+          rowEl.appendChild(ck); rowEl.appendChild(want); rowEl.appendChild(badge); rowEl.appendChild(sel)
+          list.appendChild(rowEl)
+        })
+        result.appendChild(list)
+        const picked = () => rows.map((r, i) => (state[i].checked && state[i].pick >= 0) ? r.candidates[state[i].pick] : null).filter(Boolean)
+        const btns = el('div', 'btns li-btns')
+        const bCreate = el('button', 'btn primary')
+        const bDl = el('button', 'btn', '加入下载队列')
+        const syncCount = () => { bCreate.textContent = '建为我的歌单（已勾选 ' + picked().length + ' 首）' }
+        syncCount()
+        bCreate.onclick = async () => {
+          const list2 = picked()
+          if (!list2.length) { toast('先勾选要导入的歌曲', true); return }
+          bCreate.disabled = true
+          try {
+            const name = await prompt2('歌单名称', d.playlist || '清单导入', '创建')
+            if (!name) return
+            const made = await api('/api/playlists', { method: 'POST', body: { name } })
+            const id = made.id || made.playlist?.id
+            const added = await api('/api/playlists/' + encodeURIComponent(id) + '/add', {
+              method: 'POST',
+              body: { online: list2.map(t => ({ source: t.source, rid: t.rid || t.id, name: t.name, singer: t.singer, album: t.album, intervalMs: t.intervalMs, pic: t.pic })) },
+            })
+            toast('已创建歌单并加入 ' + (added.added ?? list2.length) + ' 首')
+            refreshPlaylists()
+          } catch (e) { toast(e.message, true) }
+          bCreate.disabled = false
+        }
+        bDl.onclick = () => {
+          const list2 = picked()
+          if (!list2.length) { toast('先勾选要下载的歌曲', true); return }
+          askDownload(asOnlineRows(list2), bDl)
+        }
+        btns.appendChild(bCreate); btns.appendChild(bDl)
+        result.appendChild(btns)
+      } catch (e) {
+        result.innerHTML = ''; result.appendChild(el('p', 'hint', '导入失败：' + e.message))
+      }
+      btn.disabled = false; btn.textContent = '解析并打分'
     }
   }
   async function openAddToPlaylist() {
@@ -6112,11 +6224,8 @@ kuwo.cn/playlist_detail/280301309</pre>
     body.innerHTML = ''
     let d
     if (track.kind === 'online') {
-      // wy（歌词+翻译）与 mg（歌词）支持在线歌词；其它源显示空态
-      if (track.source !== 'wy' && track.source !== 'mg') {
-        body.appendChild(el('p', 'none', '♪ 该在线源暂不支持歌词 ♪'))
-        return
-      }
+      // 第十一轮：酷我补上歌词通道（含 lrcx 逐字），与 wy/mg/kg/soda 一起走
+      // 服务端 /api/online/lyric；源不支持时服务端回空文本，下面显示空态。
       try {
         d = await api('/api/online/lyric?source=' + encodeURIComponent(track.source) + '&rid=' + encodeURIComponent(track.rid))
       } catch {
@@ -6131,17 +6240,39 @@ kuwo.cn/playlist_detail/280301309</pre>
     }
     if (pl.cur !== track) return
     if (!d) { body.appendChild(el('p', 'none', '♪ 暂无歌词 ♪')); return }
-    const lines = parseLrc(d.lyric)
+    // 第十一轮逐字：服务端 wordLines（含可信逐字 words 与内嵌译文 tr）优先；
+    // 无逐字数据自动退回 parseLrc 逐行，不报错。译文并行保留（tr 或 tlyric 匹配）。
+    const wordLines = Array.isArray(d.wordLines) ? d.wordLines : []
+    const lines = wordLines.length
+      ? wordLines.map(l => ({ t: l.t, text: l.text, words: l.words || null, tr: l.tr || '' }))
+      : parseLrc(d.lyric)
     if (!lines.length) { body.appendChild(el('p', 'none', '♪ 暂无歌词 ♪')); return }
     pl.lyric = lines
-    const trMap = track.kind === 'online' ? matchTr(lines, d.tlyric || '') : {}
+    const trMap = matchTr(lines, d.tlyric || '')
     lines.forEach((ln, i) => {
-      const p = el('p', null, ln.text)
+      const p = el('p', ln.words ? 'wl' : null)
+      if (ln.words) {
+        ln.words.forEach((w, wi) => {
+          const sp = el('span', 'w', w.text)
+          sp.dataset.t = String(w.t)
+          const next = ln.words[wi + 1]
+          sp.dataset.d = String(w.d > 0 ? w.d : (next ? Math.max(0.12, next.t - w.t) : 0.4))
+          p.appendChild(sp)
+        })
+        // 逐字文本与整行文本不一致（空格等）时补齐尾巴，避免丢字
+        const joined = ln.words.map(w => w.text).join('')
+        if (ln.text.startsWith(joined) && ln.text.length > joined.length) {
+          p.appendChild(document.createTextNode(ln.text.slice(joined.length)))
+        }
+      } else {
+        p.textContent = ln.text
+      }
       p.dataset.i = String(i)
       p.onclick = () => { pl.audio.currentTime = ln.t }
       body.appendChild(p)
-      if (trMap[i]) {
-        const tp = el('p', 'tr', trMap[i])
+      const trText = ln.tr || trMap[i]
+      if (trText) {
+        const tp = el('p', 'tr', trText)
         tp.dataset.i = String(i)
         tp.onclick = () => { pl.audio.currentTime = ln.t }
         body.appendChild(tp)
@@ -6182,16 +6313,34 @@ kuwo.cn/playlist_detail/280301309</pre>
     const body = $('#lf-body')
     // 歌词页关着的时候不写 DOM，但要把行号记住；重新打开时靠 force 再对齐一次
     if ($('#lyric-full').hidden) { pl.lyricIdx = idx; return }
-    if (idx === prev && !force) return
+    // 第十一轮：同一行内也要随播放进度推进逐字刷色（timeupdate 约 4Hz 驱动）
+    if (idx === prev && !force) { paintKaraoke(body, idx, t); return }
     pl.lyricIdx = idx
     // 只点亮主歌词行：翻译行（.tr）与主行共用一个 data-i，以前一起被点亮，
     // 于是「当前行的译文」也被套上 20px/650 的当前行样式，比主行还显眼。
     // 译文该有的样子是 `.lf-body p.on + p.tr` 那条规则（跟随主行变亮），不是抢主行的字号。
     body.querySelectorAll('p:not(.tr)').forEach(p => p.classList.toggle('on', Number(p.dataset.i) === idx))
     const on = body.querySelector('p:not(.tr)[data-i="' + idx + '"]')
+    paintKaraoke(body, idx, t)
     // 隔行跳转（拖了进度条）或首次对齐：别播动画，直接落到那条
     if (on) centerLyric(body, on, !!force || idx - prev > 1 || idx < prev)
   }
+
+  // 第十一轮卡拉 OK 逐字刷色：当前行每个字按 (now-起点)/时长 算填充比例 --wp，
+  // CSS 用霓虹双色渐变 background-clip:text 填充；正在唱的字加 .cur 高亮辉光。
+  // 无逐字数据的行没有 .w span，本函数自然无操作（退回逐行高亮）。
+  function paintKaraoke(body, idx, t) {
+    const on = body.querySelector('p.wl[data-i="' + idx + '"]')
+    if (!on) return
+    on.querySelectorAll('.w').forEach(sp => {
+      const wt = Number(sp.dataset.t), wd = Math.max(0.05, Number(sp.dataset.d) || 0.4)
+      const p = Math.min(1, Math.max(0, (t - wt) / wd))
+      sp.style.setProperty('--wp', p.toFixed(3))
+      sp.classList.toggle('cur', p > 0 && p < 1)
+      sp.classList.toggle('sung', p >= 1)
+    })
+  }
+  window.__r11 = { paintKaraoke }
 
   // ---------------- 启动 ----------------
   /**

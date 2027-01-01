@@ -276,3 +276,34 @@ export const kwPlaylistDetail = async (id: string): Promise<OnlineCollectionDeta
   return { info: { ...info, trackCount: total || items.length }, list: items }
 }
 
+// ---------------------------------------------------------------------------
+// 酷我歌词（第十一轮）：m.kuwo.cn songinfoandlrc 公开通道（免登录）。
+//   返回 lrclist[{time,lineLyric}]；部分曲目 lineLyric 带 lrcx 逐字标签
+//   `<x,y>`（含 <0,0> 译文行），这里原样拼回 LRC 文本，逐字解析/脏数据
+//   校验统一走 online/word-lyric（接口层 enrichLyric），本函数不做清洗，
+//   避免把逐字标签当脏字符洗掉。rid 形态 MUSIC_<数字> 或纯数字都认。
+// ---------------------------------------------------------------------------
+export const kwLyric = async (rid: string): Promise<{ lyric: string; tlyric: string; lxlyric: string | null }> => {
+  const id = String(rid || '').replace(/^MUSIC_/, '')
+  if (!/^\d{1,16}$/.test(id)) return { lyric: '', tlyric: '', lxlyric: null }
+  try {
+    const url = 'http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=' + encodeURIComponent(id)
+    const text = await fetchText(url, { Referer: 'http://www.kuwo.cn/' })
+    const j = JSON.parse(text)
+    const list: any[] = Array.isArray(j?.data?.lrclist) ? j.data.lrclist : []
+    const lines: string[] = []
+    for (const it of list) {
+      const t = Number(it?.time)
+      const body = String(it?.lineLyric ?? '').trim()
+      if (!isFinite(t) || t < 0 || !body) continue
+      const ms = Math.round(t * 1000)
+      const mm = String(Math.floor(ms / 60000)).padStart(2, '0')
+      const ss = String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')
+      lines.push(`[${mm}:${ss}.${String(ms % 1000).padStart(3, '0')}]${body}`)
+    }
+    const lyric = lines.join('\n')
+    return { lyric, tlyric: '', lxlyric: lyric.includes('<') ? lyric : null }
+  } catch {
+    return { lyric: '', tlyric: '', lxlyric: null }
+  }
+}

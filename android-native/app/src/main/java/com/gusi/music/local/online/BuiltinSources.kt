@@ -95,6 +95,7 @@ object BuiltinSources {
     }
 
     fun lyric(source: String, id: String): OnlineLyric = when (source) {
+        "kw" -> kwLyric(id)
         "wy" -> wyLyric(id)
         "mg" -> mgLyric(id)
         "kg" -> kgLyric(id)
@@ -103,7 +104,31 @@ object BuiltinSources {
     }
 
     /**
-     * 按「歌名 + 歌手」跨源补全歌词：用于酷我（公开歌词通道已失效）与酷狗（无文本 hash 时）。
+     * 酷我歌词（第十一轮）：m.kuwo.cn songinfoandlrc 公开通道，与服务端 kwLyric 同口径；
+     * lineLyric 带 lrcx 逐字标签时原样拼回，LyricParser 负责逐字解析/脏句校验。
+     */
+    private fun kwLyric(rid: String): OnlineLyric = runCatching {
+        val id = rid.removePrefix("MUSIC_")
+        if (!id.all { it.isDigit() } || id.isEmpty()) return@runCatching OnlineLyric()
+        val body = Http.get(
+            "http://m.kuwo.cn/newh5/singles/songinfoandlrc?musicId=$id",
+            mapOf("Referer" to KW_REFERER),
+        ).body
+        val list = JSONObject(body).optJSONObject("data")?.optJSONArray("lrclist") ?: return@runCatching OnlineLyric()
+        val sb = StringBuilder()
+        for (i in 0 until list.length()) {
+            val it = list.optJSONObject(i) ?: continue
+            val t = it.optDouble("time", -1.0)
+            val line = it.optString("lineLyric").trim()
+            if (t < 0 || line.isEmpty()) continue
+            val ms = (t * 1000).toLong()
+            sb.append("[%02d:%02d.%03d]".format(ms / 60000, (ms / 1000) % 60, ms % 1000)).append(line).append('\n')
+        }
+        OnlineLyric(sb.toString())
+    }.getOrDefault(OnlineLyric())
+
+    /**
+     * 按「歌名 + 歌手」跨源补全歌词：酷我直查无果/酷狗无文本 hash 时的兜底。
      * 只访问已启用的内置源，命中后直接返回标准 LRC。
      */
     fun lyricByText(name: String, singer: String, durationMs: Long, enabled: List<String>): OnlineLyric {

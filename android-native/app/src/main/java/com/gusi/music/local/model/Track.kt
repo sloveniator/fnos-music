@@ -52,7 +52,10 @@ data class Playlist(
     }
 }
 
-data class LyricLine(val timeMs: Long, val text: String)
+/** 逐字时间（第十一轮）：startMs/endMs 为歌内绝对毫秒，offset/length 定位行内字符。 */
+data class LyricWord(val startMs: Long, val endMs: Long, val offset: Int, val length: Int)
+
+data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
 
 data class LibraryStats(
     val trackCount: Int = 0,

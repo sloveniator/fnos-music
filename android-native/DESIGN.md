@@ -384,3 +384,27 @@ JS 库本身不进原生包：无 WebView、无 JS 依赖，全部翻译为 Kotl
   右簇 [音量][下载][分享]，窄屏 np 内保留下载副本（右簇窄屏隐藏不丢功能）；
   Android 迷你 [喜欢][播放][下一首][队列]（队列从播放/下一首之间移到最右）。
 - SW gusi-v42；Android 1.0.55（code 56）；契约 V1066（顺序+歌词钮不存在断言）。
+
+## 第16章 第十一轮：LenoMusic 吸收批次一——逐字歌词 + 清单导入打分（v1.0.66 网页 / v1.0.56 Android）
+
+参考 LenoMusic（Apache-2.0）逐字与导入打分口径独立实现，未复制其代码；
+署名与口径出处记于本章与 `.interface-design/system.md` 决定日志。
+
+- **逐字歌词**：酷我补歌词通道（服务端 `kwLyric` / Android `BuiltinSources.kwLyric`，
+  m.kuwo.cn songinfoandlrc，lrcx 逐字标签原样保留）；服务端 `online/word-lyric.ts`
+  解析 `[kuwo:N]` 标度（八进制）与 `<x,y>` 逐字标签，`<0,0>` 译文行并到上一句
+  （译文并行保留），脏数据逐句校验（相对/绝对两路、先判绝对防翻倍、句长按下一个
+  带逐字行算），不可信整句丢弃逐字退回逐行；歌词接口（在线+本地）统一补
+  `lxlyric/wordLines/wordLineCount`。网页全屏当前行卡拉 OK 刷色：每字 `--wp`
+  填充比例、霓虹双色渐变 `background-clip:text`、当前字辉光；Android
+  `LyricParser` 同口径解析，当前行 Spannable 按字着色（已唱 accent、正在唱
+  accent2、未唱 muted），同行推进只刷新当前行。无逐字数据自动退回逐行不报错。
+- **清单导入打分确认**：歌单页「导入歌单」tab 新增「清单文件导入 · 打分确认」，
+  与汽水/网易/Spotify 导入并列。CSV/M3U/M3U8/TXT 上传或粘贴 → 服务端
+  `online/list-import.ts` 解析（表头别名/分隔符探测/#EXTINF/竖线 Tab、去重）→
+  `POST /web/api/online/import-list` 逐行全源搜索（onlineSearchAll）→ 打分
+  （歌名 60/歌手 30/专辑 10，版本标记不一致 -25 且上限 69，时长 ±）分档
+  高置信 ≥85 自动勾选 / 建议核对 70-84 / 低分 50-69 / 未匹配 <50；无歌手或
+  并列最佳最高 69 不自动勾。前端确认界面勾选+候选下拉改选，确认后建歌单
+  （在线快照入单）或加入下载队列（本机/云盘二选一沿用 askDownload）。
+- SW gusi-v43；Android 1.0.56（code 57）；契约 V1067。

@@ -28,6 +28,8 @@ import { fmChannels, fmNext, onlineSearchAll } from '@/online'
 import { fmEnabledSources } from '@/online/fm'
 import { findSodaShare, previewSodaShare } from '@/online/share-link'
 import { previewSpotifyPlaylist } from '@/online/spotify-import'
+import { enrichLyric } from '@/online/word-lyric'
+import { parseListText, matchScore, matchTier } from '@/online/list-import'
 import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
 import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, onlineInvalidatePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
 import { pipeHttpStream, fetchWholeBuffer } from '@/utils/httpPipe'
@@ -468,7 +470,10 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     // 歌词兜底：NAS 内嵌/.lrc 优先，未命中按「歌名+歌手」跨源（酷狗/QQ 免费歌词通道）检索
     // 传入已解析的租户 track，避免跨租户查找全局曲库
     void lyricWithFallback(seg[1], track).then(r => {
-      ok(res, { lyric: r.lyric ?? '', tlyric: null, rlyric: null, lxlyric: null, provider: r.provider })
+      // 第十一轮：NAS 内嵌/.lrc 若是 lrcx 逐字文本，解析出 wordLines 一并下发；
+      // 普通 LRC 则 wordLineCount=0、lxlyric=null，前端自动退回逐行。
+      const e = enrichLyric({ lyric: r.lyric ?? '' })
+      ok(res, { lyric: e.lyric, tlyric: e.tlyric || null, rlyric: null, lxlyric: e.lxlyric, wordLines: e.wordLines, wordLineCount: e.wordLineCount, provider: r.provider })
     }).catch(() => fail(res, 500, '歌词读取失败'))
     return true
   }
@@ -640,6 +645,64 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     } catch (e) {
       fail(res, 502, (e as Error).message)
     }
+    return true
+  }
+  // /web/api/online/import-list —— 清单文件导入打分确认（第十一轮，LenoMusic 吸收）：
+  //   POST {text, filename?, format?} CSV/M3U/M3U8/TXT 上传或粘贴 → 服务端解析 →
+  //   逐行全源批量搜索（onlineSearchAll）→ matchScore 打分分档（高/中/低/未匹配，
+  //   无歌手/并列最佳不自动勾）→ 前端人工确认（勾选/改选候选）后建歌单或入下载队列。
+  //   只做解析+打分预览，不写歌单不下载；上限 100 行、每行候选最多 8 个。
+  if (method == 'POST' && p == '/web/api/online/import-list') {
+    let body: any
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    const text = String(body?.text ?? '')
+    if (!text.trim()) return fail(res, 400, '请上传或粘贴清单内容'), true
+    if (text.length > 200000) return fail(res, 400, '清单过长（>200000 字符）'), true
+    const filename = String(body?.filename ?? '').slice(0, 200)
+    const format = ['csv', 'm3u', 'm3u8', 'txt'].includes(String(body?.format)) ? String(body.format) : ''
+    const parsed = parseListText(text, filename, format)
+    if (!parsed.rows.length) return fail(res, 400, '没有解析到歌曲行（检查格式：CSV 表头歌名/歌手，或 M3U #EXTINF，或 TXT 一行一首）'), true
+    const rows = parsed.rows.slice(0, 100)
+    const results: any[] = new Array(rows.length)
+    let cursor = 0
+    const worker = async () => {
+      while (cursor < rows.length) {
+        const idx = cursor++
+        const want = rows[idx]
+        const keyword = (want.title + ' ' + want.artist).trim()
+        let cands: any[] = []
+        try {
+          const r = await onlineSearchAll('song', keyword, 1, 10)
+          cands = (r.list as any[]).map((hit: any) => {
+            let score = matchScore(
+              { title: want.title, artist: want.artist, album: want.album, durationSec: want.durationSec },
+              { title: hit.name, artist: hit.singer, album: hit.album, durationSec: Math.round((hit.intervalMs || 0) / 1000) },
+            )
+            // 清单带平台 id 且同源同 id：强证据 +10（封顶 100）
+            if (want.platform && want.platformId && hit.source === want.platform &&
+                String(hit.id).replace(/^MUSIC_/, '') === want.platformId.replace(/^MUSIC_/, '')) {
+              score = Math.min(100, score + 10)
+            }
+            return { ...hit, score }
+          }).sort((a, b) => b.score - a.score).slice(0, 8)
+        } catch { cands = [] }
+        const best = cands[0]?.score ?? 0
+        const tie = cands.length > 1 && cands[1].score === best && best > 0
+        const tier = matchTier(best, !!want.artist, tie)
+        results[idx] = {
+          want, candidates: cands, bestScore: tier.score, tier: tier.tier, tierLabel: tier.tierLabel,
+          // 高置信才默认勾选最佳候选；其余分档必须人工确认（绝不默认取第一条）
+          autoPick: tier.tier === 'high' ? 0 : -1,
+        }
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker(), worker()])
+    const counts = { high: 0, mid: 0, low: 0, none: 0 } as Record<string, number>
+    for (const r of results) counts[r.tier]++
+    ok(res, {
+      format: parsed.format, total: parsed.rows.length, shown: rows.length,
+      playlist: rows.find(r => r.playlist)?.playlist || '', counts, rows: results,
+    })
     return true
   }
   // /web/api/online/url —— 直链查询（播放器换源）
