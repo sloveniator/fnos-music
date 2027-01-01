@@ -7174,3 +7174,22 @@ body.lf-open #player,body.lf-open #topbar{visibility:hidden}
 .dl-task.paused .dl-fill{background:var(--muted)}
 .dl-status.paused{color:var(--muted)}
 .dl-status.skipped{color:var(--muted)}
+
+/* GUSI_V1069_R13 第十三轮：歌单页纯净化 + 导入整合设置 + 下载设置 chips 紧凑化 */
+.chip-row{display:flex;align-items:flex-start;gap:12px;padding:7px 0}
+.chip-label{flex:0 0 52px;padding-top:7px;font-size:13px;font-weight:600;color:var(--muted)}
+.chip-label.inline{flex:none;padding:7px 2px 0 10px}
+.chip-wrap{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.set-chip{padding:7px 13px;border-radius:999px;border:1px solid var(--line-soft);background:var(--fill);color:var(--text);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
+.set-chip:hover{border-color:var(--accent)}
+.set-chip.on{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 0 12px color-mix(in srgb,var(--accent) 55%,transparent)}
+.set-chip.num{padding:7px 11px;min-width:34px}
+.dlset-body .dlset-preview{margin-top:8px}
+.dlset-custom{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.dlset-custom-lab{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.dlset-custom-lab .set-input{min-width:220px}
+.dlset-note{margin-top:6px}
+.set-segment{flex-wrap:wrap}
+.import-sec .dl-paste-guide{margin-top:14px}
+.import-sec .pg-title{font-size:15px}
+@media (max-width:640px){.chip-label{flex-basis:44px}.dlset-custom-lab .set-input{min-width:170px}}
