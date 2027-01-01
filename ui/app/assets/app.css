@@ -7747,3 +7747,36 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
   .lyric-full .lf-orb.play{width:46px;height:46px}
   .lyric-full #lf-more{right:8px;width:36px;min-width:36px}
 }
+
+/* GUSI_V1084_R28 第二十八轮：按钮间距舒适档（用户反馈太紧凑）
+   r26 桌面收过头（槽距 26/21）、竖屏仍紧（10/6）。目标舒适中间档不回松散：
+   桌面/平板列宽 88/88/92/88/88 槽距 40/32；车机 70/70/74/70/70 槽距 26/22；
+   竖屏 390 受居中+···贴右双约束，圆钮保 44 时列宽 59/60/60/60/59
+   槽距 15.5/12 为几何上限附近（···热区收 36/right8 避让）；
+   320 圆钮 40/播放 44、列宽 48/49/50/49/48 槽距 8.5/7（尽力档）。
+   双钮间距 28->36、波形与按钮行距 18->24（竖屏 14->20、车机 12->16），
+   迷你 gap 桌面 10->14、移动 6->10。核心五槽真居中镜像不变。 */
+.lyric-full .lf-transport.lf-core{grid-template-columns:88px 88px 92px 88px 88px}
+.lyric-full .lf-ctrls.lf-borderless{gap:24px}
+.lyric-full .lf-pref-duo{gap:36px}
+#player .ctrls{gap:14px}
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full .lf-transport.lf-core{grid-template-columns:70px 70px 74px 70px 70px}
+  .lyric-full .lf-ctrls.lf-borderless{gap:16px}
+  .lyric-full .lf-disc-wrap .lf-pref-duo{gap:20px}
+}
+@media (max-width:900px){
+  #player .ctrls{gap:10px}
+}
+@media (max-width:560px){
+  .lyric-full .lf-transport.lf-core{grid-template-columns:59px 60px 60px 60px 59px}
+  .lyric-full .lf-ctrls.lf-borderless{gap:20px}
+  .lyric-full .lf-pref-duo{gap:28px}
+  .lyric-full #lf-more{right:8px;width:36px;min-width:36px}
+}
+@media (max-width:360px){
+  .lyric-full .lf-transport.lf-core{grid-template-columns:48px 49px 50px 49px 48px}
+  .lyric-full .lf-orb{width:40px;height:40px;min-width:40px;min-height:40px}
+  .lyric-full .lf-orb.play{width:44px;height:44px}
+  .lyric-full #lf-more{right:4px;width:32px;min-width:32px}
+}

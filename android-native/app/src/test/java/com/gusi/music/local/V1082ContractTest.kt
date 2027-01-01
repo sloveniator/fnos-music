@@ -21,7 +21,7 @@ class V1082ContractTest {
         assertTrue("桌面五槽固定列宽收紧", css.contains(
             "grid-template-columns:74px 74px 84px 74px 74px"))
         assertTrue("竖屏槽距放宽", css.contains(
-            "grid-template-columns:54px 52px 54px 52px 54px"))
+            "grid-template-columns:59px 60px 60px 60px 59px"))
         assertTrue("波形左右时长常显", css.contains(".lyric-full .lf-time{"))
         assertTrue("迷你总时长常显", css.contains("#player #t-dur{display:block"))
         val html = root("ui/app/index.html")
@@ -51,9 +51,9 @@ class V1082ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v59", root("ui/app/sw.js").contains("gusi-v59"))
-        assertTrue("网页 v1.0.82", root("ui/app/assets/app.js").contains("网页 v1.0.82"))
+        assertTrue("SW 缓存 gusi-v60", root("ui/app/sw.js").contains("gusi-v60"))
+        assertTrue("网页 v1.0.83", root("ui/app/assets/app.js").contains("网页 v1.0.83"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 73") && gradle.contains("versionName = \"1.0.72\""))
+        assertTrue(gradle.contains("versionCode = 74") && gradle.contains("versionName = \"1.0.73\""))
     }
 }

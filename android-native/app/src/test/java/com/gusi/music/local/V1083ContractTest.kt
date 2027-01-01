@@ -34,9 +34,9 @@ class V1083ContractTest {
         val css = root("ui/app/assets/app.css")
         assertTrue("r27 标记", css.contains("GUSI_V1083_R27"))
         assertTrue("竖屏核心组真居中列宽", css.contains(
-            "grid-template-columns:54px 52px 54px 52px 54px"))
+            "grid-template-columns:59px 60px 60px 60px 59px"))
         assertTrue("320 档列宽", css.contains(
-            "grid-template-columns:42px 42px 46px 42px 42px"))
+            "grid-template-columns:48px 49px 50px 49px 48px"))
         val portrait = main("res/layout/activity_player.xml")
         assertTrue("Android 竖屏去右 padding 偏歪", !portrait.contains(
             "paddingEnd=\"40dp\""))
@@ -44,9 +44,9 @@ class V1083ContractTest {
 
     @Test
     fun versions() {
-        assertTrue("SW 缓存 gusi-v59", root("ui/app/sw.js").contains("gusi-v59"))
-        assertTrue("网页 v1.0.82", root("ui/app/assets/app.js").contains("网页 v1.0.82"))
+        assertTrue("SW 缓存 gusi-v60", root("ui/app/sw.js").contains("gusi-v60"))
+        assertTrue("网页 v1.0.83", root("ui/app/assets/app.js").contains("网页 v1.0.83"))
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 73") && gradle.contains("versionName = \"1.0.72\""))
+        assertTrue(gradle.contains("versionCode = 74") && gradle.contains("versionName = \"1.0.73\""))
     }
 }
