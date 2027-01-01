@@ -11,7 +11,7 @@
     <com.gusi.music.local.ui.WaveSeekBar
         android:id="@+id/mini_progress"
         android:layout_width="match_parent" android:layout_height="@dimen/mini_progress_height"
-        android:layout_marginTop="6dp" android:layout_marginBottom="6dp"
+        android:layout_marginTop="8dp" android:layout_marginBottom="8dp"
         android:max="1000" android:progress="0"
         android:minHeight="@dimen/mini_progress_height" android:maxHeight="@dimen/mini_progress_height"
         android:paddingStart="16dp" android:paddingEnd="52dp"

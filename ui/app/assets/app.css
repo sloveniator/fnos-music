@@ -7936,3 +7936,43 @@ h2.page.home-page::before,.foryou-slot .row-head h3::before{
   .card,.fy-card,.fm-card,.set-section,.dl-hero,.trash-box{border-radius:18px}
   h2.page{font-size:32px}
 }
+
+/* GUSI_V1086_R31 第三十一轮：下载钮下对齐+logo重设计+波形增高（用户反馈）
+   下载卡移侧栏最底部（账号区下方，side-foot margin-top:auto 推底组）；
+   logo 唱片环+五柱波形极简双色（侧栏/favicon/PWA/Android 启动图标同步）；
+   波形太扁：全屏 30->48px、迷你带 20->28px（移动 18->26），上下距加大，
+   宽度保持 r30 限宽居中，核心五槽/···不变，零重叠。 */
+.sidebar .side-app-dl{margin-top:10px}
+.lyric-full .lf-ctrls.lf-borderless{gap:32px}
+.lyric-full .lf-seek-row{padding-block:8px}
+.lyric-full .lf-panel #lf-seek,.lyric-full .lf-borderless #lf-seek{
+  height:48px;-webkit-mask-size:216px 48px;mask-size:216px 48px}
+#lf-seek .seek-knob{height:40px}
+#lf-seek:hover .seek-knob,.lyric-full .lf-ctrls.scrubbing #lf-seek .seek-knob{height:46px}
+:root{--player-h:108px}
+#player{height:108px;padding:42px 20px 12px}
+#player .seek-row{top:8px;height:28px;border-radius:14px;padding:0 10px}
+#player #seek{height:28px;-webkit-mask-size:126px 28px;mask-size:126px 28px}
+#player #seek .seek-knob{height:24px}
+#player #seek:hover .seek-knob,#player.seeking #seek .seek-knob{height:28px}
+@media (max-width:900px){
+  :root{--player-h:102px}
+  #player{height:102px;padding:40px 8px 10px 10px}
+  #player .seek-row{top:7px;height:26px;border-radius:13px}
+  #player #seek{height:26px;-webkit-mask-size:117px 26px;mask-size:117px 26px}
+  #player #seek .seek-knob{height:22px}
+  #player #seek:hover .seek-knob,#player.seeking #seek .seek-knob{height:26px}
+}
+@media (max-width:560px){
+  .lyric-full .lf-ctrls.lf-borderless{gap:26px}
+  .lyric-full .lf-panel #lf-seek,.lyric-full .lf-borderless #lf-seek{
+    height:44px;-webkit-mask-size:198px 44px;mask-size:198px 44px}
+  #lf-seek .seek-knob{height:36px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full .lf-ctrls.lf-borderless{gap:22px}
+  .lyric-full .lf-seek-row{padding-block:4px}
+  .lyric-full .lf-panel #lf-seek,.lyric-full .lf-borderless #lf-seek{
+    height:40px;-webkit-mask-size:180px 40px;mask-size:180px 40px}
+  #lf-seek .seek-knob{height:32px}
+}
