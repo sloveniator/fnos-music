@@ -114,7 +114,7 @@ const downloadCandidate = async (
     }
   } finally { reader.releaseLock() }
   if (received < 32768) throw new Error('下载文件太小（可能是试听片段）')
-  let buf = Buffer.concat(chunks)
+  let buf: Buffer = Buffer.concat(chunks)
   if (onlineUrlNeedsDecrypt(source, url)) buf = onlineDecryptStream(buf, url)
   fs.writeFileSync(tmp, buf, { mode: 0o600 })
   return buf.length
