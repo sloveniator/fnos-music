@@ -7609,7 +7609,7 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
 .lyric-full .lf-bottom-row{width:min(720px,100%);justify-content:space-between;padding:0 14px}
 .lyric-full .lf-act{min-width:48px;min-height:48px;padding:8px}
 .lyric-full .lf-act svg{width:25px;height:25px}
-.lyric-full .lf-more svg{fill:currentColor;stroke:none}
+.lyric-full #lf-more svg{fill:currentColor;stroke:none}
 .np-menu{max-height:calc(100dvh - 20px);overflow-y:auto;overscroll-behavior:contain}
 @media (orientation:landscape) and (max-height:500px){
   .lyric-full .lf-orb{width:44px;height:44px}
@@ -7645,7 +7645,7 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
 .lyric-full .lf-orb svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .lyric-full .lf-orb .ic-duo{fill:var(--accent2);stroke:none}
 .lyric-full .lf-orb .ic-duo-s{stroke:var(--accent2)}
-.lyric-full .lf-more svg{fill:currentColor;stroke:none}
+.lyric-full #lf-more svg{fill:currentColor;stroke:none}
 #lf-mode svg,#btn-mode svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #lf-mode .ic-duo,#btn-mode .ic-duo{fill:var(--accent2);stroke:none}
 #lf-mode .ic-duo-s,#btn-mode .ic-duo-s{stroke:var(--accent2)}
@@ -7656,3 +7656,33 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
 @media (orientation:landscape) and (max-height:500px){
   .lyric-full .lf-ctrls.lf-borderless{gap:12px;padding-bottom:calc(16px + var(--safe-bottom))}
 }
+
+/* GUSI_V1081_R25 第二十五轮：···去圆圈靠最右留白（用户定版）
+   抽屉三点不要圆：单独三点与圆按钮区分，不参与对称，放最右边边角留空白。
+   全屏：核心五槽网格收回五列对称不变，···脱离网格绝对定位贴右缘 20px，
+   透明热区 44x44，hover/按下仅三点变色微缩放不出圆。迷你···同去圆。 */
+.lyric-full .lf-transport.lf-core{grid-template-columns:repeat(2,1fr) auto repeat(2,1fr);
+  width:min(720px,calc(100% - 96px));margin-inline:auto}
+.lyric-full #lf-more{position:fixed;right:20px;bottom:calc(var(--safe-bottom) + 38px);
+  width:44px;height:44px;min-width:44px;min-height:44px;padding:0;z-index:3;
+  display:grid;place-items:center;background:none;border:none;border-radius:0;
+  box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  color:rgba(240,246,255,.78);cursor:pointer;
+  transition:transform .18s cubic-bezier(.23,1,.32,1),color .18s}
+.lyric-full #lf-more svg{width:22px;height:22px;fill:currentColor;stroke:none}
+.lyric-full #lf-more .ic-duo{fill:var(--accent2)}
+.lyric-full #lf-more:hover{background:none;color:#F7FAFC;transform:scale(1.08)}
+.lyric-full #lf-more:active{background:none;transform:scale(.92)}
+.lyric-full #lf-more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:560px){
+  .lyric-full #lf-more{right:16px;bottom:calc(var(--safe-bottom) + 28px)}
+  .lyric-full .lf-orb{width:44px;height:44px}
+  .lyric-full .lf-orb.play{width:60px;height:60px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  .lyric-full #lf-more{right:20px;bottom:calc(var(--safe-bottom) + 22px)}
+}
+/* 迷你···去圆：无背景无描边，hover 仅变色 */
+#player #np-more{background:none;border:none;border-radius:0;box-shadow:none}
+#player #np-more:hover{background:none;box-shadow:none;color:var(--accent)}
+#player #np-more:active{background:none;transform:scale(.92)}

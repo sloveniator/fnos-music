@@ -131,10 +131,12 @@
             </FrameLayout>
 
             <!-- 第七轮真对称 7 槽：模式/歌词/上一首/播放/下一首/下载/队列，每槽 weight=1 等宽，次级圆钮同径、播放大一档居中，左右逐槽镜像（1↔7、2↔6、3↔5）；槽框为触控区（高 56dp） -->
-            <LinearLayout android:id="@+id/player_transport_row"
-                android:layout_width="match_parent" android:layout_height="@dimen/player_transport_height"
-                android:orientation="horizontal" android:gravity="center"
+            <!-- 第二十五轮：···去圆圈单独三点，FrameLayout 右端叠加贴边留白，不参与核心五槽对称 -->
+            <FrameLayout android:layout_width="match_parent" android:layout_height="@dimen/player_transport_height"
                 android:layout_marginTop="12dp">
+            <LinearLayout android:id="@+id/player_transport_row"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:orientation="horizontal" android:gravity="center">
                 <!-- 第二十四轮核心五槽 [模式][上一首][播放][下一首][音量] 对称 + ···额外钮；单模式钮四态循环 -->
                 <ImageButton android:id="@+id/player_mode"
                         android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
@@ -172,14 +174,15 @@
                         android:background="@drawable/bg_slot_circle"
                         android:src="@drawable/ic_player_volume" android:tint="@color/text_main"
                         android:contentDescription="音量" />
-                <ImageButton android:id="@+id/player_more"
-                        android:layout_width="@dimen/player_slot_btn" android:layout_height="@dimen/player_slot_btn"
-                        android:layout_marginStart="3dp" android:layout_marginEnd="3dp"
-                        android:padding="@dimen/space_100" android:scaleType="fitCenter"
-                        android:background="@drawable/bg_slot_circle"
-                        android:src="@drawable/ic_more_dots" android:tint="@color/text_main"
-                        android:contentDescription="更多" />
             </LinearLayout>
+            <ImageButton android:id="@+id/player_more"
+                    android:layout_width="44dp" android:layout_height="44dp"
+                    android:layout_gravity="end|center_vertical" android:layout_marginEnd="4dp"
+                    android:padding="@dimen/space_100" android:scaleType="fitCenter"
+                    android:background="@android:color/transparent"
+                    android:src="@drawable/ic_more_dots" android:tint="@color/text_main"
+                    android:contentDescription="更多" />
+            </FrameLayout>
         </LinearLayout>
 
     </LinearLayout>

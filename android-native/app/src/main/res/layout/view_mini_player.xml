@@ -63,10 +63,11 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_notif_next" android:tint="@color/text_main"
             android:contentDescription="下一首" />
+        <!-- 第二十五轮：···去圆圈单独三点，贴最右留白 16dp -->
         <ImageButton android:id="@+id/mini_more"
-            android:layout_marginStart="@dimen/space_050"
+            android:layout_marginStart="@dimen/space_050" android:layout_marginEnd="12dp"
             android:layout_width="@dimen/mini_control" android:layout_height="@dimen/mini_control"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@android:color/transparent"
             android:src="@drawable/ic_more_dots" android:tint="@color/text_main"
             android:contentDescription="更多" />
     </LinearLayout>
