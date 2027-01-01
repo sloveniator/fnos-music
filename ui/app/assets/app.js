@@ -4748,9 +4748,18 @@ kuwo.cn/playlist_detail/280301309</pre>
   }
   window.__discSpin = { angle: () => discAngle, running: () => !!discRaf, sync: syncDiscSpin }
 
-  // v1.0.59 全屏歌词显隐：显示歌词时隐藏喜欢/不喜欢双圆钮，不显示时封面居中+双钮出现。
-  // 状态持久化（gusi_lf_lyrics，默认显示歌词保持现状），按钮在底部面板左组（原音效位）。
-  function lfLyricsOn() { return localStorage.getItem('gusi_lf_lyrics') !== 'off' }
+  // v1.0.60 全屏歌词/专辑形态规则（取代 v1.0.59 显隐规则）：
+  // 宽屏（≥901px，与舞台双栏断点一致）：专辑+喜欢/不喜欢常显，歌词钮只管歌词列显隐；
+  // 窄屏（≤900px 竖屏手机浏览器）：专辑+双钮与全屏歌词二选一。
+  // 状态持久化 gusi_lf_lyrics；未手动切换过时默认值按形态（宽屏显示歌词、窄屏显示专辑），
+  // resize 跨断点即时重算显隐与文案，已手动选择的状态保留。
+  function lfWide() { return window.matchMedia('(min-width: 901px)').matches }
+  function lfLyricsOn() {
+    const v = localStorage.getItem('gusi_lf_lyrics')
+    if (v === 'on') return true
+    if (v === 'off') return false
+    return lfWide()
+  }
   function applyLfLyrics() {
     const page = $('#lyric-full')
     const on = lfLyricsOn()
@@ -4759,11 +4768,15 @@ kuwo.cn/playlist_detail/280301309</pre>
     if (b) {
       b.classList.toggle('on', on)
       b.setAttribute('aria-pressed', on ? 'true' : 'false')
-      b.title = on ? '隐藏歌词' : '显示歌词'
+      // 窄屏是「专辑/歌词」二选一切换，大屏是歌词列显隐
+      const label = lfWide() ? (on ? '隐藏歌词' : '显示歌词') : (on ? '显示专辑' : '显示歌词')
+      b.title = label
+      b.setAttribute('aria-label', label)
     }
     return on
   }
-  window.__lfLyrics = { on: lfLyricsOn, apply: applyLfLyrics }
+  window.__lfLyrics = { on: lfLyricsOn, apply: applyLfLyrics, wide: lfWide }
+  window.addEventListener('resize', () => applyLfLyrics())
 
   // 打开/关闭播放页（歌词全屏 + CD 旋转）；返回时同步刷新背景
   function togglePlayPage(force) {

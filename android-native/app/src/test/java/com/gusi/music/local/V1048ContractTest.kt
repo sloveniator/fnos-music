@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.49 网页端快捷键展示契约：由分组大卡片压缩为 1~2 行键帽速查条。 */
+/** v1.0.50 网页端快捷键展示契约：由分组大卡片压缩为 1~2 行键帽速查条。 */
 class V1048ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -37,6 +37,6 @@ class V1048ContractTest {
     @Test
     fun cacheVersionBumped() {
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v36", sw.contains("gusi-v36"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v37", sw.contains("gusi-v37"))
     }
 }

@@ -36,7 +36,7 @@ class V1033ContractTest {
             val dl = buttons.last()
             assertTrue("$p 单曲下载需单曲箭头与描述", dl.contains("@drawable/ic_player_download") && dl.contains("android:contentDescription=\"下载当前歌曲\""))
             assertFalse("$p 不得再出现文字胶囊", xml.contains("@drawable/bg_setting_action") || xml.contains("android:text=\"下载歌曲\""))
-            // v1.0.49：标题/歌手在面板曲目行，喜欢/不喜欢移至唱片周边独立悬浮钮（面板外）
+            // v1.0.50：标题/歌手在面板曲目行，喜欢/不喜欢移至唱片周边独立悬浮钮（面板外）
             val panel = xml.substring(xml.indexOf("android:id=\"@+id/player_panel\""))
             val trackRow = panel.substring(0, panel.indexOf("android:id=\"@+id/player_seek_row\""))
             assertTrue("$p 面板曲目行含标题且不含偏好钮", trackRow.contains("player_title") && !trackRow.contains("player_fav"))
@@ -65,9 +65,9 @@ class V1033ContractTest {
     @Test
     fun versionIs1034Code35() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 50"))
-        assertTrue(gradle.contains("versionName = \"1.0.49\""))
-        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.49"))
-        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.49-release.apk"))
+        assertTrue(gradle.contains("versionCode = 51"))
+        assertTrue(gradle.contains("versionName = \"1.0.50\""))
+        assertTrue(read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains("古四音乐 v1.0.50"))
+        assertTrue(File("../tools/build-release-signed.bat").readText(Charsets.UTF_8).contains("gusi-music-local-1.0.50-release.apk"))
     }
 }

@@ -4788,3 +4788,77 @@ body {
   .lyric-full .lf-pref-duo, .lyric-full .lf-body { transition: none; }
 }
 /* ==== GUSI_V1059_PLAYER_R4_END ==== */
+
+/* ==== GUSI_V1060_PLAYER_R5_BEGIN ==== */
+/* v1.0.60 全屏播放第五轮：喜欢/不喜欢按设备形态分规则摆放并靠近专辑。
+   形态阈值与既有舞台断点对齐：宽屏 ≥901px（桌面/平板/车机横屏，舞台双栏），
+   窄屏 ≤900px（竖屏手机浏览器，舞台单列）。
+   规则1 宽屏：不管歌词显隐，专辑+双钮都在专辑下方显示，歌词钮只管歌词列。
+   规则2 窄屏：默认专辑+双钮同步显示；显示歌词时专辑+双钮消失、全屏歌词。
+   双钮与专辑成组：距专辑组合下缘 20px（8px 间距阶梯），距底部面板明显拉开。
+   间距/分组依据 design-management：亲密性分组（Atlassian 8px 阶梯）、
+   HIG 渐进披露与尺寸类适配、M3 supporting pane 双栏骨架。 */
+
+/* ---- 双钮贴专辑：以唱片下缘定位，不再贴舞台底（上轮 bottom 定位贴近面板） ---- */
+.lyric-full .lf-pref-duo {
+  bottom: auto;
+  /* 歌词模式唱片 min(340px,64vh)，下缘 = 中心 + 半径，再下 20px */
+  top: calc(50% + min(170px, 32vh) + 20px);
+}
+.lyric-full.lf-no-lyrics .lf-pref-duo {
+  /* 封面模式唱片 min(400px,68vh) */
+  top: calc(50% + min(200px, 34vh) + 20px);
+}
+
+/* ---- 规则1 宽屏：双钮常显（覆盖上轮歌词模式隐藏规则） ---- */
+@media (min-width: 901px) {
+  .lyric-full:not(.lf-no-lyrics) .lf-pref-duo {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    transform: translate(-50%, 0);
+  }
+  /* 矮横屏（平板/车机 720-820px 高）：唱片收一档，给专辑下双钮留位不压面板 */
+  @media (max-height: 820px) {
+    .lyric-full .lf-disc { width: min(300px, 46vh); height: min(300px, 46vh); }
+    .lyric-full .lf-pref-duo { top: calc(50% + min(150px, 23vh) + 20px); }
+    .lyric-full.lf-no-lyrics .lf-disc { width: min(340px, 50vh); height: min(340px, 50vh); }
+    .lyric-full.lf-no-lyrics .lf-pref-duo { top: calc(50% + min(170px, 25vh) + 20px); }
+    .lyric-full.lf-no-lyrics .lf-sleeve { width: clamp(230px, 30vw, 320px); }
+  }
+}
+
+/* ---- 规则2 窄屏：专辑+双钮 与 全屏歌词 二选一 ---- */
+@media (max-width: 900px) {
+  /* 显示歌词：专辑组合（含双钮）消失不占位，歌词占满舞台全屏阅读 */
+  .lyric-full:not(.lf-no-lyrics) .lf-stage { grid-template-rows: 1fr; }
+  .lyric-full:not(.lf-no-lyrics) .lf-disc-wrap { display: none; }
+  .lyric-full:not(.lf-no-lyrics) .lf-body {
+    padding: 4vh 22px calc(18vh + var(--safe-bottom));
+    animation: lf-r5-in .24s cubic-bezier(.23, 1, .32, 1);
+  }
+  .lyric-full:not(.lf-no-lyrics) .lf-body p { font-size: 17px; line-height: 2.45; }
+  .lyric-full:not(.lf-no-lyrics) .lf-body p.on { font-size: 21px; }
+  /* 默认（不显示歌词）：专辑+双钮同步，组合整体内缩，封套完整进视口（修上轮左缘出血） */
+  .lyric-full.lf-no-lyrics .lf-disc-wrap { animation: lf-r5-in .24s cubic-bezier(.23, 1, .32, 1); }
+  .lyric-full.lf-no-lyrics .lf-sleeve {
+    width: clamp(170px, 50vw, 220px);
+    transform: translate(-88%, -50%) rotate(-5.5deg);
+  }
+  .lyric-full.lf-no-lyrics .lf-disc-wrap:hover .lf-sleeve {
+    transform: translate(-90%, -50%) rotate(-7deg);
+  }
+  .lyric-full.lf-no-lyrics .lf-disc {
+    width: min(250px, 62vw, 44vh); height: min(250px, 62vw, 44vh);
+    margin-left: clamp(64px, 26vw, 120px);
+  }
+  .lyric-full.lf-no-lyrics .lf-pref-duo {
+    top: calc(50% + min(125px, 31vw, 22vh) + 20px);
+  }
+}
+@keyframes lf-r5-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lyric-full .lf-disc-wrap, .lyric-full .lf-body { animation: none; }
+}
+/* ==== GUSI_V1060_PLAYER_R5_END ==== */

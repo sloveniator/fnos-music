@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.49 网页端契约：底栏歌词/音量按钮一致化、FM 三模式大卡重排、全屏转盘封面与恒转。 */
+/** v1.0.50 网页端契约：底栏歌词/音量按钮一致化、FM 三模式大卡重排、全屏转盘封面与恒转。 */
 class V1049ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -55,7 +55,7 @@ class V1049ContractTest {
     @Test
     fun cacheVersionAndPreviewContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v36", sw.contains("gusi-v36"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v37", sw.contains("gusi-v37"))
         assertTrue("存在 v1049 验收脚本", File("../../tools/preview-v1049.mjs").exists())
     }
 }

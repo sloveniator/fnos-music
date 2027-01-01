@@ -533,7 +533,7 @@ class V1013ContractTest {
             !frag.contains("备份与关于") && !frag.contains("导出曲库清单（JSON）") &&
                 !frag.contains("private fun exportJson()") &&
                 frag.contains("actionRow(about, R.drawable.ic_set_info, \"关于\")") &&
-                frag.contains(".setMessage(\"古四音乐 v1.0.49\")") &&
+                frag.contains(".setMessage(\"古四音乐 v1.0.50\")") &&
                 !frag.contains("offline_notice"))
     }
 
@@ -601,7 +601,7 @@ class V1013ContractTest {
         val settings = File(src, "ui/SettingsFragment.kt").readText(Charsets.UTF_8)
         assertTrue("设置页图标按文字字号对齐且统计标注本地曲目",
             settings.contains("BADGE_DP = 24") && settings.contains("ICON_DP = 14") &&
-                settings.contains("首本地曲目") && settings.contains("古四音乐 v1.0.49"))
+                settings.contains("首本地曲目") && settings.contains("古四音乐 v1.0.50"))
         val db = File(src, "db/Database.kt").readText(Charsets.UTF_8)
         assertTrue("曲库统计仅计本地未删除音频，回收站口径独立",
             db.contains("WHERE deleted=0 AND source IN (?,?)") &&
@@ -620,7 +620,7 @@ class V1013ContractTest {
 
         val player = File(res, "layout/activity_player.xml").readText(Charsets.UTF_8)
         val playerKt = File(src, "ui/PlayerActivity.kt").readText(Charsets.UTF_8)
-        assertTrue("播放页左上角为歌词切换钮（音效进设置 v1.0.49），无冗余返回按钮",
+        assertTrue("播放页左上角为歌词切换钮（音效进设置 v1.0.50），无冗余返回按钮",
             player.contains("@+id/player_lyric_toggle") && !player.contains("@+id/player_eq") &&
                 !player.contains("@+id/player_back") &&
                 playerKt.contains("b.playerLyricToggle.setOnClickListener") &&
@@ -638,7 +638,7 @@ class V1013ContractTest {
                         it.contains("AudioFx.suspend()") && it.contains("fun fadeIn(") })
         assertTrue("版本号不低于 1.0.20（v1.0.42 继续递增）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 50") && it.contains("versionName = \"1.0.49\"")
+                it.contains("versionCode = 51") && it.contains("versionName = \"1.0.50\"")
             })
     }
 
@@ -656,7 +656,7 @@ class V1013ContractTest {
             settings.contains("BADGE_DP = 24") && settings.contains("ICON_DP = 14"))
         assertTrue("版本号不低于 1.0.21（v1.0.42 继续递增）",
             File("build.gradle.kts").readText(Charsets.UTF_8).let {
-                it.contains("versionCode = 50") && it.contains("versionName = \"1.0.49\"")
+                it.contains("versionCode = 51") && it.contains("versionName = \"1.0.50\"")
             })
     }
 }

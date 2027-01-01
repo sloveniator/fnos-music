@@ -33,12 +33,16 @@
         </LinearLayout>
 
         <!-- 封面弹性居中：权重分配而非固定 220dp + 170dp 歌词空洞，避免不同屏高下控制栏悬空、页面下沉 -->
-        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp"
+        <!-- v1.0.50 竖屏规则：专辑组（封面组合+双圆钮）与全屏歌词二选一，默认显示专辑组 -->
+        <FrameLayout android:id="@+id/player_cover_wrap"
+            android:layout_width="match_parent" android:layout_height="0dp"
             android:layout_weight="3" android:minHeight="@dimen/player_cover">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:orientation="vertical"
+                android:gravity="center_horizontal">
             <!-- v1.0.48 双封面组合：方形封套完整露出（约组合 55% 宽）+ 黑胶错落压右缘，
                  唱片中心封面标放大到直径约 65%（v1.0.49），两处同一封面图 -->
-            <FrameLayout android:layout_width="@dimen/player_combo" android:layout_height="@dimen/player_cover"
-                android:layout_gravity="center">
+            <FrameLayout android:layout_width="@dimen/player_combo" android:layout_height="@dimen/player_cover">
                 <ImageView android:id="@+id/player_sleeve"
                     android:layout_width="@dimen/player_sleeve" android:layout_height="@dimen/player_sleeve"
                     android:layout_gravity="start|center_vertical" android:scaleType="centerCrop"
@@ -54,13 +58,14 @@
                         android:contentDescription="黑胶唱片封面" />
                 </FrameLayout>
             </FrameLayout>
-            <!-- v1.0.49 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右，无文字）：仅封面模式
-                 在组合下方正中对称出现，歌词模式 gone 不占位 -->
-            <LinearLayout android:id="@+id/player_pref_duo"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_gravity="bottom|center_horizontal" android:orientation="horizontal"
-                android:gravity="center_vertical" android:visibility="gone"
-                android:layout_marginBottom="@dimen/space_200">
+                <!-- v1.0.50 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右，无文字）：
+                     紧贴专辑组合下方 20dp 与专辑成组；竖屏默认与专辑同步显示，
+                     显示歌词时专辑+双钮一起消失、全屏歌词 -->
+                <LinearLayout android:id="@+id/player_pref_duo"
+                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal" android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="@dimen/space_250">
                 <ImageButton android:id="@+id/player_dislike"
                     android:layout_width="@dimen/player_pref_btn" android:layout_height="@dimen/player_pref_btn"
                     android:padding="@dimen/space_175" android:scaleType="fitCenter"
@@ -74,13 +79,14 @@
                     android:background="@drawable/bg_pref_fab" android:elevation="6dp"
                     android:src="@drawable/ic_favorite_off" android:tint="@color/text_main"
                     android:contentDescription="@string/my_favorite" />
+                </LinearLayout>
             </LinearLayout>
         </FrameLayout>
 
         <!-- 歌词弹性区：与封面按 3:2 分配剩余空间，无歌词时也不会在底部留下固定大空洞 -->
         <FrameLayout android:id="@+id/player_lyrics_wrap"
             android:layout_width="match_parent" android:layout_height="0dp"
-            android:layout_weight="2" android:minHeight="120dp"
+            android:layout_weight="2" android:minHeight="120dp" android:visibility="gone"
             android:layout_marginTop="@dimen/space_150">
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/player_lyrics"
                 android:layout_width="match_parent" android:layout_height="match_parent"
@@ -101,7 +107,7 @@
             android:paddingTop="@dimen/space_125" android:paddingBottom="@dimen/space_100"
             android:layout_marginTop="@dimen/space_150">
 
-            <!-- ① 曲目行：标题/歌手左对齐（喜欢/不喜欢双圆钮仅封面模式在组合下方正中） -->
+            <!-- ① 曲目行：标题/歌手左对齐（喜欢/不喜欢双圆钮紧贴专辑组合下方） -->
             <LinearLayout android:id="@+id/player_track_row"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="horizontal" android:gravity="center_vertical">

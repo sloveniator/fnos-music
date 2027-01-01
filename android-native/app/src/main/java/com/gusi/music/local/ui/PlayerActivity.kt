@@ -107,10 +107,13 @@ class PlayerActivity : AppCompatActivity() {
                 render(s)
             } else Ui.toast(this, "暂无可评价的曲目")
         }
-        // v1.0.49 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右）：仅封面模式出现
+        // v1.0.50 喜欢/不喜欢两个独立圆形钮（不喜欢左、喜欢右）：紧贴专辑下方，显隐按形态规则
         b.playerQueue.setOnClickListener { showQueue() }
         // v1.0.49 音效移入设置页「播放与交互」，顶栏原音效位改歌词切换钮
-        showLyrics = App.db.getSetting("player_show_lyrics", "1") == "1"
+        // v1.0.50 默认值按形态：竖屏默认显示专辑+双钮，横屏默认显示歌词列；
+        // 已手动切换过的持久化状态优先，旋转/形态变化时 applyLyricsMode 按新形态重算显隐。
+        val storedLyrics = App.db.getSetting("player_show_lyrics", "")
+        showLyrics = if (storedLyrics.isEmpty()) !isPortraitForm() else storedLyrics == "1"
         b.playerLyricToggle.setOnClickListener {
             showLyrics = !showLyrics
             App.db.setSetting("player_show_lyrics", if (showLyrics) "1" else "0")
@@ -186,27 +189,67 @@ class PlayerActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    /** 竖屏形态（规则2）；横屏含手机小横屏/平板/车机（规则3）。 */
+    private fun isPortraitForm(): Boolean =
+        resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_PORTRAIT
+
     /**
-     * v1.0.49 歌词显隐：显示歌词时隐藏喜欢/不喜欢双圆钮；不显示时歌词区 gone、
-     * 封面组合弹性占主体、双圆钮在组合下方正中出现。交叉淡入 <300ms，
-     * 系统关动画（Motion.enabled=false）时直接切换；状态持久化 player_show_lyrics。
+     * v1.0.50 歌词/专辑形态规则（取代 v1.0.49 显隐规则）：
+     * - 竖屏（规则2）：默认专辑+喜欢/不喜欢同步显示；显示歌词时专辑组消失、
+     *   歌词占满舞台全屏阅读，二选一交叉淡入。
+     * - 横屏（规则3，平板/车机大横屏 sw≥600dp 与手机小横屏同归此类：
+     *   横屏宽度足够双栏，歌词不挤占专辑；sw600 仅由 values 限定符放大尺寸）：
+     *   专辑+双钮常显于左栏，歌词钮只管右栏歌词显隐（INVISIBLE 保布局不跳）。
+     * 双钮紧贴专辑组合下方 20dp 与专辑成组，距底部面板明显拉开。
+     * 交叉淡入 <300ms，系统关动画（Motion.enabled=false）时直接切换；
+     * 状态持久化 player_show_lyrics，默认值按形态（竖屏专辑、横屏歌词）。
      */
     private fun applyLyricsMode(animate: Boolean) {
         val show = showLyrics
+        val portrait = isPortraitForm()
         b.playerLyricToggle.imageTintList = android.content.res.ColorStateList.valueOf(
             Skin.resolve(this, if (show) R.color.accent else R.color.muted)
         )
-        b.playerLyricToggle.contentDescription = if (show) "隐藏歌词" else "显示歌词"
+        // 竖屏是「专辑/歌词」二选一切换，横屏是歌词列显隐
+        b.playerLyricToggle.contentDescription =
+            if (portrait) (if (show) "显示专辑" else "显示歌词")
+            else (if (show) "隐藏歌词" else "显示歌词")
         val lyricsWrap = b.playerLyricsWrap
-        val duo = b.playerPrefDuo
-        if (!animate || !Motion.enabled(this)) {
-            lyricsWrap.visibility = if (show) View.VISIBLE else View.GONE
-            duo.visibility = if (show) View.GONE else View.VISIBLE
-            lyricsWrap.alpha = 1f; duo.alpha = 1f
+        val coverWrap = b.playerCoverWrap
+        // 双钮在专辑组内，竖屏随专辑组显隐，横屏常显
+        b.playerPrefDuo.visibility = View.VISIBLE
+        if (!portrait) {
+            coverWrap.visibility = View.VISIBLE
+            coverWrap.alpha = 1f
+            if (!animate || !Motion.enabled(this)) {
+                lyricsWrap.visibility = if (show) View.VISIBLE else View.INVISIBLE
+                lyricsWrap.alpha = 1f
+                return
+            }
+            if (show) {
+                lyricsWrap.visibility = View.VISIBLE
+                lyricsWrap.alpha = 0f
+                lyricsWrap.animate().cancel()
+                lyricsWrap.animate().alpha(1f)
+                    .setInterpolator(Motion.easeOut).setDuration(240L).start()
+            } else {
+                lyricsWrap.animate().cancel()
+                lyricsWrap.animate().alpha(0f).setDuration(Motion.PRESS_MS)
+                    .withEndAction {
+                        lyricsWrap.visibility = View.INVISIBLE; lyricsWrap.alpha = 1f
+                    }.start()
+            }
             return
         }
-        val fadeIn: View = if (show) lyricsWrap else duo
-        val fadeOut: View = if (show) duo else lyricsWrap
+        if (!animate || !Motion.enabled(this)) {
+            lyricsWrap.visibility = if (show) View.VISIBLE else View.GONE
+            coverWrap.visibility = if (show) View.GONE else View.VISIBLE
+            lyricsWrap.alpha = 1f; coverWrap.alpha = 1f
+            return
+        }
+        val fadeIn: View = if (show) lyricsWrap else coverWrap
+        val fadeOut: View = if (show) coverWrap else lyricsWrap
         fadeOut.animate().cancel()
         fadeOut.animate().alpha(0f).setDuration(Motion.PRESS_MS)
             .withEndAction { fadeOut.visibility = View.GONE; fadeOut.alpha = 1f }.start()

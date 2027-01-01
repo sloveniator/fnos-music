@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.59 网页 / v1.0.49 Android：音效进设置 + 歌词切换联动双圆钮 + 唱片封面加大到 65%。 */
+/** v1.0.59 网页 / v1.0.50 Android：音效进设置 + 歌词切换联动双圆钮 + 唱片封面加大到 65%。 */
 class V1060ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -24,23 +24,23 @@ class V1060ContractTest {
             html.contains("id=\"lf-lyric\"") && html.contains("aria-pressed=\"true\"") &&
                 js.contains("gusi_lf_lyrics") && js.contains("applyLfLyrics") &&
                 js.contains("lf-no-lyrics"))
-        assertTrue("双圆钮独立圆形居中，歌词模式隐藏不拦截",
+        assertTrue("双圆钮独立圆形紧贴专辑下方，显隐按形态规则（v1.0.60）",
             html.contains("lf-pref-duo") && !html.contains("lf-pref-pair") &&
                 css.contains("GUSI_V1059_PLAYER_R4_BEGIN") &&
                 css.contains("width: 60px; height: 60px") &&
-                css.contains(".lyric-full:not(.lf-no-lyrics) .lf-pref-duo") &&
+                css.contains("GUSI_V1060_PLAYER_R5_BEGIN") &&
                 css.contains("pointer-events: none") &&
                 css.contains(".lyric-full.lf-no-lyrics .lf-body { display: none; }"))
         assertTrue("唱片中心封面 65%，黑胶外圈保留",
             css.contains(".lf-disc-inner { width: 65%; height: 65%; margin: -32.5% 0 0 -32.5%; }"))
-        assertTrue("SW 缓存 gusi-v36", root("ui/app/sw.js").contains("gusi-v36"))
+        assertTrue("SW 缓存 gusi-v37", root("ui/app/sw.js").contains("gusi-v37"))
     }
 
     @Test
     fun androidSfxInSettingsLyricsToggleAndBiggerDiscCover() {
         for (p in listOf("res/layout/activity_player.xml", "res/layout-land/activity_player.xml")) {
             val xml = main(p)
-            assertTrue("$p 顶栏歌词切换钮、无音效钮、双圆钮默认 gone、歌词容器 id",
+            assertTrue("$p 顶栏歌词切换钮、无音效钮、双圆钮在专辑组内、歌词容器 id",
                 xml.contains("player_lyric_toggle") && xml.contains("@drawable/ic_lyrics") &&
                     !xml.contains("player_eq") &&
                     xml.contains("player_pref_duo") && xml.contains("player_lyrics_wrap") &&
@@ -71,6 +71,6 @@ class V1060ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 50") && gradle.contains("versionName = \"1.0.49\""))
+        assertTrue(gradle.contains("versionCode = 51") && gradle.contains("versionName = \"1.0.50\""))
     }
 }

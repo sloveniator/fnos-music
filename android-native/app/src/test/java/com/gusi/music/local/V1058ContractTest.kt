@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.57 网页 / v1.0.49 Android：全屏播放喜欢/不喜欢独立悬浮钮 + 面板瘦身与图标可辨识（Apple HIG Layout）。 */
+/** v1.0.57 网页 / v1.0.50 Android：全屏播放喜欢/不喜欢独立悬浮钮 + 面板瘦身与图标可辨识（Apple HIG Layout）。 */
 class V1058ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -51,14 +51,14 @@ class V1058ContractTest {
                 !html.contains("lf-btn-label") && !js.contains("lf-btn-label"))
         assertTrue("顺序图标为三行右箭头，与单曲闭环/随机交叉形态区分",
             js.contains("M4 6h11M13 3l3 3-3 3") && js.contains("SVG_LOOP") && js.contains("SVG_SHUFFLE"))
-        assertTrue("Service Worker 缓存递增至 gusi-v36", root("ui/app/sw.js").contains("gusi-v36"))
+        assertTrue("Service Worker 缓存递增至 gusi-v37", root("ui/app/sw.js").contains("gusi-v37"))
     }
 
     @Test
     fun androidPrefFabsAndSlimPanel() {
         for (p in listOf("res/layout/activity_player.xml", "res/layout-land/activity_player.xml")) {
             val xml = main(p)
-            assertTrue("$p 喜欢/不喜欢成对胶囊在面板外无文字（v1.0.49）",
+            assertTrue("$p 喜欢/不喜欢成对胶囊在面板外无文字（v1.0.50）",
                 xml.contains("player_pref_duo") &&
                     xml.indexOf("player_pref_duo") < xml.indexOf("player_panel") &&
                     xml.contains("@drawable/bg_pref_fab") &&
@@ -66,11 +66,11 @@ class V1058ContractTest {
                     !xml.contains("android:text=\"不喜欢\"") && !xml.contains("android:text=\"喜欢\""))
             val panel = xml.substring(xml.indexOf("player_panel"))
             assertFalse("$p 面板内不再含偏好钮", panel.contains("player_fav\"") || panel.contains("player_dislike\""))
-            assertTrue("$p 模式/下载去微标签只留图标（v1.0.49）", !xml.contains("android:text=\"模式\"") && !xml.contains("android:text=\"下载\""))
+            assertTrue("$p 模式/下载去微标签只留图标（v1.0.50）", !xml.contains("android:text=\"模式\"") && !xml.contains("android:text=\"下载\""))
             assertTrue("$p 触控目标 48dp", xml.contains("@dimen/player_control"))
         }
         val act = main("java/com/gusi/music/local/ui/PlayerActivity.kt")
-        assertTrue("成对胶囊两钮独立点击 + 选中态底色描边同步（v1.0.49）",
+        assertTrue("成对胶囊两钮独立点击 + 选中态底色描边同步（v1.0.50）",
             act.contains("b.playerFav.setOnClickListener") && act.contains("b.playerDislike.setOnClickListener") &&
                 act.contains("bg_pref_fab_on_love") && act.contains("bg_pref_fab_on_dislike"))
         assertTrue("悬浮钮 drawable 令牌化",
@@ -82,6 +82,6 @@ class V1058ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 50") && gradle.contains("versionName = \"1.0.49\""))
+        assertTrue(gradle.contains("versionCode = 51") && gradle.contains("versionName = \"1.0.50\""))
     }
 }

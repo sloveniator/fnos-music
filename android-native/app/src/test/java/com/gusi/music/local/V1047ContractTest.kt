@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.49 网页端布局契约：桌面端底部播放栏只铺右侧主区，左侧导航栏保持全高。 */
+/** v1.0.50 网页端布局契约：桌面端底部播放栏只铺右侧主区，左侧导航栏保持全高。 */
 class V1047ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -37,7 +37,7 @@ class V1047ContractTest {
     @Test
     fun cacheVersionAndPreviewContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("Service Worker 缓存版本递增至 gusi-v36", sw.contains("gusi-v36"))
+        assertTrue("Service Worker 缓存版本递增至 gusi-v37", sw.contains("gusi-v37"))
         assertTrue("存在 v1047 布局验收脚本", File("../../tools/preview-v1047.mjs").exists())
     }
 }

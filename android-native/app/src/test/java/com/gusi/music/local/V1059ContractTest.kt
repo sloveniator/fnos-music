@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** v1.0.58 网页 / v1.0.49 Android：全屏播放精修——去标签、成对爱心钮、双封面、拖动显时、平衡布局、随机切歌修复。 */
+/** v1.0.58 网页 / v1.0.50 Android：全屏播放精修——去标签、成对爱心钮、双封面、拖动显时、平衡布局、随机切歌修复。 */
 class V1059ContractTest {
 
     private fun root(path: String): String = File("../../$path").readText(Charsets.UTF_8)
@@ -48,9 +48,9 @@ class V1059ContractTest {
         assertTrue("随机切歌 const step 修复为 let",
             js.contains("let step = Math.floor(Math.random() * remaining)") &&
                 !js.contains("const step = Math.floor(Math.random() * remaining)"))
-        assertTrue("Service Worker 缓存 gusi-v36 + 预缓存补齐动效/shader",
+        assertTrue("Service Worker 缓存 gusi-v37 + 预缓存补齐动效/shader",
             root("ui/app/sw.js").let {
-                it.contains("gusi-v36") && it.contains("gushi-motion.js") &&
+                it.contains("gusi-v37") && it.contains("gushi-motion.js") &&
                     it.contains("paper-shaders/shaders/mesh-gradient.js")
             })
     }
@@ -85,6 +85,6 @@ class V1059ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 50") && gradle.contains("versionName = \"1.0.49\""))
+        assertTrue(gradle.contains("versionCode = 51") && gradle.contains("versionName = \"1.0.50\""))
     }
 }
