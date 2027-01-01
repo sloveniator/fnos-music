@@ -28,7 +28,7 @@ class V1063ContractTest {
                 html.contains("id=\"lf-album\""))
         assertTrue("深夜唱片店基调层：暖纸+衬线标题+沟槽分隔",
             css.contains("#F6F1E7") && css.contains("Noto Serif SC"))
-        assertTrue("SW 缓存 gusi-v39", root("ui/app/sw.js").contains("gusi-v39"))
+        assertTrue("SW 缓存 gusi-v40", root("ui/app/sw.js").contains("gusi-v40"))
     }
 
     @Test
@@ -48,6 +48,6 @@ class V1063ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.52\""))
+        assertTrue(gradle.contains("versionCode = 54") && gradle.contains("versionName = \"1.0.53\""))
     }
 }

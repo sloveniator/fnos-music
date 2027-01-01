@@ -49,14 +49,14 @@
             android:contentDescription="下一首" />
     </LinearLayout>
 
-    <SeekBar
+    <com.gusi.music.local.ui.WaveSeekBar
         android:id="@+id/mini_progress"
         android:layout_width="match_parent" android:layout_height="@dimen/mini_progress_height"
         android:max="1000" android:progress="0"
         android:minHeight="@dimen/mini_progress_height" android:maxHeight="@dimen/mini_progress_height"
         android:paddingStart="5dp" android:paddingEnd="5dp"
         android:thumbOffset="5dp"
-        android:thumb="@drawable/bg_mini_thumb"
-        android:progressDrawable="@drawable/bg_mini_progress"
+        android:thumb="@android:color/transparent"
+        android:progressDrawable="@android:color/transparent"
         android:splitTrack="false" />
 </LinearLayout>

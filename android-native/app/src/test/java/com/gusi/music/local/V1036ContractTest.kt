@@ -38,7 +38,7 @@ class V1036ContractTest {
             assertTrue("$path 缺少 reduced-motion 静止态", css.contains("@media (prefers-reduced-motion: reduce)"))
             assertTrue("$path 缺少清爽层标记",
                 css.contains("GUSI_V1036_DESIGN_BEGIN") && css.contains("GUSI_V1036_DESIGN_END"))
-            for (skin in listOf("klein", "burgundy", "mint", "coral", "aurora")) {
+            for (skin in listOf("green", "red", "blue", "pink", "obsidian", "violet", "ice")) {
                 assertTrue("$path 缺少皮肤 $skin 的派生色", css.contains(":root[data-skin=\"$skin\"]"))
             }
         }
@@ -127,8 +127,8 @@ class V1036ContractTest {
         for (p in listOf("res/values/colors.xml", "res/values-notnight/colors.xml")) {
             val xml = read(p)
             assertTrue("$p 皮肤色需由单色派生且无重复",
-                xml.contains("GUSI_SKINS_V1045_BEGIN") && xml.contains("skin_klein_liquid_a") &&
-                    xml.indexOf("<color name=\"skin_klein_accent\"") == xml.lastIndexOf("<color name=\"skin_klein_accent\""))
+                xml.contains("GUSI_SKINS_V1063_BEGIN") && xml.contains("skin_blue_liquid_a") &&
+                    xml.indexOf("<color name=\"skin_blue_accent\"") == xml.lastIndexOf("<color name=\"skin_blue_accent\""))
         }
     }
 
@@ -136,7 +136,7 @@ class V1036ContractTest {
     fun versionIncrementedTo1036() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.42（code 40）",
-            gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.50\""))
+            gradle.contains("versionCode = 54") && gradle.contains("versionName = \"1.0.50\""))
         assertTrue("关于弹窗同步 1.0.42",
             read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.51\")"))
         assertTrue("发布脚本同步 1.0.42",

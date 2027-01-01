@@ -1,4 +1,4 @@
-// 古四音乐 · v1.0.36 设计层生成器（幂等）；v1.0.55 皮肤基色同步 6 款，精确色值以 palette.json 为准
+// 古四音乐 · v1.0.36 设计层生成器（幂等）；v1.0.55 皮肤基色同步 8 款霓虹系，精确色值以 palette.json 为准
 // 以 tools/oklab-palette.mjs 的单色 OKLab 派生结果写入网页三入口 CSS 与 Android 皮肤颜色。
 // 用法：node tools/gen-design-layer.mjs
 import fs from 'node:fs'
@@ -38,7 +38,7 @@ function toneCss() {
   out.push('@media (prefers-color-scheme: dark) {\n  :root {\n' +
     '    --elev-clean: 0 1px 3px rgba(0, 0, 0, .28), 0 6px 20px rgba(0, 0, 0, .22);\n' +
     '    --gusi-liquid-opacity: .52;\n  }\n}')
-  // 浅色色阶：vinyl（默认）在 :root，其余皮肤按 data-skin 覆盖
+  // 浅色色阶：neon（默认）在 :root，其余皮肤按 data-skin 覆盖
   for (const [skin, base] of Object.entries(SKIN_BASES)) out.push(cssBlock(skin, base, false))
   // 深色色阶：独立媒体查询位于浅色之后，保证深色优先
   out.push('@media (prefers-color-scheme: dark) {')
@@ -139,11 +139,11 @@ function shareCss() {
     '  --ease-out: cubic-bezier(.23, 1, .32, 1);\n  --dur-press: 140ms;\n  --dur-enter: 220ms;\n' +
     '  --border-clean: var(--tone-outline-variant);\n}',
     '@media (prefers-color-scheme: dark) {\n  :root { --border-clean: var(--tone-outline-variant); }\n}',
-    cssBlock('vinyl', SKIN_BASES.vinyl, false),
-    ...Object.entries(SKIN_BASES).filter(([s]) => s !== 'vinyl').map(([s, b]) => cssBlock(s, b, false)),
+    cssBlock('neon', SKIN_BASES.vinyl, false),
+    ...Object.entries(SKIN_BASES).filter(([s]) => s !== 'neon').map(([s, b]) => cssBlock(s, b, false)),
     '@media (prefers-color-scheme: dark) {',
-    cssBlock('vinyl', SKIN_BASES.vinyl, true).split('\n').map(l => '  ' + l).join('\n'),
-    ...Object.entries(SKIN_BASES).filter(([s]) => s !== 'vinyl').map(([s, b]) =>
+    cssBlock('neon', SKIN_BASES.vinyl, true).split('\n').map(l => '  ' + l).join('\n'),
+    ...Object.entries(SKIN_BASES).filter(([s]) => s !== 'neon').map(([s, b]) =>
       cssBlock(s, b, true).split('\n').map(l => '  ' + l).join('\n')),
     '}',
     `:root {

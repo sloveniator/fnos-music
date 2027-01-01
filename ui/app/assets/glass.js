@@ -41,7 +41,7 @@
     if (!hasChroma) return null
     var cs = global.getComputedStyle(root)
     var raw = (cs.getPropertyValue('--accent') || '').trim()
-    var base = safeColor(raw, '#8A5A00')
+    var base = safeColor(raw, '#116D8B')
     if (!base) return null
     var dark = isDark()
     var oklch

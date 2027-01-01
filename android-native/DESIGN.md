@@ -295,3 +295,46 @@ JS 库本身不进原生包：无 WebView、无 JS 依赖，全部翻译为 Kotl
   迷你/队列/弹窗。管理后台与分享页同步暖纸+衬线 token 层。对比度全 ≥4.5。
 - 决定记录：仓库根 `.interface-design/system.md`（Direction/Tokens/Patterns/Decisions Log）。
 - 网页 SW 缓存 `gusi-v39`；Android 1.0.52（code 53）。
+
+## 第13章 第八轮：霓虹皮肤体系 + 波形进度统一（v1.0.63 网页 / v1.0.53 Android）
+
+用户否决默认金色（「默认颜色不好看，不要这个金色」），配色轴整体换为现代科技霓虹；
+排版骨架（深夜唱片店编辑排版、7 槽镜像、曲名左上角、三形态）保留，表面由暖纸/暖炭
+转冷科技底（浅 `#EEF3F8`、深 `#070B14`）。依据源：Chroma OKLCh 一色推整套、Hallmark
+去 AI 味自审、用户偏好最高（推翻第七轮皮肤决定，已记录）。
+
+### 8 款皮肤（palette_gen.py 派生，浅/深双套，9 项对比度配对全 ≥4.5）
+
+| 皮肤 | 基色 | 浅 accent→accent2 | 深 accent→accent2 | 辉光 | 最小对比度 | 风格定位 |
+|---|---|---|---|---|---|---|
+| 霓虹电光 `neon` | #0090B8 | #116D8B→#A23D7E | #30A6CF→#D76EAF | 1.0 | 4.78 | 默认: 现代科技霓虹, 电光青->紫品红双色辉光, 深底发光/浅色收敛深青紫 |
+| 霓虹绿 `green` | #00994D | #10733B→#636905 | #35B365→#98A20C | 0.9 | 4.89 | 终端矩阵绿: 荧光绿+青柠辅色, 冷底高辉光, 波形左亮右深 |
+| 霓虹红 `red` | #D90429 | #C11829→#9B5408 | #FB5859→#DD7C19 | 1.0 | 4.68 | 警戒霓虹红: 红->橙品红, 暖黑底, 辉光最强 |
+| 电光蓝 `blue` | #0057E7 | #0057E7→#0A7087 | #5B95FF→#0EA9CB | 0.75 | 4.83 | 深空电光蓝: 蓝->青, 冷静科技, 中辉光 |
+| 霓虹粉 `pink` | #E6007E | #BB1367→#961EC8 | #FE4496→#CA5DFF | 0.95 | 4.60 | 赛博粉: 粉->紫, 甜酷夜店, 高辉光 |
+| 暗黑曜石 `obsidian` | #454B57 | #454B57→#3F4D5A | #9298A6→#8B9AA9 | 0.25 | 4.90 | 黑暗专用: 近黑+银白微光, 低彩度零喧哗, 浅色系统强制深舞台 |
+| 紫外线 `violet` | #7B2FF7 | #7625F0→#076F86 | #9D7EFE→#10A9CC | 0.85 | 4.92 | 紫外光谱: 紫->蓝绿异色辅, 神秘实验室, 中高辉光 |
+| 极光冰银 `ice` | #4E7FA6 | #37688E→#047081 | #6C9EC7→#35A9BF | 0.45 | 4.83 | 冰银极光: 银蓝低饱和+冰青, 清冷克制弱辉光 |
+
+- 默认 `neon` 无 data-skin（:root 即默认，三入口不闪烁）；其余 7 款显式 data-skin，
+  设置选择器 8 卡网格、全屏色点胶囊 8 点同步。
+- 每款特色不只换色相：辉光强度 token `--neon-glow`（暗黑 0.25 弱光 → 红/霓虹 1.0 强光）、
+  辅色关系（霓虹青→品红 118°、紫外紫→蓝绿异色、冰银低饱和银蓝）、底色温度（冷科技底统一，
+  暗黑强制深舞台）、波形渐变 accent→accent2 随皮肤。
+- 暗黑曜石：黑暗模式专用近黑+银白微光；浅色系统下网页强制深色表面+color-scheme:dark，
+  Android 主题覆写 windowBackground/surface/text 为深值，不出现浅底银字。
+- 迁移：vinyl→neon、klein→blue、burgundy→red、mint→green、coral→pink、aurora→violet；
+  更旧 teal→green、blue→blue、indigo→violet、rose→red、amber→neon。金色 hex 全站清零。
+- 生成器防回退：tools/oklab-palette.mjs SKIN_BASES 与 android-native/tools/palette_gen.py 同步 8 基色。
+
+### 波形进度统一（迷你+全屏同源）
+- 网页：`--wave-mask` 确定性 27 柱伪波形（同曲一致），`#seek`（迷你 20px）与 `#lf-seek`
+  （全屏 30px）共用 mask；已播霓虹双色渐变+drop-shadow 辉光（随 `--neon-glow`），
+  未播低透明，播放头白色光线，拖动放大、时长气泡沿用拖动才显；呼吸动画只动辉光明暗，
+  省电常开、减动效下放慢不关（用户偏好）。窄屏顶边 `.np-progress` 同波形压缩版。
+- Android：新增 `WaveSeekBar`（继承 AppCompatSeekBar，拖动/无障碍语义不变），迷你与全屏
+  共用：同 27 柱序列、accent→accent2 渐变、辉光 shadow、白色播放头、呼吸 alpha；
+  系统动画缩放为 0 时静止。
+- 附带补齐启动图标：`@mipmap/ic_launcher_background/foreground` 五密度 PNG（自 icon.png
+  母版生成，adaptive icon 前景 66% 安全区+深科技底）及 legacy/round 图标，消除构建阻断。
+- 网页 SW 缓存 `gusi-v40`；Android 1.0.53（code 54）；契约 V1064。

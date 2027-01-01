@@ -21,7 +21,7 @@ class V1055ContractTest {
     @Test
     fun sixSkinsWithLegacyMigration() {
         assertEquals(
-            listOf("vinyl", "klein", "burgundy", "mint", "coral", "aurora"),
+            listOf("neon", "green", "red", "blue", "pink", "obsidian", "violet", "ice"),
             Skin.OPTIONS.map { it.id },
         )
         assertEquals(
@@ -29,13 +29,13 @@ class V1055ContractTest {
             Skin.OPTIONS.map { it.name },
         )
         // 旧皮肤迁移到气质最接近的新款，不重置到默认
-        assertEquals("mint", Skin.migrate("teal"))
-        assertEquals("klein", Skin.migrate("blue"))
-        assertEquals("aurora", Skin.migrate("indigo"))
-        assertEquals("burgundy", Skin.migrate("rose"))
-        assertEquals("vinyl", Skin.migrate("amber"))
-        assertEquals("vinyl", Skin.migrate(null))
-        assertEquals("coral", Skin.migrate("coral"))
+        assertEquals("green", Skin.migrate("teal"))
+        assertEquals("blue", Skin.migrate("klein"))
+        assertEquals("violet", Skin.migrate("aurora"))
+        assertEquals("red", Skin.migrate("burgundy"))
+        assertEquals("neon", Skin.migrate("vinyl"))
+        assertEquals("neon", Skin.migrate(null))
+        assertEquals("pink", Skin.migrate("coral"))
     }
 
     @Test
@@ -43,7 +43,7 @@ class V1055ContractTest {
         for (p in listOf("res/values/colors.xml", "res/values-notnight/colors.xml")) {
             val xml = read(p)
             assertTrue("$p 含新皮肤色阶块", xml.contains("GUSI_SKINS_V1045_BEGIN"))
-            for (skin in listOf("vinyl", "klein", "burgundy", "mint", "coral", "aurora")) {
+            for (skin in listOf("neon", "green", "red", "blue", "pink", "obsidian", "violet", "ice")) {
                 for (role in listOf("accent", "accent2", "on_accent", "soft", "row", "hero",
                         "liquid_a", "liquid_b", "liquid_c")) {
                     assertTrue("$p 缺少 skin_${skin}_$role", xml.contains("skin_${skin}_$role"))
@@ -104,7 +104,7 @@ class V1055ContractTest {
     fun versionIncrementedTo1045() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.45（code 46）",
-            gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.50\""))
+            gradle.contains("versionCode = 54") && gradle.contains("versionName = \"1.0.50\""))
         assertTrue("关于弹窗同步 1.0.45",
             read("java/com/gusi/music/local/ui/SettingsFragment.kt")
                 .contains(".setMessage(\"古四音乐 v1.0.51\")"))

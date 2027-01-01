@@ -37,7 +37,7 @@ class V1057ContractTest {
         assertTrue("面板三段 stagger 入场与减少动效静止",
             css.contains("@keyframes lf-panel-in") && css.contains("animation-delay: 45ms") &&
                 css.contains("animation-delay: 83ms"))
-        assertTrue("Service Worker 缓存递增至 gusi-v39", root("ui/app/sw.js").contains("gusi-v39"))
+        assertTrue("Service Worker 缓存递增至 gusi-v40", root("ui/app/sw.js").contains("gusi-v40"))
     }
 
     @Test
@@ -71,7 +71,7 @@ class V1057ContractTest {
     @Test
     fun versionsBumped() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
-        assertTrue(gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.50\""))
+        assertTrue(gradle.contains("versionCode = 54") && gradle.contains("versionName = \"1.0.50\""))
         assertFalse("网页不再残留 lf-card 结构", root("ui/app/index.html").contains("lf-card"))
     }
 }

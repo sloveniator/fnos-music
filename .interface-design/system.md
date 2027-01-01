@@ -2,9 +2,9 @@
 
 ## Direction
 Personality: Boldness & Clarity + Warmth（深夜唱片店的编辑感）
-Foundation: 暖基调。浅色=暖纸，深色=近黑暖炭；配色轴为既有 6 款皮肤
-  （vinyl 默认/klein/burgundy/mint/coral/aurora，OKLCh 派生，见 android-native/DESIGN.md 第1章），
-  本轮升级改排版/材质/节奏轴，不推翻皮肤。
+Foundation: 冷科技基调（第八轮起）。浅色=冷雾蓝灰 #EEF3F8，深色=深空蓝黑 #070B14；
+  配色轴为 8 款霓虹系皮肤（neon 默认/绿/红/蓝/粉/暗黑/紫外/冰银，OKLCh 派生，
+  见 android-native/DESIGN.md 第13章）；排版/材质/节奏轴延续深夜唱片店编辑排版。
 Depth: 表面明度阶梯 + 半透明描边（rgba 白/黑 .06–.14）+ 大半径柔影；控件玻璃材质与内容层区分。
 Reference: Spotify（深色封面驱动、内容即界面）+ Apple Music（留白层级、控件克制）
   + Suno（近黑聆听室）；借 token 纪律与层级，不冒用品牌标识/字体。
@@ -40,3 +40,8 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
   依据源：Awesome Design MD（Spotify/Suno/Apple Music 对比）、Hallmark 去 AI 味、
   Taste 首句、interface-design 决定记录；偏离：Hallmark reduced-motion Floor 让位于
   用户「省电动画常开」（权重规则：用户偏好最高），无障碍显式请求除外。
+- 2027-01-01 第八轮：用户否决默认金色，皮肤体系换 8 款霓虹系（neon 默认，绿/红/蓝/粉
+  必备 + 暗黑/紫外/冰银各有辉光与辅色特色），旧 6 款 id 迁移映射，金色 hex 清零；
+  迷你与全屏波形进度统一为同源柱状波形+霓虹双色渐变辉光+呼吸（Android WaveSeekBar）；
+  补齐启动图标五密度。理由：用户原话「不要这个金色，以现代科技的霓虹色为主要色调」；
+  依据源：Chroma 配色、Hallmark 自审、用户偏好最高；偏离既有：推翻第七轮皮肤与暖纸表面决定。

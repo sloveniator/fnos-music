@@ -129,9 +129,8 @@
             <!-- ① 进度行：SeekBar 全宽，时长平时隐藏不占位，拖动时两端浮现（v1.0.48）；拖动读数等宽 -->
             <FrameLayout android:id="@+id/player_seek_row"
                 android:layout_width="match_parent" android:layout_height="wrap_content">
-                <SeekBar android:id="@+id/player_seek" android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:progressTint="?attr/gusiAccent" android:thumbTint="?attr/gusiAccent"
+                <com.gusi.music.local.ui.WaveSeekBar android:id="@+id/player_seek" android:layout_width="match_parent"
+                    android:layout_height="30dp" android:thumb="@android:color/transparent" android:progressDrawable="@android:color/transparent"
                     android:contentDescription="播放进度" />
                 <TextView android:id="@+id/player_cur" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:layout_gravity="start|center_vertical"

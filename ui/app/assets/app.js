@@ -18,37 +18,39 @@
   const BASE = location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '')
   let token = localStorage.getItem('gusi-web-token') || ''
 
-  // 皮肤（v1.0.55）：6 款与 Android 端同步（黑胶暖金/克莱因蓝/勃艮第/薄荷苏打/落日珊瑚/极光紫绿），
+  // 皮肤（v1.0.55）：8 款霓虹系与 Android 端同步（霓虹电光默认/霓虹绿/霓虹红/电光蓝/霓虹粉/暗黑曜石/紫外线/极光冰银），
   // 色值以 palette.json 为准；仅覆盖品牌主色系，浅/深色仍由 prefers-color-scheme 自动决定。
   // swatch = 浅色 accent，liquid = liquid_a/accent/liquid_c 三色（与 Android 设置页色卡一致）。
   const SKINS = [
-    { id: 'vinyl', name: '黑胶暖金', swatch: '#8A5A00', dot: '#E8A683', liquid: ['#E8A683', '#8A5A00', '#E9CCA2'] },
-    { id: 'klein', name: '克莱因蓝', swatch: '#002FA7', dot: '#1ED1CE', liquid: ['#1ED1CE', '#002FA7', '#9B8BFA'] },
-    { id: 'burgundy', name: '勃艮第', swatch: '#6E1423', dot: '#F09BB0', liquid: ['#F09BB0', '#6E1423', '#F8C5A4'] },
-    { id: 'mint', name: '薄荷苏打', swatch: '#157665', dot: '#5DC9DF', liquid: ['#5DC9DF', '#157665', '#99E1D9'] },
-    { id: 'coral', name: '落日珊瑚', swatch: '#B63506', dot: '#FD93A7', liquid: ['#FD93A7', '#B63506', '#FFBFB5'] },
-    { id: 'aurora', name: '极光紫绿', swatch: '#6B3AE7', dot: '#59D754', liquid: ['#59D754', '#6B3AE7', '#35EFD9'] },
+    { id: 'neon', name: '霓虹电光', swatch: '#116D8B', dot: '#86BCF5', liquid: ['#86BCF5', '#116D8B', '#CECAFD'] },
+    { id: 'green', name: '霓虹绿', swatch: '#10733B', dot: '#A9C55E', liquid: ['#A9C55E', '#10733B', '#EBCE88'] },
+    { id: 'red', name: '霓虹红', swatch: '#C11829', dot: '#FD9C5D', liquid: ['#FD9C5D', '#C11829', '#FEC673'] },
+    { id: 'blue', name: '电光蓝', swatch: '#0057E7', dot: '#05CEE6', liquid: ['#05CEE6', '#0057E7', '#A8D7FE'] },
+    { id: 'pink', name: '霓虹粉', swatch: '#BB1367', dot: '#EB8CFE', liquid: ['#EB8CFE', '#BB1367', '#CDCBFD'] },
+    { id: 'obsidian', name: '暗黑曜石', swatch: '#454B57', dot: '#AFB8C3', liquid: ['#AFB8C3', '#454B57', '#CAD2D9'] },
+    { id: 'violet', name: '紫外线', swatch: '#7625F0', dot: '#27CDE7', liquid: ['#27CDE7', '#7625F0', '#2DF2C5'] },
+    { id: 'ice', name: '极光冰银', swatch: '#37688E', dot: '#82C4CE', liquid: ['#82C4CE', '#37688E', '#AEDCD5'] },
   ]
-  // 默认款与 Android 对齐为黑胶暖金 vinyl：无 data-skin 属性即 vinyl（三入口统一，CSS :root 即默认款）。
-  const DEFAULT_SKIN = 'vinyl'
+  // 默认款与 Android 对齐为霓虹电光 neon：无 data-skin 属性即 neon（三入口统一，CSS :root 即默认款）。
+  const DEFAULT_SKIN = 'neon'
   // 旧 5 款 id 迁移（与 Android Skin.kt LEGACY 一致）：已选旧皮肤映射到气质最接近的新款，不重置。
-  const LEGACY_SKINS = { teal: 'mint', blue: 'klein', indigo: 'aurora', rose: 'burgundy', amber: 'vinyl' }
+  const LEGACY_SKINS = { vinyl: 'neon', klein: 'blue', burgundy: 'red', mint: 'green', coral: 'pink', aurora: 'violet', teal: 'green', blue: 'blue', indigo: 'violet', rose: 'red', amber: 'neon' }
   const SKIN_MIGRATED = 'gusi_skin_default_v2'
   const readStoredSkin = () => {
     const raw = localStorage.getItem('gusi_skin')
     let id = SKINS.some(s => s.id === raw) ? raw : (LEGACY_SKINS[raw] || '')
     if (!localStorage.getItem(SKIN_MIGRATED)) {
       // v1.0.44 一次性迁移的延续：从未跑过 v2 且存有旧默认 teal 的用户（无法区分是否主动选择）
-      // 按旧逻辑本应落到谷歌蓝，现落到其继任款克莱因蓝，保持观感连续；
-      // 全新用户（无存值）落默认 vinyl，其余已选旧款按 LEGACY_SKINS 映射。
+      // 按旧逻辑本应落到谷歌蓝，现落到其继任款电光蓝，保持观感连续；
+      // 全新用户（无存值）落默认 neon，其余已选旧款按 LEGACY_SKINS 映射。
       localStorage.setItem(SKIN_MIGRATED, '1')
-      if (raw === 'teal') id = 'klein'
+      if (raw === 'teal') id = 'blue'
     }
     return id || DEFAULT_SKIN
   }
   const applySkin = (id) => {
     const valid = SKINS.some(s => s.id === id) ? id : (LEGACY_SKINS[id] || DEFAULT_SKIN)
-    if (valid === 'vinyl') delete document.documentElement.dataset.skin
+    if (valid === 'neon') delete document.documentElement.dataset.skin
     else document.documentElement.dataset.skin = valid
     localStorage.setItem('gusi_skin', valid)
     // v1.0.50：皮肤切换后让 chroma 重新从 --accent 派生极光/玻璃令牌
@@ -69,7 +71,7 @@
   function syncLfSkins() {
     const box = document.getElementById('lf-skins')
     if (!box) return
-    const cur = document.documentElement.dataset.skin || 'vinyl'
+    const cur = document.documentElement.dataset.skin || 'neon'
     box.querySelectorAll('.lf-skin').forEach((b) => {
       const on = b.dataset.skin === cur
       b.classList.toggle('on', on)

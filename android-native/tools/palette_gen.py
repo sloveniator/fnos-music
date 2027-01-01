@@ -8,16 +8,19 @@ import json, math, sys
 
 # id, 名称, 基色, accent2 色相偏移(度), liquid 色相偏移(a,b,c), 气质
 SKINS = [
-    ("vinyl",    "黑胶暖金", "#8A5A00", -18, (-24, 14, 4),   "经典: 黑胶唱片+暖金唱针, 默认款"),
-    ("klein",    "克莱因蓝", "#002FA7", -55, (-70, 25, -30),  "大胆: Yves Klein 纯蓝, 国际克莱因蓝"),
-    ("burgundy", "勃艮第",   "#6E1423", -18, (-14, 22, 36),  "经典: 酒红丝绒, 爵士酒吧"),
-    ("mint",     "薄荷苏打", "#00A88F",  42, (36, -30, 10),  "新意: 薄荷汽水清爽汽泡感"),
-    ("coral",    "落日珊瑚", "#E4572E", -34, (-28, 30, -8),  "大胆: 熔岩落日, 橙红渐变"),
-    ("aurora",   "极光紫绿", "#6C3CE9", -145, (-145, -60, -105), "新意: 极光紫主色+极光绿副色双色相"),
+    # id, 名称, 基色, accent2偏移, liquid偏移(a,b,c), 风格定位, 辉光强度(0-1), 波形渐变角
+    ("neon",     "霓虹电光", "#0090B8", 118, (24, 118, 62),  "默认: 现代科技霓虹, 电光青->紫品红双色辉光, 深底发光/浅色收敛深青紫", 1.0, 90),
+    ("green",    "霓虹绿",   "#00994D", -38, (-30, 28, -64), "终端矩阵绿: 荧光绿+青柠辅色, 冷底高辉光, 波形左亮右深", 0.9, 90),
+    ("red",      "霓虹红",   "#D90429", 34,  (28, -24, 52),  "警戒霓虹红: 红->橙品红, 暖黑底, 辉光最强", 1.0, 90),
+    ("blue",     "电光蓝",   "#0057E7", -42, (-52, 30, -18), "深空电光蓝: 蓝->青, 冷静科技, 中辉光", 0.75, 90),
+    ("pink",     "霓虹粉",   "#E6007E", -46, (-38, 24, -72), "赛博粉: 粉->紫, 甜酷夜店, 高辉光", 0.95, 90),
+    ("obsidian", "暗黑曜石", "#454B57", -18, (-12, 10, -26), "黑暗专用: 近黑+银白微光, 低彩度零喧哗, 浅色系统强制深舞台", 0.25, 90),
+    ("violet",   "紫外线",   "#7B2FF7", -72, (-80, 36, -120),"紫外光谱: 紫->蓝绿异色辅, 神秘实验室, 中高辉光", 0.85, 90),
+    ("ice",      "极光冰银", "#4E7FA6", -30, (-36, 18, -58), "冰银极光: 银蓝低饱和+冰青, 清冷克制弱辉光", 0.45, 90),
 ]
-BG = {"light": "#F2F2F7", "dark": "#101214"}
-CARD = {"light": "#FFFFFF", "dark": "#1C1F24"}
-TEXT = {"light": "#1C1C1E", "dark": "#F2F4F7"}
+BG = {"light": "#EEF3F8", "dark": "#070B14"}
+CARD = {"light": "#FFFFFF", "dark": "#0D1420"}
+TEXT = {"light": "#0B1220", "dark": "#EDF4FF"}
 
 def srgb_lin(c):
     x = c / 255.0
@@ -63,7 +66,7 @@ def contrast(h1, h2):
     l1, l2 = luminance(h1), luminance(h2)
     return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
 
-def adjust(L, C, H, mode, targets, floor=4.8):
+def adjust(L, C, H, mode, targets, floor=5.1):
     """调明度到达标: 浅色压暗, 深色提亮。返回 (hex, 最终L, 调整量)。"""
     start = L
     for _ in range(80):
@@ -76,14 +79,14 @@ def adjust(L, C, H, mode, targets, floor=4.8):
     return oklch_hex(L, C, H), L, round(L - start, 3)
 
 def derive(skin, mode):
-    sid, name, base, shift2, liq_shifts, _ = skin
+    sid, name, base, shift2, liq_shifts = skin[0], skin[1], skin[2], skin[3], skin[4]
     L0, a0, b0 = rgb_oklab(*hex_rgb(base))
     C0 = math.hypot(a0, b0); H0 = math.degrees(math.atan2(b0, a0))
     adj = {}
     # accent: 对 bg 与 card 均 >=4.8 (正文级), 起点浅色压至 <=0.52 / 深色提至 >=0.72
     start = min(L0, 0.52) if mode == "light" else max(L0, 0.68)
     accent, La, adj["accent"] = adjust(start, C0, H0, mode, [BG[mode], CARD[mode]])
-    accent2, _, adj["accent2"] = adjust(start, C0*0.92, H0+shift2, mode, [BG[mode], CARD[mode]])
+    accent2, _, adj["accent2"] = adjust(start, min(C0*1.3, 0.24), H0+shift2, mode, [BG[mode], CARD[mode]])
     # on_accent: 白/深墨取高对比者; 若 <4.5 再调 accent 明度
     for _ in range(40):
         ink = "#FFFFFFFF" if contrast(accent, "#FFFFFF") >= contrast(accent, "#14100A") else "#FF14100A"
@@ -124,7 +127,7 @@ def derive(skin, mode):
 def main():
     out = {}
     for skin in SKINS:
-        out[skin[0]] = {"name": skin[1], "base": skin[2], "desc": skin[5],
+        out[skin[0]] = {"name": skin[1], "base": skin[2], "desc": skin[5], "glow": skin[6], "wave_angle": skin[7],
                         "light": derive(skin, "light"), "dark": derive(skin, "dark")}
     fails = []
     for sid, s in out.items():

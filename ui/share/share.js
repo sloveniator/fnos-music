@@ -2,14 +2,14 @@
    CSP: script-src 'self' —— 不允许内联脚本/内联事件，一律 addEventListener */
 (function () {
   'use strict';
-  // 皮肤（v1.0.55）：6 款与 Android/消费者端同步，共享 localStorage gusi_skin，浅/深色仍由系统自动切换。
-  // 默认黑胶暖金 vinyl 无 data-skin；旧 5 款 id 按迁移映射转换并写回，不重置用户选择。
+  // 皮肤（v1.0.55）：8 款霓虹系与 Android/消费者端同步，共享 localStorage gusi_skin，浅/深色仍由系统自动切换。
+  // 默认霓虹电光 neon 无 data-skin；旧 5 款 id 按迁移映射转换并写回，不重置用户选择。
   (function () {
-    var LEGACY_SKINS = { teal: 'mint', blue: 'klein', indigo: 'aurora', rose: 'burgundy', amber: 'vinyl' };
+    var LEGACY_SKINS = { vinyl: 'neon', klein: 'blue', burgundy: 'red', mint: 'green', coral: 'pink', aurora: 'violet', teal: 'green', blue: 'blue', indigo: 'violet', rose: 'red', amber: 'neon' };
     var raw = localStorage.getItem('gusi_skin');
     var s = LEGACY_SKINS[raw] || raw;
     if (s !== raw) localStorage.setItem('gusi_skin', s);
-    if (['klein', 'burgundy', 'mint', 'coral', 'aurora'].indexOf(s) >= 0) document.documentElement.dataset.skin = s;
+    if (['green', 'red', 'blue', 'pink', 'obsidian', 'violet', 'ice'].indexOf(s) >= 0) document.documentElement.dataset.skin = s;
   })();
   var root = document.getElementById('s-root');
   if (!root) return;

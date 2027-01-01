@@ -537,7 +537,7 @@ class SettingsFragment : Fragment(), Refreshable {
         actionRow(about, R.drawable.ic_set_info, "关于") {
             AlertDialog.Builder(requireContext())
                 .setTitle("关于")
-                .setMessage("古四音乐 v1.0.52")
+                .setMessage("古四音乐 v1.0.53")
                 .setPositiveButton("确定", null)
                 .show()
         }

@@ -29,7 +29,7 @@ class V1030ContractTest {
                 assertTrue("$path 缺少间距/排版/表面令牌 $token", css.contains(token))
             }
             assertTrue("$path 保留浅/深色自动切换", css.contains("@media (prefers-color-scheme: dark)"))
-            for (skin in listOf("klein", "burgundy", "mint", "coral", "aurora")) {
+            for (skin in listOf("green", "red", "blue", "pink", "obsidian", "violet", "ice")) {
                 assertTrue("$path 缺少皮肤 $skin", css.contains("[data-skin=\"$skin\"]"))
             }
         }
@@ -45,9 +45,9 @@ class V1030ContractTest {
         val js = web("ui/app/assets/app.js")
         assertTrue("设置页提供皮肤选择", js.contains("外观与皮肤") && js.contains("skin-swatches"))
         assertTrue("皮肤持久化键统一", js.contains("localStorage.setItem('gusi_skin', valid)"))
-        assertTrue("六套皮肤可选（v1.0.55 与 Android 同步）", js.contains("id: 'vinyl'") && js.contains("id: 'klein'") &&
-            js.contains("id: 'burgundy'") && js.contains("id: 'mint'") && js.contains("id: 'coral'") &&
-            js.contains("id: 'aurora'"))
+        assertTrue("八套霓虹皮肤可选（v1.0.63 与 Android 同步）", js.contains("id: 'neon'") && js.contains("id: 'green'") &&
+            js.contains("id: 'red'") && js.contains("id: 'blue'") && js.contains("id: 'pink'") &&
+            js.contains("id: 'obsidian'") && js.contains("id: 'violet'") && js.contains("id: 'ice'"))
         assertTrue("管理后台同步皮肤", web("ui/dist/assets/admin.js").contains("localStorage.getItem('gusi_skin')"))
         assertTrue("分享页同步皮肤", web("ui/share/share.js").contains("localStorage.getItem('gusi_skin')"))
     }
@@ -99,7 +99,7 @@ class V1030ContractTest {
     fun versionIncrementedTo1030() {
         val gradle = File("build.gradle.kts").readText(Charsets.UTF_8)
         assertTrue("版本号递增至 1.0.42（code 40）",
-            gradle.contains("versionCode = 53") && gradle.contains("versionName = \"1.0.50\""))
+            gradle.contains("versionCode = 54") && gradle.contains("versionName = \"1.0.50\""))
         assertTrue("关于弹窗同步 1.0.42",
             read("java/com/gusi/music/local/ui/SettingsFragment.kt").contains(".setMessage(\"古四音乐 v1.0.51\")"))
         assertTrue("发布脚本同步 1.0.42",

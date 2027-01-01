@@ -29,14 +29,14 @@ class V1053ContractTest {
 
     @Test
     fun fiveSkinsContract() {
-        // v1.0.55 更新：皮肤同步为与 Android 一致的 6 款（vinyl 默认无 data-skin）
+        // v1.0.55 更新：皮肤同步为与 Android 一致的 8 款霓虹系（neon 默认无 data-skin）
         val css = root("ui/app/assets/app.css")
         val app = root("ui/app/assets/app.js")
         val glass = root("ui/app/assets/glass.js")
         assertTrue("6 套皮肤各有独立辅助色 --skin-aux 与氛围色 --skin-amb",
-            css.contains(":root[data-skin=\"klein\"]") && css.contains("--skin-aux") && css.contains("--skin-amb") &&
-                css.contains(":root[data-skin=\"burgundy\"]") && css.contains(":root[data-skin=\"mint\"]") &&
-                css.contains(":root[data-skin=\"coral\"]") && css.contains(":root[data-skin=\"aurora\"]") &&
+            css.contains(":root[data-skin=\"blue\"]") && css.contains("--skin-aux") && css.contains("--skin-amb") &&
+                css.contains(":root[data-skin=\"red\"]") && css.contains(":root[data-skin=\"green\"]") &&
+                css.contains(":root[data-skin=\"pink\"]") && css.contains(":root[data-skin=\"obsidian\"]") &&
                 css.contains("--skin-amb-glow"))
         assertTrue("辅助色与氛围色为静态令牌（liquid_b/hero），glass 不再内联覆盖",
             css.contains("--skin-aux: #B99B51") && glass.contains("var aux = global.chroma.oklch") &&
@@ -51,7 +51,7 @@ class V1053ContractTest {
     @Test
     fun cacheVersionPreservedContract() {
         val sw = root("ui/app/sw.js")
-        assertTrue("缓存版本递增至 gusi-v39（v1.0.55 皮肤同步）", sw.contains("gusi-v39"))
+        assertTrue("缓存版本递增至 gusi-v40（v1.0.55 皮肤同步）", sw.contains("gusi-v40"))
         assertTrue("存在全屏播放页验收脚本", File("../../tools/preview-v1051.mjs").exists())
     }
 }
