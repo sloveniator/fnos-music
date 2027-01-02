@@ -187,7 +187,9 @@ const fetchProfile = async (s: SodaQrSession): Promise<SodaQrProfile> => {
   })
   const user = body.data?.my_info
   if (!valid(user?.id) || user.id === '0') throw new Error('未取到账号信息')
-  const avatar = user.medium_avatar_url || user.avatar_url || user.thumb_avatar_url
+  const avatarRaw = user.larger_avatar_url || user.medium_avatar_url || user.avatar_url || user.thumb_avatar_url
+  const avatar = typeof avatarRaw === 'string' ? avatarRaw
+    : Array.isArray(avatarRaw?.urls) && avatarRaw.uri ? String(avatarRaw.urls[0]).replace(/\/?$/, '/') + avatarRaw.uri : ''
   return {
     id: String(user.id),
     nickname: typeof user.nickname === 'string' ? user.nickname : '',

@@ -440,3 +440,10 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
 - 汽水扫码登录：车机开放平台 OAuth 抖音扫一扫授权（get_qrcode/check_qrcode），
   二维码带 aweme://authorizedy 深链，安卓同机点按跳抖音授权；会话票据持久化
   data/soda-qr-session.json（0600）自动 refresh，Cookie 粘贴保留兜底。
+
+## 第五十一轮（v1.0.107 / SW gusi-v84，Android 1.0.92 code93）
+- 汽水扫码 UX 状态机：待扫→已扫待确认→授权中→成功（账号头像昵称+toast+自动关闭）/失败原因重试；
+  Cookie 兜底默认折叠、点按钮展开，校验并保存只属兜底区；已登录弹窗显账号卡+退出/重新扫码，
+  入口按钮绿点+昵称。头像字段对象型解析修复。
+- 登录态验场景流：平台票据 me/info 通，无场景歌流端点；FM 同名 discover radio 走
+  feed/radio/tracks 真电台流优先，其余场景歌单池。

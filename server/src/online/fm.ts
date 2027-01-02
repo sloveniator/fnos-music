@@ -41,7 +41,7 @@
 // ---------------------------------------------------------------------------
 
 import type { OnlineItem, OnlineSearchResult, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
-import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists } from './soda'
+import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists, sodaDiscoverRadios, sodaRadioTracks } from './soda'
 
 export interface FmChannel {
   /** 稳定标识：汽水 sub_queue_type（如 scene_mode_emo） */
@@ -303,6 +303,9 @@ interface Pool {
   /** discover/mix 候选是否已拉取（拉过一次不再重复，失败也不重试） */
   mixSearched: boolean
   mixCursor: number
+  /** 同名汽水 radio 真电台流（第五十一轮）：radioId 空=未匹配/未查 */
+  radioId: string
+  radioSearched: boolean
   building: boolean
   at: number
 }
@@ -403,6 +406,27 @@ const expand = async (p: Pool): Promise<number> => {
     }
   }
 
+  // ⓪½ 同名 radio 真电台流优先（第五十一轮登录态实测：平台无场景歌流端点，
+  // discover radio + feed/radio/tracks 是唯一真电台流；频道名与 radio 名互含即匹配）
+  if (!isTab && !p.radioSearched) {
+    p.radioSearched = true
+    try {
+      const norm = (s: string) => s.replace(/[\s·・\-—_]/g, '').toLowerCase()
+      const cn = norm(ch.name)
+      const radios = await sodaDiscoverRadios()
+      const hit = radios.find((r) => { const rn = norm(r.name); return rn && (rn === cn || rn.includes(cn) || cn.includes(rn)) })
+      if (hit) p.radioId = hit.id
+    } catch { /* radio 目录失效走场景歌单池 */ }
+  }
+  if (p.radioId) {
+    try {
+      const page = await sodaRadioTracks(p.radioId, 30)
+      const n = addItems(p, page.list)
+      if (n > 0) return n
+      p.radioId = '' // 真流枯竭/重复，落回场景歌单池
+    } catch { p.radioId = '' }
+  }
+
   // ① 场景歌单候选（第四十八轮汽水场景歌单对接）：discover/mix 汽水精选歌单多轮拉取
   //    + 配方词全量搜汽水歌单，按标题与场景相关性打分排序。旧版只搜频道名、按曲目数
   //    排序，拿到名字沾边的用户小歌单，与汽水场景内容无关。
@@ -473,7 +497,7 @@ const expand = async (p: Pool): Promise<number> => {
 
 const canExpand = (p: Pool): boolean =>
   p.items.length < POOL_MAX &&
-  (!p.plSearched || p.plCursor < p.playlists.length || p.kwCursor < keywordsOf(p.ch).length ||
+  (!p.radioSearched || !!p.radioId || !p.plSearched || p.plCursor < p.playlists.length || p.kwCursor < keywordsOf(p.ch).length ||
     (isFmTab(p.ch.key) && (!p.mixSearched || p.mixCursor < p.mixPlaylists.length)))
 
 /** 建池 / 复用缓存；返回可用池 */
@@ -485,7 +509,7 @@ const ensurePool = async (ch: FmChannel, want: number, src: ContentSource): Prom
   if (cur && Date.now() - cur.at < POOL_TTL) {
     p = cur
   } else {
-    p = { ch, items: [], ids: new Set(), playlists: [], plSearched: false, plCursor: 0, kwCursor: 0, mixPlaylists: [], mixSearched: false, mixCursor: 0, src, building: false, at: Date.now() }
+    p = { ch, items: [], ids: new Set(), playlists: [], plSearched: false, plCursor: 0, kwCursor: 0, mixPlaylists: [], mixSearched: false, mixCursor: 0, radioId: '', radioSearched: false, src, building: false, at: Date.now() }
     pools.set(key, p)
   }
   if (p.items.length >= Math.max(want, POOL_TARGET)) return p

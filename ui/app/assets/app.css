@@ -592,6 +592,22 @@ h2.page { font-size: 24px; font-weight: 750; letter-spacing: .3px; margin-bottom
 .soda-form textarea:focus { outline: none; border-color: var(--accent); }
 /* 在线音乐页「汽水登录」入口 chip：与音源 chip 同排，虚线边框区分「动作」与「切换」 */
 .chip.soda-login { border-style: dashed; border-color: var(--accent); color: var(--accent); margin-left: 6px; }
+.chip.soda-login.logged { border-style: solid; }
+.chip.soda-login .soda-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--ok,#2e9e5b); margin-right:5px; vertical-align:1px; }
+.soda-account { display:flex; align-items:center; gap:12px; padding:12px 14px; margin:0 0 12px; border-radius:14px; background:var(--glass-strong); border:1px solid var(--line-soft); }
+.soda-account img { border-radius:50%; object-fit:cover; }
+.soda-account-text { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+.soda-account-text strong { font-size:15px; }
+.soda-account-text span { font-size:12px; color:var(--muted); }
+.soda-check { width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--ok,#2e9e5b); color:#fff; font-weight:700; }
+.soda-qr-wrap { position:relative; line-height:0; }
+.soda-qr-overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:rgba(255,255,255,.82); color:#17301f; font-size:15px; font-weight:700; line-height:1.4; padding:12px; }
+.soda-qr-state { font-size:14px; font-weight:600; margin:2px 0 0; }
+.soda-qr-state.ok { color:var(--ok,#2e9e5b); }
+.soda-qr-state.bad { color:var(--danger); }
+.soda-cookie-toggle { display:block; margin:4px auto 0; background:none; border:none; color:var(--muted); font-size:13px; cursor:pointer; padding:8px 14px; }
+.soda-cookie-toggle:hover { color:var(--accent); }
+.soda-form { margin-top:8px; }
 
 /* ---------- 移动端 ---------- */
 .topbar { display: none; position: sticky; top: 0; z-index: 35; align-items: center; gap: 12px;

@@ -3211,9 +3211,11 @@
     onlChips.appendChild(c)
     if (enabled.some(s => s.id === 'soda')) {
       const login = el('button', 'chip soda-login', '汽水账号')
-      login.title = '粘贴汽水 Cookie，登录后可听 VIP / 加密流曲目（账号入口，非内容分区）'
+      login.id = 'soda-entry'
+      login.title = '汽水音乐登录（扫码优先，Cookie 兜底）'
       login.onclick = () => sodaDialog()
       onlChips.appendChild(login)
+      paintSodaEntry()
     }
   }
   const renderTabs = () => {
@@ -3418,95 +3420,178 @@
     btn.onclick = run
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') run() })
   }
+  // 入口按钮已登录态：绿点 + 昵称，未登录显示「汽水账号」
+  const paintSodaEntry = async () => {
+    const btn = $('#soda-entry')
+    if (!btn) return
+    try {
+      const st = await api('/api/online/soda-auth')
+      const pf = st && st.qr && st.qr.loggedIn ? st.qr.profile : null
+      const nick = (pf && pf.nickname) || (st && st.verified && st.verified.ok && st.verified.nickname) || ''
+      if (pf || nick) {
+        btn.classList.add('logged')
+        btn.innerHTML = ''
+        btn.appendChild(el('span', 'soda-dot'))
+        btn.appendChild(document.createTextNode('汽水' + (nick ? ' · ' + nick : '已登录')))
+      } else {
+        btn.classList.remove('logged')
+        btn.textContent = '汽水账号'
+      }
+    } catch { /* 状态读取失败保持默认文案 */ }
+  }
   // ---- 汽水音乐登录（抖音扫码优先，Cookie 粘贴兜底）----
   // 状态行只读服务端状态，不回显 Cookie 原文。
   const sodaDialog = () => {
     const box = $('#soda-dialog')
     if (!box) return
     const status = $('#soda-status'), msg = $('#soda-msg')
-    const cookie = $('#soda-cookie'), saveBtn = $('#soda-save'), clearBtn = $('#soda-clear'), cancelBtn = $('#soda-cancel')
+    const account = $('#soda-account'), avatar = $('#soda-avatar')
+    const nickname = $('#soda-nickname'), accountState = $('#soda-account-state')
+    const cookieForm = $('#soda-cookie-form'), cookieToggle = $('#soda-cookie-toggle')
+    const cookie = $('#soda-cookie'), saveBtn = $('#soda-save')
+    const clearBtn = $('#soda-clear'), cancelBtn = $('#soda-cancel'), rescanBtn = $('#soda-rescan')
+    const qrBox = $('#soda-qr'), qrImg = $('#soda-qr-img'), qrHint = $('#soda-qr-hint')
+    const qrState = $('#soda-qr-state'), qrOverlay = $('#soda-qr-overlay')
+    const qrDeep = $('#soda-qr-deep'), qrRefresh = $('#soda-qr-refresh')
     msg.hidden = true
     cookie.value = ''
-    saveBtn.disabled = false; saveBtn.textContent = '校验并保存'
-    clearBtn.disabled = false
+    cookieForm.hidden = true
+    cookieToggle.hidden = false
+    cookieToggle.textContent = 'Cookie 兜底'
+    saveBtn.disabled = false; saveBtn.textContent = '校验并保存 Cookie'
+    account.hidden = true
+    clearBtn.hidden = true; rescanBtn.hidden = true
+    qrBox.hidden = false
     box.hidden = false
-    const paintStatus = (st) => {
+    let qrTimer = null, closeTimer = null, closed = false
+    const stopQr = () => { if (qrTimer) { clearInterval(qrTimer); qrTimer = null } }
+    const close = () => {
+      closed = true; stopQr()
+      if (closeTimer) { clearTimeout(closeTimer); closeTimer = null }
+      box.hidden = true
+      saveBtn.onclick = clearBtn.onclick = cancelBtn.onclick = qrRefresh.onclick = cookieToggle.onclick = rescanBtn.onclick = null
+      paintSodaEntry()
+    }
+    cancelBtn.onclick = close
+    cookieToggle.onclick = () => {
+      cookieForm.hidden = !cookieForm.hidden
+      cookieToggle.textContent = cookieForm.hidden ? 'Cookie 兜底' : '收起 Cookie 兜底'
+      if (!cookieForm.hidden) cookie.focus()
+    }
+    // 状态机：waiting 待扫 → scanned 已扫待确认 → authorizing 授权中 → success/failed
+    const setState = (state, text) => {
+      qrState.className = 'soda-qr-state' + (state === 'success' ? ' ok' : state === 'failed' ? ' bad' : '')
+      qrState.textContent = text
+      const overlay = { scanned: '已扫码\n请在抖音确认', authorizing: '授权中…', success: '✓ 登录成功', failed: '授权失败' }[state]
+      qrOverlay.hidden = !overlay
+      if (overlay) qrOverlay.textContent = overlay
+    }
+    const showAccount = (pf, via) => {
+      account.hidden = false
+      nickname.textContent = (pf && pf.nickname) || '汽水账号'
+      accountState.textContent = '已登录' + (via ? ' · ' + via : '') + (pf && pf.isVip ? ' · VIP' : '')
+      if (pf && pf.avatarUrl) { avatar.src = pf.avatarUrl; avatar.hidden = false } else avatar.hidden = true
+      clearBtn.hidden = false; rescanBtn.hidden = false
+    }
+    const onSuccess = (pf, via) => {
+      stopQr()
+      setState('success', '登录成功' + (pf && pf.nickname ? '：' + pf.nickname : '') + '，正在关闭…')
+      showAccount(pf, via)
+      status.className = 'soda-status ok'
+      status.textContent = '已登录，FM 与 VIP 曲目随账号走。'
+      toast('汽水登录成功' + (pf && pf.nickname ? '：' + pf.nickname : ''))
+      paintSodaEntry()
+      closeTimer = setTimeout(close, 1400)
+    }
+    const paintStatus = (st, autoStart) => {
       status.className = 'soda-status'
-      if (st && st.qr && st.qr.loggedIn) {
+      const pf = st && st.qr && st.qr.loggedIn ? st.qr.profile : null
+      const v = st && st.verified
+      if (pf || (v && v.ok)) {
+        // 已登录：只显账号卡 + 退出/重新扫码，不出码、不显 Cookie
+        stopQr()
+        qrBox.hidden = true
+        cookieToggle.hidden = true; cookieForm.hidden = true
+        showAccount(pf || { nickname: v.nickname, isVip: v.isVip }, pf ? '扫码登录' : 'Cookie 登录')
         status.classList.add('ok')
-        const pf = st.qr.profile || {}
-        status.textContent = '已扫码登录' + (pf.nickname ? '：' + pf.nickname : '') + (pf.isVip ? '（VIP）' : '')
+        status.textContent = '已登录，FM 与 VIP 曲目随账号走。'
         return
       }
-      if (!st || !st.saved) { status.textContent = '未登录：扫码授权后 FM 场景歌流随账号走，也可粘贴 Cookie 兜底。'; return }
-      const v = st.verified
-      if (v && v.ok) {
-        status.classList.add('ok')
-        status.textContent = '已登录' + (v.nickname ? '：' + v.nickname : '') + (v.isVip ? '（VIP' + (v.vipStage ? ' · ' + v.vipStage : '') + '）' : '')
-      } else if (v && v.ok === false) {
-        status.classList.add('bad')
-        status.textContent = '已保存，但最近一次校验失败：' + (v.error || '未知错误')
-      } else {
-        status.textContent = '已保存 Cookie（本次会话尚未重新校验）'
-      }
+      account.hidden = true; clearBtn.hidden = true; rescanBtn.hidden = true
+      qrBox.hidden = false; cookieToggle.hidden = false
+      status.textContent = v && v.ok === false
+        ? '上次 Cookie 校验失败：' + (v.error || '未知错误') + '，请扫码重新登录。'
+        : '扫码授权后自动登录并关闭，无需再点保存。'
+      if (autoStart) startQr()
     }
-    const loadStatus = async () => {
-      try { paintStatus(await api('/api/online/soda-auth')) } catch { status.textContent = '读取登录状态失败' }
-    }
-    loadStatus()
-    // 扫码：出码 → 1.5s 轮询 → confirmed 后刷新状态；深链供安卓同机跳抖音授权
-    const qrImg = $('#soda-qr-img'), qrHint = $('#soda-qr-hint'), qrDeep = $('#soda-qr-deep'), qrRefresh = $('#soda-qr-refresh')
-    let qrTimer = null
-    const stopQr = () => { if (qrTimer) { clearInterval(qrTimer); qrTimer = null } }
     const startQr = async () => {
       stopQr()
-      qrHint.textContent = '正在生成二维码…'
+      qrBox.hidden = false
+      setState('waiting', '正在生成二维码…')
       try {
         const d = await api('/api/online/soda-auth/qrcode', { method: 'POST', body: {} })
+        if (closed) return
         qrImg.src = d.qrcode; qrImg.hidden = false
         if (d.deepLink) { qrDeep.href = d.deepLink; qrDeep.hidden = false } else qrDeep.hidden = true
         const left = () => Math.max(0, Math.round((d.expireTime || 0) - Date.now() / 1000))
-        qrHint.textContent = '请在此弹窗内实时用抖音扫一扫授权（二维码约 5 分钟有效，剩余 ' + left() + ' 秒，过期自动刷新；截图里的码会过期）。'
+        let scanned = false
+        setState('waiting', '等待扫码（剩余 ' + left() + ' 秒）')
+        qrHint.textContent = '在此弹窗内用抖音扫一扫，确认后自动登录并关闭；截图里的码会过期。'
         qrTimer = setInterval(async () => {
-          if (left() <= 0) { startQr(); return }
-          if (!qrHint.textContent.startsWith('已扫码')) qrHint.textContent = '请在此弹窗内实时用抖音扫一扫授权（剩余 ' + left() + ' 秒，过期自动刷新；截图里的码会过期）。'
+          if (left() <= 0) { setState('waiting', '二维码已过期，正在刷新…'); startQr(); return }
+          if (!scanned) qrState.textContent = '等待扫码（剩余 ' + left() + ' 秒）'
           try {
             const r = await api('/api/online/soda-auth/qrcode/status', { method: 'POST', body: { token: d.token } })
-            if (r.status === 'scanned') qrHint.textContent = '已扫码，请在抖音里确认授权…'
-            else if (r.status === 'confirmed') { stopQr(); qrHint.textContent = '登录成功'; loadStatus(); toast('汽水扫码登录成功') }
-            else if (r.status === 'expired') { startQr() }
-            else if (r.status === 'refused') { stopQr(); qrHint.textContent = '已拒绝授权，可刷新重试' }
-          } catch (e) { stopQr(); qrHint.textContent = e.message }
+            if (closed) return
+            if (r.status === 'scanned' && !scanned) { scanned = true; setState('scanned', '已扫码，请在抖音里点确认授权') }
+            else if (r.status === 'confirmed') { setState('authorizing', '已确认，正在完成登录…'); onSuccess(r.profile, '扫码登录') }
+            else if (r.status === 'expired') { setState('waiting', '二维码已过期，正在刷新…'); startQr() }
+            else if (r.status === 'refused') { stopQr(); setState('failed', '已拒绝授权，点「刷新二维码」重试') }
+          } catch (e) {
+            stopQr()
+            setState('failed', '授权失败：' + e.message + '，点「刷新二维码」重试')
+          }
         }, 1500)
-      } catch (e) { qrHint.textContent = '二维码生成失败：' + e.message + '（可粘贴 Cookie 兜底）' }
+      } catch (e) {
+        setState('failed', '二维码生成失败：' + e.message + '（可展开下方 Cookie 兜底）')
+      }
     }
     qrRefresh.onclick = startQr
-    startQr()
-    const close = () => { stopQr(); box.hidden = true; saveBtn.onclick = clearBtn.onclick = cancelBtn.onclick = qrRefresh.onclick = null }
-    cancelBtn.onclick = close
+    rescanBtn.onclick = () => {
+      account.hidden = true; clearBtn.hidden = true; rescanBtn.hidden = true
+      cookieToggle.hidden = false
+      status.className = 'soda-status'
+      status.textContent = '扫码授权后自动登录并关闭，无需再点保存。'
+      startQr()
+    }
     saveBtn.onclick = async () => {
       const c = cookie.value.trim()
       if (!c) { msg.textContent = '请先粘贴 Cookie'; msg.hidden = false; return }
       saveBtn.disabled = true; saveBtn.textContent = '校验中…'
       try {
         const st = await api('/api/online/soda-auth', { method: 'POST', body: { cookie: c } })
-        paintStatus(st)
-        toast('汽水登录成功')
+        const v = st && st.verified
+        onSuccess({ nickname: v && v.nickname, isVip: v && v.isVip }, 'Cookie 登录')
       } catch (e) {
-        msg.textContent = e.message
+        msg.textContent = 'Cookie 校验失败：' + e.message
         msg.hidden = false
+        saveBtn.disabled = false; saveBtn.textContent = '校验并保存 Cookie'
       }
-      saveBtn.disabled = false; saveBtn.textContent = '校验并保存'
     }
     clearBtn.onclick = async () => {
       clearBtn.disabled = true
       try {
         await api('/api/online/soda-auth', { method: 'DELETE' })
         cookie.value = ''
-        paintStatus({ saved: false, verified: null })
-        toast('已清除汽水登录')
+        toast('已退出汽水登录')
+        paintSodaEntry()
+        paintStatus({ saved: false, verified: null, qr: { loggedIn: false } }, true)
       } finally { clearBtn.disabled = false }
     }
+    status.textContent = '正在读取登录状态…'
+    api('/api/online/soda-auth')
+      .then((st) => { if (!closed) paintStatus(st, true) })
+      .catch(() => { if (!closed) { status.textContent = '读取登录状态失败，可直接扫码。'; startQr() } })
   }
   routes.online = async () => {
     setActiveNav('online')

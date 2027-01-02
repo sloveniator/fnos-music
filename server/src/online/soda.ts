@@ -967,3 +967,54 @@ export const sodaDiscoverMixPlaylists = async (subQueueType: string): Promise<On
   }
   return out
 }
+
+// ------------------------------ FM 真电台流（discover radio） ------------------------------
+// 2027-01-03 登录态实测：车机开放平台票据 me/info 通，但平台无场景歌流端点
+// （feed/scene、scene/list、discover/mix、radio/list 均不存在）；App 场景队列
+// feed/song 仍 404。唯一真电台流 = discover 的 radio 实体 +
+// POST beta-luna.douyin.com/luna/feed/radio/tracks（免登录实测 200、has_more 分页）。
+// FM 频道与 radio 同名时优先走此真流，其余场景走场景歌单池。
+const DISCOVER = 'https://beta-luna.douyin.com/luna/discover'
+const RADIO_TRACKS = 'https://beta-luna.douyin.com/luna/feed/radio/tracks'
+const appHeaders = (): Record<string, string> => ({
+  'User-Agent': ANDROID_UA,
+  'Content-Type': 'application/json; charset=utf-8',
+  'x-luna-api-version': '2023-01-04',
+  'x-luna-is-login': '0',
+  'x-luna-personal-recommend-status': '1',
+})
+
+export interface SodaRadio { id: string; name: string; desc: string }
+
+/** discover 推荐电台目录（每轮约 12 个，汽水侧轮换） */
+export const sodaDiscoverRadios = async (): Promise<SodaRadio[]> => {
+  const j = await fetchJson(DISCOVER, appHeaders(), 15_000, {})
+  const out: SodaRadio[] = []
+  const seen = new Set<string>()
+  for (const blk of Array.isArray(j?.blocks) ? j.blocks : []) {
+    for (const ib of Array.isArray(blk?.inner_block) ? blk.inner_block : []) {
+      for (const r of Array.isArray(ib?.resources) ? ib.resources : []) {
+        if (r?.type !== 'radio') continue
+        const id = String(r?.resource_id ?? r?.entity?.radio?.radio_id ?? '').trim()
+        const name = String(r?.style?.title ?? ib?.title ?? '').trim()
+        if (!/^\d+$/.test(id) || !name || seen.has(id)) continue
+        seen.add(id)
+        out.push({ id, name, desc: String(r?.style?.desc ?? '') })
+      }
+    }
+  }
+  return out
+}
+
+/** radio 真电台流一页曲目（cursor 分页，has_more 续拉） */
+export const sodaRadioTracks = async (
+  radioId: string, count = 30, cursor = '',
+): Promise<{ list: OnlineItem[]; hasMore: boolean; cursor: string }> => {
+  const j = await fetchJson(RADIO_TRACKS, appHeaders(), 15_000, {
+    radio_id: radioId, count: Math.min(Math.max(count, 1), 50), cursor,
+  })
+  if (j?.status_code && j.status_code !== 0) throw new Error('汽水电台流拒绝（' + j.status_code + '）')
+  const items: any[] = Array.isArray(j?.items) ? j.items : []
+  const list = mapItems(items.map((it) => it?.entity?.track_wrapper?.track ?? it?.entity?.track).filter(Boolean))
+  return { list, hasMore: j?.has_more === true, cursor: String(j?.next_cursor ?? j?.cursor ?? '') }
+}
