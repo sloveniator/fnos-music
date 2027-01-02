@@ -6471,7 +6471,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.97')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 客户端最新 v' + r.versionName : '') + ' · 网页 v1.0.102')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -7110,20 +7110,6 @@
       }
     }
   }
-  // 侧栏下载卡片副标题：从免登录版本清单读取版本与体积，失败保留占位文案
-  async function hydrateAppDownloadSub() {
-    const sub = document.getElementById('side-app-dl-sub')
-    if (!sub) return
-    try {
-      const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' })
-      if (!r.ok) return
-      const j = await r.json()
-      if (!j || !j.versionName) return
-      const size = j.size ? ' · ' + (j.size / 1048576).toFixed(1) + ' MB' : ''
-      sub.textContent = 'v' + j.versionName + size
-    } catch (_) { /* 离线时保留占位文案 */ }
-  }
   bindGlobalKeys()
-  hydrateAppDownloadSub()
   boot()
 })()
