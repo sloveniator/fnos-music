@@ -190,6 +190,12 @@ export const sodaQrPlatform = async (reqPath: string, body?: Record<string, unkn
   return respBody.data ?? respBody
 }
 
+/** 第五十四轮：扫码票据头供播放解析链（track_v2）使用；无会话/刷新失败返回 null */
+export const sodaQrTicketHeaders = async (reqPath: string, user?: string): Promise<Record<string, string> | null> => {
+  const s = await ensureSession(resolveUser(user))
+  return s ? accountHeaders(s, reqPath) : null
+}
+
 const fetchProfile = async (s: SodaQrSession): Promise<SodaQrProfile> => {
   const url = new URL(OPEN + PLATFORM + '/me/info/')
   url.search = new URLSearchParams(platformParams(s.deviceId)).toString()

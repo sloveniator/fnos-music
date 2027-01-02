@@ -3432,7 +3432,7 @@
         btn.classList.add('logged')
         btn.innerHTML = ''
         btn.appendChild(el('span', 'soda-dot'))
-        btn.appendChild(document.createTextNode('汽水' + (nick ? ' · ' + nick : '已登录')))
+        btn.appendChild(document.createTextNode('汽水' + (nick ? ' · ' + nick : '已登录') + (st.tier === 'vip' ? ' · 会员' : ' · 普通')))
       } else {
         btn.classList.remove('logged')
         btn.textContent = '汽水账号'
@@ -3486,10 +3486,13 @@
       qrOverlay.hidden = !overlay
       if (overlay) qrOverlay.textContent = overlay
     }
+    const tierText = (isVip) => isVip
+      ? '会员账号：FM 含 VIP 曲目，完整版 + 高音质已解锁。'
+      : '普通账号：FM 播放免费全曲；会员账号登录可解锁 VIP 曲目。'
     const showAccount = (pf, via) => {
       account.hidden = false
       nickname.textContent = (pf && pf.nickname) || '汽水账号'
-      accountState.textContent = '已登录' + (via ? ' · ' + via : '') + (pf && pf.isVip ? ' · VIP' : '')
+      accountState.textContent = '已登录' + (via ? ' · ' + via : '') + (pf && pf.isVip ? ' · 会员账号' : ' · 普通账号')
       if (pf && pf.avatarUrl) { avatar.src = pf.avatarUrl; avatar.hidden = false } else avatar.hidden = true
       clearBtn.hidden = false; rescanBtn.hidden = false
     }
@@ -3498,7 +3501,7 @@
       setState('success', '登录成功' + (pf && pf.nickname ? '：' + pf.nickname : '') + '，正在关闭…')
       showAccount(pf, via)
       status.className = 'soda-status ok'
-      status.textContent = '已登录，FM 与 VIP 曲目随账号走。'
+      status.textContent = tierText(pf && pf.isVip)
       toast('汽水登录成功' + (pf && pf.nickname ? '：' + pf.nickname : ''))
       paintSodaEntry()
       closeTimer = setTimeout(close, 1400)
@@ -3514,7 +3517,7 @@
         cookieToggle.hidden = true; cookieForm.hidden = true
         showAccount(pf || { nickname: v.nickname, isVip: v.isVip }, pf ? '扫码登录' : 'Cookie 登录')
         status.classList.add('ok')
-        status.textContent = '已登录，FM 与 VIP 曲目随账号走。'
+        status.textContent = tierText(pf && pf.isVip)
         return
       }
       account.hidden = true; clearBtn.hidden = true; rescanBtn.hidden = true

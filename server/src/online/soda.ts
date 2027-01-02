@@ -48,6 +48,7 @@
 import crypto from 'node:crypto'
 import type { OnlineItem, OnlineSearchResult, OnlineCollection, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
 import { getSodaCookie, vipActive, probeSodaVip } from './soda-auth'
+import { sodaQrStatus, sodaQrTicketHeaders } from './soda-qr'
 import { ensureBdmsInit, signTrackV2 } from './soda-sign'
 
 /** 拉取上游音频流时需要的 Referer（douyinvod 会 403 拒绝酷我/网易 Referer） */
@@ -174,11 +175,20 @@ const isFreeFull = (labelInfo: any): boolean => !(labelInfo && labelInfo.only_vi
  * 会员到期后 Cookie 文件仍在，不能只看文件存在：第 17 阶段改为读 vipActive() 的有效性缓存。
  * probeSodaVip 在 TTL 内/并发中自动跳过，热路径调用开销可忽略；探测结果下一次请求生效。
  */
-const vipGate = (): boolean => {
-  const active = vipActive()
+/**
+ * 第五十四轮分级定版：普通汽水登录播免费全曲，会员登录解锁 VIP。
+ * guest=未登录（免费全曲池）/ free=普通账号（免费全曲）/ vip=会员（保留 VIP 曲+高音质）。
+ * 会员判定合并扫码 profile.isVip 与 Cookie 有效性缓存（此前只认 Cookie，扫码会员不解锁）。
+ */
+export type SodaTier = 'guest' | 'free' | 'vip'
+export const sodaTier = (): SodaTier => {
   void probeSodaVip()
-  return active
+  const qr = sodaQrStatus()
+  if (qr.profile?.isVip || vipActive()) return 'vip'
+  if (qr.loggedIn || getSodaCookie()) return 'free'
+  return 'guest'
 }
+const vipGate = (): boolean => sodaTier() === 'vip'
 
 /**
  * track 实体 → 列表项。
@@ -571,17 +581,14 @@ const seoTrack = async (id: string): Promise<any> => {
 
 /** 播放信息：优先取「实际时长最长」的流（试听片段时长必然明显短于全曲） */
 const bestPlayInfo = (list: any[]): any | null => {
-  let best: any = null
-  for (const it of Array.isArray(list) ? list : []) {
-    const url = String(it?.MainPlayUrl ?? it?.main_play_url ?? it?.BackupPlayUrl ?? it?.backup_play_url ?? '').trim()
-    if (!url) continue
-    if (!best) { best = it; continue }
-    const a = Number(it?.Duration ?? it?.duration ?? 0)
-    const b = Number(best?.Duration ?? best?.duration ?? 0)
-    if (a > b) { best = it; continue }
-    if (a === b && Number(it?.Size ?? it?.size ?? 0) > Number(best?.Size ?? best?.size ?? 0)) best = it
-  }
-  return best
+  const items = (Array.isArray(list) ? list : []).filter((it) =>
+    String(it?.MainPlayUrl ?? it?.main_play_url ?? it?.BackupPlayUrl ?? it?.backup_play_url ?? '').trim())
+  if (!items.length) return null
+  const dur = (it: any) => Number(it?.Duration ?? it?.duration ?? 0)
+  const size = (it: any) => Number(it?.Size ?? it?.size ?? 0)
+  const maxDur = Math.max(...items.map(dur))
+  // 全长候选（时长差 ≤5s）里取文件最大 = 最高码率档；试听片段时长明显短，天然被排除
+  return items.filter((it) => dur(it) >= maxDur - 5).sort((a, b) => size(b) - size(a))[0]
 }
 
 /** L1 解析：免登录链路。失败时抛出的错误带 `sodaRetryable` 标记，表示带 Cookie 可能可解 */
@@ -645,7 +652,7 @@ const trackV2Params = (): Record<string, string> => ({
  * 注意：x-ss-stub 是 body 的 MD5 大写，必须参与签名（服务端逐字节核对 body）。
  * 无签名器 / 无 Cookie 时返回 null（调用方回退 web 端点 60s 试听），不抛错。
  */
-const trackV2Signed = async (id: string, cookie: string): Promise<any | null> => {
+const trackV2Signed = async (id: string, cookie: string, ticketHeaders?: Record<string, string> | null): Promise<any | null> => {
   if (!ensureBdmsInit(TRACK_V2_DEVICE_ID)) return null
   const body = JSON.stringify({ track_id: id, media_type: 'track' })
   const url = `${TRACK_V2}?` + qs(trackV2Params())
@@ -656,6 +663,9 @@ const trackV2Signed = async (id: string, cookie: string): Promise<any | null> =>
     'x-ss-stub': crypto.createHash('md5').update(body).digest('hex').toUpperCase(),
   }
   if (cookie) sendHeaders['cookie'] = cookie
+  // 第五十四轮：扫码票据（bd-ticket-guard）与 Cookie 二选一或并存进 track_v2，
+  // 会员扫码登录不再依赖粘贴 Cookie 才能解锁 VIP 整曲（待会员账号真验票据通路）。
+  if (ticketHeaders) Object.assign(sendHeaders, ticketHeaders)
   const sig = signTrackV2(url, sendHeaders)
   if (!sig) return null
   let text: string
@@ -683,8 +693,8 @@ const trackV2Signed = async (id: string, cookie: string): Promise<any | null> =>
  * L2 解析：track_v2 取整曲。返回 null = L2 不可达（无签名器 / 无 Cookie / 接口异常），
  * 由 sodaPlayUrl 回退 web 端点结果；抛错 = L2 已确认该曲无整曲流（曲目不存在/下架）。
  */
-const resolveL2 = async (id: string, cookie: string): Promise<string | null> => {
-  const j = await trackV2Signed(id, cookie)
+const resolveL2 = async (id: string, cookie: string, ticketHeaders?: Record<string, string> | null): Promise<string | null> => {
+  const j = await trackV2Signed(id, cookie, ticketHeaders)
   if (!j) return null
   const fullSec = Math.round((parseInt(String(j?.track?.duration ?? '0'), 10) || 0) / 1000)
   const pj = await fetchJson(String(j.track_player.url_player_info), {
@@ -711,31 +721,32 @@ const resolveL2 = async (id: string, cookie: string): Promise<string | null> => 
  * 全部失败则抛出原始 L1 错误（不吞掉真正的原因）。
  */
 export const sodaPlayUrl = async (id: string): Promise<string> => {
+  const tier = sodaTier()
+  const cookie = getSodaCookie()
+  // 会员：优先 track_v2（扫码票据/Cookie + bdms 签名）拿完整版+最高音质档，失败回退免费链
+  if (tier === 'vip') {
+    try {
+      const ticket = await sodaQrTicketHeaders('/luna/pc/track_v2').catch(() => null)
+      const l2 = await resolveL2(id, cookie, ticket)
+      if (l2) return l2
+    } catch { /* 回退 L1 */ }
+  }
   try {
     return await resolveL1(id)
   } catch (e) {
     const retryable = !!(e as Error & { sodaRetryable?: boolean }).sodaRetryable
-    const cookie = getSodaCookie()
-    if (!retryable || !cookie) throw e
-    // L1（含 Cookie）：能拿整曲就直接返回；拿不到（试听片段）记下错误继续往下试。
-    let l1CookieErr: Error | null = null
-    try {
-      return await resolveL1WithCookie(id, cookie)
-    } catch (err) {
-      l1CookieErr = err as Error
+    if (!retryable) throw e
+    // VIP 曲目：普通/未登录不播试听片段，明确提示会员解锁（第五十四轮分级定版）
+    if (tier !== 'vip') throw new Error('汽水 VIP 曲目：会员账号登录后解锁完整版')
+    const ticket = await sodaQrTicketHeaders('/luna/pc/track_v2').catch(() => null)
+    if (cookie) {
+      try { return await resolveL1WithCookie(id, cookie) } catch { /* 继续 L2 */ }
     }
-    // L2 track_v2（VIP 整曲唯一来源）：签名+会员 Cookie 都在时给整曲。
     try {
-      const l2 = await resolveL2(id, cookie)
+      const l2 = await resolveL2(id, cookie, ticket)
       if (l2) return l2
-    } catch { /* L2 异常继续往下兜底 */ }
-    // 整曲无处可取（会员到期 / Cookie 失效 / 无签名器）：回退 L1（含 Cookie）的试听 URL，
-    // 让用户至少能听 60s 片段，而不是整首歌解析失败。L1 都没产出 URL 时才抛原始错误。
-    try {
-      return await resolveL1WithCookie(id, cookie, true)
-    } catch {
-      throw l1CookieErr ?? e
-    }
+    } catch { /* 统一报错 */ }
+    throw new Error('汽水会员解析失败（登录态可能已过期，请重新扫码登录）')
   }
 }
 

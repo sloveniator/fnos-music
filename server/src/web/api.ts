@@ -31,7 +31,8 @@ import { findSodaShare, previewSodaShare } from '@/online/share-link'
 import { previewSpotifyPlaylist } from '@/online/spotify-import'
 import { enrichLyric } from '@/online/word-lyric'
 import { parseListText, matchScore, matchTier } from '@/online/list-import'
-import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie, enterSodaUser } from '@/online/soda-auth'
+import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie, enterSodaUser, probeSodaVip } from '@/online/soda-auth'
+import { sodaTier } from '@/online/soda'
 import { sodaQrCreate, sodaQrPoll, sodaQrStatus, sodaQrLogout } from '@/online/soda-qr'
 import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, onlineInvalidatePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
 import { pipeHttpStream, fetchWholeBuffer } from '@/utils/httpPipe'
@@ -611,7 +612,8 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
   }
   // ---------------- 汽水音乐登录（扫码优先，Cookie 兜底）----------------
   if (method == 'GET' && p == '/web/api/online/soda-auth') {
-    ok(res, { ...sodaAuthStatus(userName), qr: sodaQrStatus(userName) })
+    await probeSodaVip(userName).catch(() => null)
+    ok(res, { ...sodaAuthStatus(userName), qr: sodaQrStatus(userName), tier: sodaTier() })
     return true
   }
   if (method == 'POST' && p == '/web/api/online/soda-auth/qrcode') {

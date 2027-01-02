@@ -41,7 +41,7 @@
 // ---------------------------------------------------------------------------
 
 import type { OnlineItem, OnlineSearchResult, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
-import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists, sodaDiscoverRadios, sodaRadioTracks } from './soda'
+import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists, sodaDiscoverRadios, sodaRadioTracks, sodaTier, type SodaTier } from './soda'
 import { currentSodaUser } from './soda-auth'
 
 export interface FmChannel {
@@ -505,7 +505,8 @@ const canExpand = (p: Pool): boolean =>
 /** 建池 / 复用缓存；返回可用池 */
 // 第五十二轮：内容池按本站账号分键——建池时 VIP 曲目可见性随各自汽水登录态，
 // 不能让 A 的会员池被 B（未登录汽水）共享；无账号上下文走 guest 免登录池。
-const poolKey = (key: string, source: ContentSource['id']) => `${currentSodaUser() || 'guest'}:${key}:${source}`
+// 第五十四轮：池键含汽水等级——普通池过滤 VIP、会员池保留 VIP，升/降级自动换池不串味
+const poolKey = (key: string, source: ContentSource['id']) => `${currentSodaUser() || 'guest'}:${sodaTier()}:${key}:${source}`
 const ensurePool = async (ch: FmChannel, want: number, src: ContentSource): Promise<Pool> => {
   const key = poolKey(ch.key, src.id)
   const cur = pools.get(key)
@@ -554,6 +555,8 @@ export interface FmNextResult {
   poolSize: number
   /** true = 池已跑完一圈，本次忽略 exclude 重开（FM 不停播） */
   reset: boolean
+  /** 汽水等级：guest/free 只免费全曲，vip 含 VIP 曲（第五十四轮） */
+  tier: SodaTier
 }
 
 /**
@@ -597,6 +600,7 @@ export const fmNext = async (key: string, exclude: string[], limit: number): Pro
     list,
     poolSize: p.items.length,
     reset,
+    tier: sodaTier(),
   }
 }
 
