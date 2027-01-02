@@ -481,6 +481,9 @@ const resolvePlayUrlInner = async (
       }
     }
     const startFallback = (why: string): void => {
+      // 第五十三轮 FM 汽水单源定版：soda 解析只走汽水内置，绝不启动洛雪/会员跨平台兜底
+      // （FM/预取/下载全链同此；失败由前端跳下一首汽水）。
+      if (source === 'soda') return
       if (done || fallbackStarted) return
       fallbackStarted = true
       clearTimeout(headTimer)

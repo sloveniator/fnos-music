@@ -243,7 +243,7 @@ export const fmChannel = async (key: string): Promise<FmChannel | null> => {
 
 // ------------------------------ 内容源（汽水优先 + 自动降级） ------------------------------
 interface ContentSource {
-  id: 'soda' | 'kw'
+  id: 'soda'
   search: (kw: string, page: number, size: number) => Promise<OnlineSearchResult>
   searchPlaylists: (kw: string, page: number, size: number) => Promise<OnlineCollectionResult>
   playlistDetail: (id: string) => Promise<OnlineCollectionDetail>
@@ -276,7 +276,7 @@ export const fmClearSourceProbe = (): void => {
 }
 
 /** FM 固定源栈标识（汽水优先 + 酷我兜底），不再受 onlineSources 开关影响 */
-export const fmEnabledSources = (): ('soda' | 'kw')[] => [SOURCE_SODA.id]
+export const fmEnabledSources = (): 'soda'[] => [SOURCE_SODA.id]
 
 const contentSources = async (): Promise<ContentSource[]> => {
   // 第四十八轮：FM 固定汽水单源。旧探活失败整池降级酷我正是「与汽水完全不同」的主因之一，
@@ -344,6 +344,7 @@ const keywordsOf = (ch: FmChannel): string[] => {
 const addItems = (p: Pool, items: OnlineItem[]): number => {
   let n = 0
   for (const it of items) {
+    if ((it as any)?.source !== 'soda') continue // 第五十三轮：FM 池只收汽水曲目，非 soda 一律拦截
     if (p.items.length >= POOL_MAX) break
     const id = String(it?.id ?? '')
     if (!id || p.ids.has(id)) continue

@@ -4387,7 +4387,7 @@
       if (!o.silent) toast('正在接入频道…')
       const d = await api('/api/fm/next?key=' + encodeURIComponent(key) + '&limit=20')
       if (request !== fmRequest || (o.silent && player.cur !== previous)) return
-      const rows = asOnlineRows(d.list)
+      const rows = asOnlineRows(d.list).filter(r => r.source === 'soda') // FM 汽水单源
       if (!rows.length) { if (!o.silent) toast('该频道暂时取不到可播放曲目', true); return }
       player.playFm({ key: d.key, name: d.name, rate: d.playbackRate || 1, poolSize: d.poolSize }, rows)
       localStorage.setItem('gusi-fm-key', d.key)
@@ -6071,7 +6071,7 @@
         .then((d) => {
           if (!this.fm || this.fm.key !== fm.key) return
           if (d.reset) fm.played.clear()
-          const rows = asOnlineRows(d.list)
+          const rows = asOnlineRows(d.list).filter(r => r.source === 'soda') // FM 汽水单源
           rows.forEach(r => fm.played.add(String(r.rid)))
           if (d.poolSize) fm.poolSize = d.poolSize
           if (!rows.length) { toast('FM 取不到新曲目了（频道池可能已空）', true); return }
@@ -6171,13 +6171,14 @@
       if (t.kind === 'online' && playedAt > 5 && this._stallRetryFor !== t) {
         this._stallRetryFor = t
         this._pendingAt = playedAt
-        toast('播放中断，正在换源续播…')
+        toast(this.fm ? '播放中断，正在重新接入汽水续播…' : '播放中断，正在换源续播…')
         this.audio.src = BASE + '/web/media/online/' + encodeURIComponent(t.source) + '/' + encodeURIComponent(t.rid) +
           '?k=' + encodeURIComponent(token) + '&r=' + Date.now()
         this.audio.play().catch(() => {})
         return
       }
       this._errRetry = null
+      if (this.fm) toast('汽水解析失败，跳下一首汽水：' + t.name, true)
       if (this._skips.length < 6) this._skips.push(t.name)
       if (this.queue.length <= 1) {
         this.audio.pause()
@@ -6239,6 +6240,7 @@
       clearTimeout(this._startupTimer)
       const t = this.queue[this.index]
       if (!t) return
+      if (this.fm && (t.kind !== 'online' || t.source !== 'soda')) { toast('FM 只播放汽水音乐，已跳过非汽水曲目', true); this.index = (this.index + 1) % this.queue.length; if (this.queue.length > 1) return this.start(); return }
       console.warn('[FM-DIAG] start', { idx: this.index, name: t.name, kind: t.kind, qLen: this.queue.length, fm: !!this.fm })
       this.cur = t
       this._errRetry = null // 保留兼容字段（原地重试逻辑已移除，见 onPlayError 修复③）
