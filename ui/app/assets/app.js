@@ -18,23 +18,19 @@
   const BASE = location.pathname.replace(/[^/]*$/, '').replace(/\/$/, '')
   let token = localStorage.getItem('gusi-web-token') || ''
 
-  // 皮肤（v1.0.55）：8 款霓虹系与 Android 端同步（霓虹电光默认/霓虹绿/霓虹红/电光蓝/霓虹粉/暗黑曜石/紫外线/极光冰银），
-  // 色值以 palette.json 为准；仅覆盖品牌主色系，浅/深色仍由 prefers-color-scheme 自动决定。
-  // swatch = 浅色 accent，liquid = liquid_a/accent/liquid_c 三色（与 Android 设置页色卡一致）。
+  // 皮肤定版（第四十二轮）：霓虹默认+午夜唱片店/石墨曜石/青瓷釉/苔原苔藓/咖啡馆木纹共6款，日夜成对全表面同温。
   const SKINS = [
-    { id: 'neon', name: '霓虹电光', swatch: '#116D8B', dot: '#86BCF5', liquid: ['#86BCF5', '#116D8B', '#CECAFD'] },
-    { id: 'green', name: '霓虹绿', swatch: '#10733B', dot: '#A9C55E', liquid: ['#A9C55E', '#10733B', '#EBCE88'] },
-    { id: 'red', name: '霓虹红', swatch: '#C11829', dot: '#FD9C5D', liquid: ['#FD9C5D', '#C11829', '#FEC673'] },
-    { id: 'blue', name: '电光蓝', swatch: '#0057E7', dot: '#05CEE6', liquid: ['#05CEE6', '#0057E7', '#A8D7FE'] },
-    { id: 'pink', name: '霓虹粉', swatch: '#BB1367', dot: '#EB8CFE', liquid: ['#EB8CFE', '#BB1367', '#CDCBFD'] },
-    { id: 'obsidian', name: '暗黑曜石', swatch: '#454B57', dot: '#AFB8C3', liquid: ['#AFB8C3', '#454B57', '#CAD2D9'] },
-    { id: 'violet', name: '紫外线', swatch: '#7625F0', dot: '#27CDE7', liquid: ['#27CDE7', '#7625F0', '#2DF2C5'] },
-    { id: 'ice', name: '极光冰银', swatch: '#37688E', dot: '#82C4CE', liquid: ['#82C4CE', '#37688E', '#AEDCD5'] },
+    { id: 'neon', name: '霓虹电光', swatch: '#116D8B', dot: '#86BCF5', liquid: ['#86BCF5', '#116D8B', '#D76EAF'] },
+    { id: 'midnight', name: '午夜唱片店', swatch: '#5B5BD6', dot: '#E8B04B', liquid: ['#8E7CC3', '#5B5BD6', '#E8B04B'] },
+    { id: 'graphite', name: '石墨曜石', swatch: '#5F666E', dot: '#4ECDC4', liquid: ['#C7CCD4', '#8A8F98', '#4ECDC4'] },
+    { id: 'celadon', name: '青瓷釉', swatch: '#41695E', dot: '#E3D5B8', liquid: ['#A3C4BC', '#5E8B7E', '#E3D5B8'] },
+    { id: 'moss', name: '苔原苔藓', swatch: '#4E6B38', dot: '#E8DCC3', liquid: ['#A8C686', '#6B8F4E', '#E8DCC3'] },
+    { id: 'cafe', name: '咖啡馆木纹', swatch: '#7D5A3E', dot: '#8FAE94', liquid: ['#C9A882', '#A67B5B', '#8FAE94'] },
   ]
   // 默认款与 Android 对齐为霓虹电光 neon：无 data-skin 属性即 neon（三入口统一，CSS :root 即默认款）。
   const DEFAULT_SKIN = 'neon'
   // 旧 5 款 id 迁移（与 Android Skin.kt LEGACY 一致）：已选旧皮肤映射到气质最接近的新款，不重置。
-  const LEGACY_SKINS = { vinyl: 'neon', klein: 'blue', burgundy: 'red', mint: 'green', coral: 'pink', aurora: 'violet', teal: 'green', blue: 'blue', indigo: 'violet', rose: 'red', amber: 'neon' }
+  const LEGACY_SKINS = { green: 'moss', mint: 'moss', teal: 'moss', red: 'cafe', rose: 'cafe', burgundy: 'cafe', coral: 'cafe', pink: 'neon', blue: 'midnight', klein: 'midnight', indigo: 'midnight', violet: 'midnight', aurora: 'midnight', obsidian: 'graphite', ice: 'celadon', vinyl: 'cafe', amber: 'cafe' }
   const SKIN_MIGRATED = 'gusi_skin_default_v2'
   const readStoredSkin = () => {
     const raw = localStorage.getItem('gusi_skin')
@@ -44,7 +40,7 @@
       // 按旧逻辑本应落到谷歌蓝，现落到其继任款电光蓝，保持观感连续；
       // 全新用户（无存值）落默认 neon，其余已选旧款按 LEGACY_SKINS 映射。
       localStorage.setItem(SKIN_MIGRATED, '1')
-      if (raw === 'teal') id = 'blue'
+      if (raw === 'teal') id = 'moss'
     }
     return id || DEFAULT_SKIN
   }

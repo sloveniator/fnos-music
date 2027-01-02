@@ -8,7 +8,7 @@ import com.gusi.music.local.App
 import com.gusi.music.local.R
 
 /**
- * 皮肤选项 v1.0.53：8 款霓虹系配色（霓虹电光默认/绿/红/蓝/粉/暗黑/紫外/冰银）（见 DESIGN.md 与 tools/palette_gen.py）。
+ * 皮肤定版第四十二轮：6 款（霓虹电光默认/午夜唱片店/石墨曜石/青瓷釉/苔原苔藓/咖啡馆木纹）日夜成对（见 DESIGN.md 与 tools/palette_gen.py）。
  * swatch 三色为液态渐变色卡（liquid_a/accent/liquid_c），设置页以多色渐变呈现而非单色圆点。
  * 仅改变强调色系，系统浅/深色（uiMode）仍独立生效。
  */
@@ -25,26 +25,20 @@ object Skin {
     const val DEFAULT_ID = "neon"
 
     val OPTIONS = listOf(
-        SkinOption("neon", "霓虹电光", 0xFF86BCF5.toInt(), 0xFF116D8B.toInt(), 0xFFCECAFD.toInt()),
-        SkinOption("green", "霓虹绿", 0xFFA9C55E.toInt(), 0xFF10733B.toInt(), 0xFFEBCE88.toInt()),
-        SkinOption("red", "霓虹红", 0xFFFD9C5D.toInt(), 0xFFC11829.toInt(), 0xFFFEC673.toInt()),
-        SkinOption("blue", "电光蓝", 0xFF05CEE6.toInt(), 0xFF0057E7.toInt(), 0xFFA8D7FE.toInt()),
-        SkinOption("pink", "霓虹粉", 0xFFEB8CFE.toInt(), 0xFFBB1367.toInt(), 0xFFCDCBFD.toInt()),
-        SkinOption("obsidian", "暗黑曜石", 0xFFAFB8C3.toInt(), 0xFF454B57.toInt(), 0xFFCAD2D9.toInt()),
-        SkinOption("violet", "紫外线", 0xFF27CDE7.toInt(), 0xFF7625F0.toInt(), 0xFF2DF2C5.toInt()),
-        SkinOption("ice", "极光冰银", 0xFF82C4CE.toInt(), 0xFF37688E.toInt(), 0xFFAEDCD5.toInt()),
+        SkinOption("neon", "霓虹电光", 0xFF86BCF5.toInt(), 0xFF116D8B.toInt(), 0xFFD76EAF.toInt()),
+        SkinOption("midnight", "午夜唱片店", 0xFF8E7CC3.toInt(), 0xFF5B5BD6.toInt(), 0xFFE8B04B.toInt()),
+        SkinOption("graphite", "石墨曜石", 0xFFC7CCD4.toInt(), 0xFF8A8F98.toInt(), 0xFF4ECDC4.toInt()),
+        SkinOption("celadon", "青瓷釉", 0xFFA3C4BC.toInt(), 0xFF5E8B7E.toInt(), 0xFFE3D5B8.toInt()),
+        SkinOption("moss", "苔原苔藓", 0xFFA8C686.toInt(), 0xFF6B8F4E.toInt(), 0xFFE8DCC3.toInt()),
+        SkinOption("cafe", "咖啡馆木纹", 0xFFC9A882.toInt(), 0xFFA67B5B.toInt(), 0xFF8FAE94.toInt()),
     )
 
     /** 旧皮肤 id 迁移：已选旧皮肤的用户映射到气质最接近的新款，不被重置到默认。 */
     private val LEGACY = mapOf(
-        "vinyl" to "neon",      // 黑胶暖金 -> 霓虹电光（金色退场，默认继任）
-        "klein" to "blue",      // 克莱因蓝 -> 电光蓝
-        "burgundy" to "red",    // 勃艮第 -> 霓虹红
-        "mint" to "green",      // 薄荷苏打 -> 霓虹绿
-        "coral" to "pink",      // 落日珊瑚 -> 霓虹粉
-        "aurora" to "violet",   // 极光紫绿 -> 紫外线
-        "teal" to "green", "blue" to "blue", "indigo" to "violet",
-        "rose" to "red", "amber" to "neon",
+        "green" to "moss", "mint" to "moss", "teal" to "moss",
+        "red" to "cafe", "rose" to "cafe", "burgundy" to "cafe", "coral" to "cafe", "pink" to "neon",
+        "blue" to "midnight", "klein" to "midnight", "indigo" to "midnight", "violet" to "midnight", "aurora" to "midnight",
+        "obsidian" to "graphite", "ice" to "celadon", "vinyl" to "cafe", "amber" to "cafe",
     )
 
     fun migrate(id: String?): String = when {
@@ -61,13 +55,11 @@ object Skin {
     }
 
     fun themeRes(id: String = current()): Int = when (migrate(id)) {
-        "green" -> R.style.Theme_GusiMusicLocal_SkinGreen
-        "red" -> R.style.Theme_GusiMusicLocal_SkinRed
-        "blue" -> R.style.Theme_GusiMusicLocal_SkinBlue
-        "pink" -> R.style.Theme_GusiMusicLocal_SkinPink
-        "obsidian" -> R.style.Theme_GusiMusicLocal_SkinObsidian
-        "violet" -> R.style.Theme_GusiMusicLocal_SkinViolet
-        "ice" -> R.style.Theme_GusiMusicLocal_SkinIce
+        "midnight" -> R.style.Theme_GusiMusicLocal_SkinMidnight
+        "graphite" -> R.style.Theme_GusiMusicLocal_SkinGraphite
+        "celadon" -> R.style.Theme_GusiMusicLocal_SkinCeladon
+        "moss" -> R.style.Theme_GusiMusicLocal_SkinMoss
+        "cafe" -> R.style.Theme_GusiMusicLocal_SkinCafe
         else -> R.style.Theme_GusiMusicLocal // neon 为基主题
     }
 
