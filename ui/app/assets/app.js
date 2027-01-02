@@ -3465,13 +3465,17 @@
         const d = await api('/api/online/soda-auth/qrcode', { method: 'POST', body: {} })
         qrImg.src = d.qrcode; qrImg.hidden = false
         if (d.deepLink) { qrDeep.href = d.deepLink; qrDeep.hidden = false } else qrDeep.hidden = true
-        qrHint.textContent = '用抖音扫一扫授权登录汽水音乐，FM 场景歌流随账号走。'
+        const left = () => Math.max(0, Math.round((d.expireTime || 0) - Date.now() / 1000))
+        qrHint.textContent = '请在此弹窗内实时用抖音扫一扫授权（二维码约 5 分钟有效，剩余 ' + left() + ' 秒，过期自动刷新；截图里的码会过期）。'
         qrTimer = setInterval(async () => {
+          if (left() <= 0) { startQr(); return }
+          if (!qrHint.textContent.startsWith('已扫码')) qrHint.textContent = '请在此弹窗内实时用抖音扫一扫授权（剩余 ' + left() + ' 秒，过期自动刷新；截图里的码会过期）。'
           try {
             const r = await api('/api/online/soda-auth/qrcode/status', { method: 'POST', body: { token: d.token } })
             if (r.status === 'scanned') qrHint.textContent = '已扫码，请在抖音里确认授权…'
             else if (r.status === 'confirmed') { stopQr(); qrHint.textContent = '登录成功'; loadStatus(); toast('汽水扫码登录成功') }
-            else if (r.status === 'expired' || r.status === 'refused') { stopQr(); qrHint.textContent = r.status === 'expired' ? '二维码已过期，点刷新重新生成' : '已拒绝授权，可刷新重试' }
+            else if (r.status === 'expired') { startQr() }
+            else if (r.status === 'refused') { stopQr(); qrHint.textContent = '已拒绝授权，可刷新重试' }
           } catch (e) { stopQr(); qrHint.textContent = e.message }
         }, 1500)
       } catch (e) { qrHint.textContent = '二维码生成失败：' + e.message + '（可粘贴 Cookie 兜底）' }
