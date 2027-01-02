@@ -7019,7 +7019,7 @@ svg{stroke-linecap:round;stroke-linejoin:round}
 .gusi-logo .lg-arc-a{fill:none;stroke:var(--wave-a);stroke-width:2.6}
 .gusi-logo .lg-arc-b{fill:none;stroke:var(--wave-b);stroke-width:2.6}
 .gusi-logo .lg-wave{stroke:var(--text);stroke-width:2.4}
-.gusi-logo .lg-dot{fill:var(--accent2)}
+.gusi-logo .lg-dot{fill:var(--accent2);stroke:none}
 .login-logo.gusi-logo{width:72px;height:72px;border-radius:20px}
 .hc-glyph{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:15px;color:#F7FAFC;background:linear-gradient(140deg,var(--wave-a),var(--wave-b));box-shadow:0 12px 26px -10px var(--wave-glow),inset 0 1px 0 rgba(255,255,255,.35)}
 .hc-glyph svg{width:25px;height:25px}
@@ -7034,3 +7034,46 @@ svg{stroke-linecap:round;stroke-linejoin:round}
 .hc-rec .hc-glyph{background:linear-gradient(140deg,color-mix(in srgb,var(--wave-a) 72%,#FFFFFF),var(--wave-a))}
 .hc-trend .hc-glyph{background:linear-gradient(140deg,var(--wave-b),color-mix(in srgb,var(--wave-b) 68%,#000000))}
 .hc-love .hc-glyph{background:linear-gradient(140deg,color-mix(in srgb,var(--wave-b) 74%,#FFFFFF),var(--wave-b))}
+
+/* 第四十五轮：logo 几何居中 + 6款日间背景逐款特色（夜间黑底保留） */
+html[data-theme="light"][data-skin="neon"] body,html[data-theme="light"]:not([data-skin]) body{
+ background:
+  repeating-linear-gradient(0deg,rgba(36,122,153,.05) 0 1px,transparent 1px 44px),
+  repeating-linear-gradient(90deg,rgba(166,85,135,.045) 0 1px,transparent 1px 44px),
+  radial-gradient(900px 560px at 8% -10%,rgba(64,196,216,.42),transparent 60%),
+  radial-gradient(860px 600px at 102% 108%,rgba(232,120,190,.36),transparent 62%),
+  radial-gradient(620px 420px at 78% 8%,rgba(140,150,250,.28),transparent 65%),
+  linear-gradient(135deg,#D7EDF2 0%,#E7E6F3 52%,#F5E0EC 100%)}
+html[data-theme="light"][data-skin="midnight"] body{
+ background:
+  repeating-radial-gradient(circle at 92% -18%,rgba(122,90,40,.10) 0 1.5px,transparent 1.5px 17px),
+  radial-gradient(760px 480px at 50% -16%,rgba(255,196,96,.55),transparent 62%),
+  radial-gradient(900px 640px at 50% 122%,rgba(146,104,52,.34),transparent 66%),
+  radial-gradient(560px 420px at -8% 84%,rgba(110,100,190,.20),transparent 64%),
+  linear-gradient(180deg,#F1E5CB 0%,#EADFC6 46%,#DECBA6 100%)}
+html[data-theme="light"][data-skin="graphite"] body{
+ background:
+  repeating-linear-gradient(90deg,rgba(90,100,112,.055) 0 1px,rgba(255,255,255,.05) 1px 2px,transparent 2px 5px),
+  linear-gradient(115deg,transparent 30%,rgba(255,255,255,.5) 46%,rgba(178,188,198,.34) 54%,transparent 70%),
+  radial-gradient(820px 520px at 84% -12%,rgba(120,200,196,.26),transparent 60%),
+  linear-gradient(160deg,#E9EBEE 0%,#DDE0E4 52%,#CBD0D6 100%)}
+html[data-theme="light"][data-skin="celadon"] body{
+ background:
+  repeating-linear-gradient(58deg,rgba(85,125,114,.07) 0 1px,transparent 1px 34px),
+  repeating-linear-gradient(-58deg,rgba(85,125,114,.055) 0 1px,transparent 1px 41px),
+  radial-gradient(780px 520px at 12% 6%,rgba(150,205,180,.5),transparent 62%),
+  radial-gradient(820px 580px at 96% 104%,rgba(110,175,165,.42),transparent 64%),
+  linear-gradient(150deg,#E4F0E9 0%,#D8EAE1 50%,#C6DFD2 100%)}
+html[data-theme="light"][data-skin="moss"] body{
+ background:
+  radial-gradient(circle at 18% 22%,rgba(255,244,180,.5) 0 90px,transparent 190px),
+  radial-gradient(circle at 82% 68%,rgba(190,220,140,.45) 0 110px,transparent 230px),
+  radial-gradient(circle at 64% 12%,rgba(230,245,190,.4) 0 70px,transparent 160px),
+  radial-gradient(880px 560px at 6% -12%,rgba(255,238,160,.55),transparent 60%),
+  linear-gradient(155deg,#EDF2DA 0%,#E0EBC8 52%,#CDDFAC 100%)}
+html[data-theme="light"][data-skin="cafe"] body{
+ background:
+  repeating-linear-gradient(178deg,rgba(140,100,60,.08) 0 2px,transparent 2px 13px,rgba(140,100,60,.05) 13px 15px,transparent 15px 29px),
+  radial-gradient(760px 500px at 88% -10%,rgba(255,220,170,.55),transparent 62%),
+  radial-gradient(840px 600px at -10% 108%,rgba(170,120,70,.32),transparent 64%),
+  linear-gradient(165deg,#F2E6D2 0%,#EADBC0 52%,#DEC69E 100%)}
