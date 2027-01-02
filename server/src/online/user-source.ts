@@ -707,6 +707,19 @@ export const raceUserSourceUrls = async (
         resolve()
       }
     }
+    // 片段提前收尾（第五十九轮）：已有片段候选 2.5s 仍无整曲即返回最长片段，
+    // 不等挂死脚本拖满 deadline（实测洛雪 P90 11.5s 主因）。
+    let previewTimer: ReturnType<typeof setTimeout> | null = null
+    const armPreviewTimer = (): void => {
+      if (previewTimer || settled) return
+      previewTimer = setTimeout(() => {
+        if (settled) return
+        settled = true
+        if (!winner) winner = bestPreview()
+        resolve()
+      }, 2500)
+      previewTimer.unref?.()
+    }
     // 兜底定时器：到 deadline 仍未定出胜者就结束，避免悬挂
     const timer = setTimeout(() => {
       if (settled) return
@@ -744,6 +757,7 @@ export const raceUserSourceUrls = async (
             complete: probe.complete, totalBytes: probe.totalBytes,
           }
           collected.push(attempt)
+          if (!probe.complete) armPreviewTimer()
           if (probe.complete && !settled) {
             winner = attempt
             settled = true
@@ -753,7 +767,9 @@ export const raceUserSourceUrls = async (
           /* 单个脚本失败不影响其他并发候选 */
         } finally {
           pending--
-          clearTimeout(timer)
+          // 第五十九轮修：此前任一候选结束就 clearTimeout(deadline 定时器)，
+          // 剩余脚本挂死时竞速只能等 invoke 超时；只在已定胜负时清。
+          if (settled) { clearTimeout(timer); if (previewTimer) clearTimeout(previewTimer) }
           finish()
           if (settled) resolve()
         }

@@ -444,7 +444,11 @@ const resolvePlayUrlInner = async (
   // 2.2-3.0s、取流通常更快；洛雪脚本需加载+竞速探活更慢）内置整曲胜出即
   // 返回、根本不启动外置；内置失败/只给片段/窗内未出结果，才启动洛雪外置
   // 竞速 + 会员兜底。片段保留择优，整曲永远优先于片段。
-  const headStartMs = options?.builtinHeadStartMs ?? deps?.builtinHeadStartMs ?? (source === 'kw' || source === 'mg' || source === 'qq' ? 800 : source === 'kg' ? 0 : 1500) // r33 分源窗：单请求源 800ms，wy/soda 多通道保持 1500
+  // 第五十九轮实测校准（公网 VM 同批 20 首）：内置免费曲快（wy 中位 383ms 含探活），
+  // 但热门/VIP 曲内置多为失败（wy/mg/qq 失败耗时 200-950ms、kw 整曲中位 1765ms），
+  // 洛雪竞速中位 475ms。先行窗串行等待是歌单首曲慢的主因，故非汽水源零延迟
+  // 内置与洛雪全竞速、首个整曲胜出；汽水仍单源不启动兜底（startFallback 内拦截）。
+  const headStartMs = options?.builtinHeadStartMs ?? deps?.builtinHeadStartMs ?? 0
   const winner = await new Promise<Winner>((resolve, reject) => {
     let pending = 1 // 先只有内置路；兜底启动时再 +n
     let fallbackStarted = false

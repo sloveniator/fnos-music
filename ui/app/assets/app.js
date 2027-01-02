@@ -6284,13 +6284,13 @@
     _prefetchNext() {
       // 第十五轮：预解析下两首（顺序队列），切歌命中服务端解析缓存无缝衔接；
       // 第二首延后预取，不与当前起播抢带宽。
-      ;[1, 2].forEach((off) => {
+      ;[1, 2, 3].forEach((off) => {
         const t = this.queue[this.index + off]
         if (!t || t.kind !== 'online' || !t.source || !t.rid) return
         if (!/^[A-Za-z0-9_]{1,16}$/.test(t.source) || !/^[A-Za-z0-9_]{1,48}$/.test(t.rid)) return
         const path = '/api/online/url?source=' + encodeURIComponent(t.source) + '&rid=' + encodeURIComponent(t.rid) +
           '&dur=' + encodeURIComponent(String(t.interval || t.intervalMs || 0))
-        setTimeout(() => { api(path).catch(() => {}) }, off === 1 ? 300 : 4000)
+        setTimeout(() => { api(path).catch(() => {}) }, off === 1 ? 300 : off === 2 ? 1500 : 4000) // 第五十九轮预取扩下三首
       })
     },
     setPlayMode(m, announce) {
@@ -6590,7 +6590,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 客户端最新 v' + r.versionName : '') + ' · 网页 v1.0.102')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 客户端最新 v' + r.versionName : '') + ' · 网页 v1.0.115')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
