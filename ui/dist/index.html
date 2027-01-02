@@ -35,6 +35,7 @@
         <button class="tab" data-tab="downloads">下载中心</button>
         <button class="tab" data-tab="sources">音源与代理</button>
         <button class="tab" data-tab="shares">分享</button>
+        <button class="tab" data-tab="mail">邮件 SMTP</button>
       </nav>
       <div class="side-foot">
         <span id="who"></span>
@@ -184,6 +185,31 @@
             <thead><tr><th>标题</th><th>用户</th><th>类型</th><th>曲目</th><th>有效期</th><th>提取码</th><th>下载</th><th>访问</th><th>代码</th><th>操作</th></tr></thead>
             <tbody id="share-tbody"></tbody>
           </table>
+        </div>
+      </section>
+
+      <!-- ============ 邮件 SMTP（第三十五轮：忘记密码发信配置，只在后台） ============ -->
+      <section id="tab-mail" class="tab-page" hidden>
+        <div class="page-head"><h1>邮件 SMTP</h1></div>
+        <p class="muted-note">「忘记密码」重置链接通过这里配置的邮箱发送。配置只保存在服务端（密码不回显），不在用户设置里出现；清空主机保存即删除后台配置、回退到环境变量 GS_SMTP_*。</p>
+        <div class="card">
+          <h3>SMTP 配置 <span id="smtp-state" class="t-sub"></span></h3>
+          <div class="smtp-form">
+            <label>SMTP 主机<input id="smtp-host" placeholder="smtp.example.com" autocomplete="off"></label>
+            <label>端口<input id="smtp-port" type="number" min="1" max="65535" placeholder="587"></label>
+            <label>账号<input id="smtp-user" placeholder="you@example.com" autocomplete="off"></label>
+            <label>密码 / 授权码<input id="smtp-pass" type="password" placeholder="留空 = 不修改已保存的密码" autocomplete="new-password"></label>
+            <label>发件人<input id="smtp-from" placeholder="古四音乐 &lt;you@example.com&gt;" autocomplete="off"></label>
+            <label class="reg-enable"><input type="checkbox" id="smtp-secure"> 隐式 TLS（465 端口勾选；587 STARTTLS 不勾）</label>
+          </div>
+          <div class="btns" style="margin-top:14px">
+            <button id="btn-smtp-save" class="btn primary">保存配置</button>
+          </div>
+          <div class="in-row" style="margin-top:18px">
+            <input id="smtp-test-to" type="email" placeholder="测试收件邮箱">
+            <button id="btn-smtp-test" class="btn">测试发送</button>
+          </div>
+          <p class="muted-note" id="smtp-msg"></p>
         </div>
       </section>
 

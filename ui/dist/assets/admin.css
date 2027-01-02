@@ -1763,3 +1763,9 @@ h1,h2,h3{font-family:var(--r7-serif);letter-spacing:-.01em}
 }
 }
 /* ==== GUSI_V1063_R8_NEON_END ==== */
+
+/* 第三十五轮：SMTP 表单 */
+.smtp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 16px;margin-top:10px}
+.smtp-form label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted,#888)}
+.smtp-form label.reg-enable{flex-direction:row;align-items:center;gap:8px}
+.smtp-form input{padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:transparent;color:inherit;font-size:14px}

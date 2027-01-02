@@ -250,7 +250,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     catch { return fail(res, 400, '请求体异常'), true }
     const email = String(body?.email ?? '').trim()
     if (!mailConfigured()) {
-      ok(res, { configured: false, message: '邮件服务尚未配置，暂时无法发送重置链接，请联系管理员配置 SMTP（GS_SMTP_HOST/GS_SMTP_FROM）后再试。' })
+      ok(res, { configured: false, message: '邮件服务尚未配置，暂时无法发送重置链接，请联系管理员在管理后台配置 SMTP 后再试。' })
       return true
     }
     const uniform = '若该邮箱已注册，重置链接已发送到邮箱，请在 30 分钟内打开链接设置新密码（没收到请检查垃圾邮件）。'

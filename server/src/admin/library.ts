@@ -20,6 +20,7 @@ import { getTenantSettings, saveTenantSettings, saveAdminTenantDirs, startTenant
 import { findRegisteredUser, listRegisteredUsers } from '@/user/register'
 import { onlineSources } from '@/online'
 import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
+import { getSmtpConfig, saveSmtpConfig, sendTestMail } from '@/user/password-reset'
 
 // ---------------------------------------------------------------------------
 // 曲库 HTTP 层
@@ -270,6 +271,32 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     if (typeof body.autoScanAfterDownload == 'boolean') patch.autoScanAfterDownload = body.autoScanAfterDownload
     if (Array.isArray(body.onlineSources)) patch.onlineSources = (body.onlineSources as unknown[]).map((s: unknown) => String(s)).filter((s: string) => ['kw', 'wy', 'mg', 'soda', 'kg', 'qq'].includes(s))
     ok(res, saveSettings(patch))
+    return true
+  }
+
+  // 第三十五轮：SMTP 配置在管理员后台（不在普通设置）；密码永不回显明文，
+  // 只回 hasPass；保存时密码留空=不改。env GS_SMTP_* 为兜底。
+  if (method == 'GET' && p == '/admin/api/library/smtp') {
+    const c = getSmtpConfig()
+    ok(res, { host: c.host, port: c.port, secure: c.secure, user: c.user, from: c.from, hasPass: !!c.pass, source: c.source, configured: !!c.capture || (!!c.host && !!c.from) })
+    return true
+  }
+  if (method == 'POST' && p == '/admin/api/library/smtp') {
+    let body: any
+    try { body = JSON.parse(await readBody(req)) } catch { fail(res, 400, 'invalid body'); return true }
+    const c = saveSmtpConfig({ host: body.host, port: body.port, secure: body.secure, user: body.user, pass: body.pass, from: body.from })
+    ok(res, { host: c.host, port: c.port, secure: c.secure, user: c.user, from: c.from, hasPass: !!c.pass, source: c.source, configured: !!c.capture || (!!c.host && !!c.from) })
+    return true
+  }
+  if (method == 'POST' && p == '/admin/api/library/smtp/test') {
+    let body: any
+    try { body = JSON.parse(await readBody(req)) } catch { fail(res, 400, 'invalid body'); return true }
+    try {
+      await sendTestMail(String(body.to ?? '').trim())
+      ok(res, { sent: true })
+    } catch (e: any) {
+      fail(res, 400, String(e?.message ?? '发送失败'))
+    }
     return true
   }
 

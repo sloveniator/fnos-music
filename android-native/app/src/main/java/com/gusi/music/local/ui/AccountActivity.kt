@@ -193,7 +193,7 @@ internal object StylePicker {
         show(activity, username, savedStyles(username), onDone)
     }
 
-    /** 全屏多选：标题「选你喜欢的风格」、12 胶囊大小错落、点选双色渐变+✓、
+    /** 全屏多选：中心标题「选你喜欢的风格」、12 胶囊环绕离散+风格动效、点选双色渐变+✓、
      *  底部「开始听歌」（选 ≥1 可点）+「先跳过」。保存后关层回调。 */
     fun show(activity: AppCompatActivity, username: String, initial: List<String>, onDone: () -> Unit) {
         val density = activity.resources.displayMetrics.density
@@ -206,20 +206,6 @@ internal object StylePicker {
             setBackgroundColor(Skin.resolve(activity, R.color.bg))
             setPadding(dp(24), dp(40), dp(24), dp(28))
         }
-        root.addView(TextView(activity).apply {
-            text = "选你喜欢的风格"
-            textSize = 26f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Skin.resolve(activity, R.color.text_main))
-            gravity = Gravity.CENTER
-        })
-        root.addView(TextView(activity).apply {
-            text = "可多选 · 之后在账号页随时能改，推荐会按它来"
-            textSize = 13.5f
-            setTextColor(Skin.resolve(activity, R.color.muted))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(26))
-        })
 
         val startBtn = TextView(activity).apply {
             text = "开始听歌"
@@ -244,63 +230,124 @@ internal object StylePicker {
             ).apply { cornerRadius = dp(999).toFloat() }
         }
 
-        // 胶囊云：每行 3 个居中，字号/内边距三档轮换形成大小错落
+        // 第三十五轮：中心标题 + 标签环绕离散（不同半径/角度/大小），
+        // 入场由中心扩散，每标签按自身风格漂浮动效（ObjectAnimator 无限往返）。
+        val orbit = android.widget.FrameLayout(activity).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(520),
+            )
+        }
+        val centerBox = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                dp(240), android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+            )
+        }
+        centerBox.addView(TextView(activity).apply {
+            text = "选你喜欢的风格"
+            textSize = 26f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Skin.resolve(activity, R.color.text_main))
+            gravity = Gravity.CENTER
+        })
+        centerBox.addView(TextView(activity).apply {
+            text = "可多选 · 之后在账号页随时能改，推荐会按它来"
+            textSize = 13f
+            setTextColor(Skin.resolve(activity, R.color.muted))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        })
+        orbit.addView(centerBox)
+        // [x%, y%] 环绕中心散布（与网页端同坐标口径，移动端列）
+        val orbitPos = listOf(
+            50 to 7, 19 to 16, 81 to 15, 15 to 40, 85 to 39, 23 to 67,
+            77 to 66, 50 to 91, 17 to 88, 83 to 88, 31 to 27, 69 to 26,
+        )
         val sizes = listOf(17f to 26, 14.5f to 20, 19f to 30)
-        OPTIONS.chunked(3).forEachIndexed { rowIdx, rowStyles ->
-            val row = android.widget.LinearLayout(activity).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
+        OPTIONS.forEachIndexed { i, name ->
+            val (fontSize, padH) = sizes[i % sizes.size]
+            val chip = TextView(activity).apply {
+                textSize = fontSize
+                setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(12) }
+                setPadding(dp(padH), dp(11), dp(padH), dp(11))
+                isClickable = true
+                isFocusable = true
+                layoutParams = android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                )
             }
-            rowStyles.forEachIndexed { colIdx, name ->
-                val (fontSize, padH) = sizes[(rowIdx * 3 + colIdx) % sizes.size]
-                val chip = TextView(activity).apply {
-                    textSize = fontSize
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setPadding(dp(padH), dp(11), dp(padH), dp(11))
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply { marginStart = dp(6); marginEnd = dp(6) }
-                }
-                fun paintChip() {
-                    val on = name in chosen
-                    chip.text = if (on) "$name ✓" else name
-                    chip.setTextColor(
-                        Skin.resolve(activity, if (on) R.color.on_accent else R.color.text_main),
-                    )
-                    chip.background = if (on) {
-                        android.graphics.drawable.GradientDrawable(
-                            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                            intArrayOf(
-                                Skin.resolve(activity, R.color.accent),
-                                Skin.resolve(activity, R.color.accent2),
-                            ),
-                        ).apply { cornerRadius = dp(999).toFloat() }
-                    } else {
-                        android.graphics.drawable.GradientDrawable().apply {
-                            cornerRadius = dp(999).toFloat()
-                            setColor(Skin.resolve(activity, R.color.accent_soft))
-                            setStroke(dp(1), Skin.resolve(activity, R.color.line))
-                        }
+            fun paintChip() {
+                val on = name in chosen
+                chip.text = if (on) "$name ✓" else name
+                chip.setTextColor(
+                    Skin.resolve(activity, if (on) R.color.on_accent else R.color.text_main),
+                )
+                chip.background = if (on) {
+                    android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(
+                            Skin.resolve(activity, R.color.accent),
+                            Skin.resolve(activity, R.color.accent2),
+                        ),
+                    ).apply { cornerRadius = dp(999).toFloat() }
+                } else {
+                    android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(999).toFloat()
+                        setColor(Skin.resolve(activity, R.color.accent_soft))
+                        setStroke(dp(1), Skin.resolve(activity, R.color.line))
                     }
                 }
-                paintChip()
-                chip.setOnClickListener {
-                    if (name in chosen) chosen.remove(name) else chosen.add(name)
-                    paintChip()
-                    paintStart()
-                }
-                row.addView(chip)
             }
-            root.addView(row)
+            paintChip()
+            chip.setOnClickListener {
+                if (name in chosen) chosen.remove(name) else chosen.add(name)
+                paintChip()
+                paintStart()
+            }
+            orbit.addView(chip)
+            // 定位 + 入场扩散 + 风格漂浮（布局完成后按轨道尺寸算坐标）
+            chip.post {
+                val (px, py) = orbitPos[i]
+                val tx = orbit.width * px / 100f - chip.width / 2f
+                val ty = orbit.height * py / 100f - chip.height / 2f
+                chip.x = orbit.width / 2f - chip.width / 2f
+                chip.y = orbit.height * 0.47f - chip.height / 2f
+                chip.alpha = 0f
+                chip.animate().x(tx).y(ty).alpha(1f)
+                    .setStartDelay(i * 55L).setDuration(650)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.2f))
+                    .withEndAction {
+                        // 每风格动效：摇滚快震/嘻哈弹跳/电子脉冲/其余慢漂摇曳
+                        val (prop, amp, dur) = when (name) {
+                            "摇滚" -> Triple("rotation", 2.2f, 420L)
+                            "嘻哈" -> Triple("translationY", -dp(7).toFloat(), 560L)
+                            "电子", "流行", "日韩" -> Triple("scaleX", 1.06f, 780L)
+                            "爵士", "欧美" -> Triple("translationX", dp(5).toFloat(), 1700L)
+                            "民谣", "国风" -> Triple("rotation", 2f, 2100L)
+                            else -> Triple("translationY", -dp(5).toFloat(), 2400L)
+                        }
+                        val from = if (prop == "scaleX") 1f else 0f
+                        android.animation.ObjectAnimator.ofFloat(chip, prop, from, amp).apply {
+                            duration = dur
+                            repeatMode = android.animation.ValueAnimator.REVERSE
+                            repeatCount = android.animation.ValueAnimator.INFINITE
+                            start()
+                        }
+                        if (prop == "scaleX") {
+                            android.animation.ObjectAnimator.ofFloat(chip, "scaleY", 1f, amp).apply {
+                                duration = dur
+                                repeatMode = android.animation.ValueAnimator.REVERSE
+                                repeatCount = android.animation.ValueAnimator.INFINITE
+                                start()
+                            }
+                        }
+                    }.start()
+            }
         }
+        root.addView(orbit)
 
         val dialog = android.app.Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         val foot = android.widget.LinearLayout(activity).apply {

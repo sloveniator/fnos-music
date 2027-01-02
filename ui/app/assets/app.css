@@ -8166,3 +8166,66 @@ input[type=checkbox],input[type=radio],input[type=range]{border:none;background:
 #forgot-form .login-hint,#reset-form .login-hint{min-height:20px;line-height:1.55}
 #forgot-msg{color:var(--muted)}
 .login-switch button{cursor:pointer}
+
+/* ============ 第三十五轮 GUSI_V1091_R35：风格离散轨道 + 注册一屏 ============ */
+.style-picker-card{width:min(920px,100%);padding:20px 28px 18px;overflow:visible}
+.style-cloud{position:relative;height:min(56dvh,500px);min-height:380px;margin:0}
+.style-center{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);text-align:center;width:min(340px,62%);pointer-events:none;z-index:1}
+.style-center .style-picker-title{font-size:30px}
+.style-chip{position:absolute;left:var(--ox);top:var(--oy);z-index:2;white-space:nowrap;
+  animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both}
+@keyframes style-spread{from{left:50%;top:47%;opacity:0}to{left:var(--ox);top:var(--oy);opacity:1}}
+/* 每风格专属动态（transform 幅度 ≤4px/2deg，保零重叠；入场后接续） */
+.style-chip.fx-pop{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-pop 2.6s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-pop{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-54%) scale(1.045)}}
+.style-chip.fx-rock{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-rock .9s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-rock{0%,100%{transform:translate(-50%,-50%) rotate(-1.6deg)}25%{transform:translate(-51%,-52%) rotate(1.4deg)}55%{transform:translate(-49%,-48%) rotate(-.8deg)}80%{transform:translate(-50%,-53%) rotate(1.8deg)}}
+.style-chip.fx-folk{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-folk 4.2s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-folk{0%,100%{transform:translate(-50%,-50%) rotate(-2deg)}50%{transform:translate(-50%,-56%) rotate(2deg)}}
+.style-chip.fx-elec{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-elec 1.5s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-elec{0%,100%{transform:translate(-50%,-50%) scale(1);box-shadow:0 0 0 0 var(--accent-ring)}50%{transform:translate(-50%,-50%) scale(1.06);box-shadow:0 0 22px 2px var(--accent-ring)}}
+.style-chip.fx-hiphop{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-hiphop 1.15s cubic-bezier(.34,1.6,.64,1) calc(var(--d) + .7s) infinite}
+@keyframes fx-hiphop{0%,100%{transform:translate(-50%,-46%)}45%{transform:translate(-50%,-60%)}70%{transform:translate(-50%,-50%)}}
+.style-chip.fx-jazz{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-jazz 3.4s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-jazz{0%,100%{transform:translate(-54%,-50%) rotate(-1.5deg)}50%{transform:translate(-46%,-53%) rotate(1.5deg)}}
+.style-chip.fx-classic{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-classic 5.5s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-classic{0%,100%{transform:translate(-50%,-48%)}50%{transform:translate(-50%,-55%)}}
+.style-chip.fx-guofeng{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-guofeng 4.6s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-guofeng{0%,100%{transform:translate(-50%,-50%) scale(1);box-shadow:0 0 6px 0 color-mix(in srgb,var(--accent2) 45%,transparent)}50%{transform:translate(-50%,-53%) scale(1.03);box-shadow:0 0 26px 6px color-mix(in srgb,var(--accent2) 28%,transparent)}}
+.style-chip.fx-canton{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-canton 2.8s steps(1,end) calc(var(--d) + .7s) infinite}
+@keyframes fx-canton{0%,86%,100%{transform:translate(-50%,-50%);filter:brightness(1)}88%,94%{transform:translate(-50%,-50%);filter:brightness(1.45)}91%{transform:translate(-50%,-50%);filter:brightness(.85)}}
+.style-chip.fx-western{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-western 3.8s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-western{0%,100%{transform:translate(-53%,-52%)}50%{transform:translate(-47%,-49%)}}
+.style-chip.fx-jpk{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-jpk 2.2s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-jpk{0%,100%{transform:translate(-50%,-50%) scale(1) rotate(0)}30%{transform:translate(-50%,-57%) scale(1.05) rotate(-2deg)}60%{transform:translate(-50%,-50%) scale(.98) rotate(1.5deg)}}
+.style-chip.fx-light{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-light 3.2s ease-out calc(var(--d) + .7s) infinite}
+@keyframes fx-light{0%{transform:translate(-50%,-50%);box-shadow:0 0 0 0 var(--accent-ring)}70%,100%{transform:translate(-50%,-53%);box-shadow:0 0 0 14px transparent}}
+.style-chip:hover{filter:brightness(1.12)}
+.style-picker-foot{margin-top:6px}
+@media (max-width:560px){
+  .style-picker{padding:12px}
+  .style-picker-card{padding:14px 10px 14px}
+  .style-cloud{height:min(62dvh,540px);min-height:430px}
+  .style-center{width:50%}
+  .style-center .style-picker-title{font-size:23px}
+  .style-chip{left:var(--mx);top:var(--my)}
+  @keyframes style-spread{from{left:50%;top:47%;opacity:0}to{left:var(--mx);top:var(--my);opacity:1}}
+}
+/* 注册/登录一屏（网页版不滑动；仅小手机允许卡内滚动） */
+.login,#net-err{padding:16px}
+.login-card{padding:18px 32px 14px;max-height:calc(100dvh - 32px)}
+.login-logo{width:40px;height:40px;margin-bottom:6px}
+.login-card h1{font-size:22px}
+.login-sub{margin:4px 0 10px;font-size:12.5px}
+.login-card label{margin:8px 0 4px;font-size:12px}
+.login-card input{padding:9px 12px;min-height:40px;font-size:14px}
+.login-card button{margin-top:12px;padding:11px}
+.login-err{margin-top:6px;min-height:14px;font-size:12.5px}
+.login-hint{margin-top:6px;font-size:12px}
+.login-switch{margin-top:8px;font-size:13px}
+@media (max-width:560px){
+  .login,#net-err{padding:12px}
+  .login-card{padding:16px 18px 12px;max-height:calc(100dvh - 24px)}
+  .login-logo{width:36px;height:36px}
+  .login-card h1{font-size:20px}
+}

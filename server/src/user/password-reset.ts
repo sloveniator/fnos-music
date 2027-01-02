@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import tls from 'node:tls'
 import { getDb, withTransaction } from '@/db/index'
+import path from 'node:path'
 import { ensureAccountsMigrated } from '@/db/accounts'
 
 /**
@@ -26,15 +27,56 @@ import { ensureAccountsMigrated } from '@/db/accounts'
 
 export const RESET_TTL_MS = 30 * 60 * 1000
 
-const smtpEnv = () => ({
-  host: String(process.env.GS_SMTP_HOST ?? '').trim(),
-  port: Number(process.env.GS_SMTP_PORT ?? 587) || 587,
-  secure: ['1', 'true', 'yes'].includes(String(process.env.GS_SMTP_SECURE ?? '').trim().toLowerCase()),
-  user: String(process.env.GS_SMTP_USER ?? '').trim(),
-  pass: String(process.env.GS_SMTP_PASS ?? ''),
-  from: String(process.env.GS_SMTP_FROM ?? '').trim(),
-  capture: String(process.env.GS_MAIL_CAPTURE_FILE ?? '').trim(),
-})
+// 第三十五轮：SMTP 配置以管理员后台保存的 data/smtp-settings.json 为主，
+// env（GS_SMTP_*）为兜底——后台没配过时沿用 env，后台配了以后台为准。
+export interface SmtpConfig { host: string, port: number, secure: boolean, user: string, pass: string, from: string }
+const smtpFile = () => path.join(global.lx.dataPath, 'smtp-settings.json')
+const readSmtpFile = (): Partial<SmtpConfig> => {
+  try { return JSON.parse(fs.readFileSync(smtpFile(), 'utf8')) as Partial<SmtpConfig> } catch { return {} }
+}
+/** 当前生效配置（后台文件优先，env 兜底）。capture 仅 env（演练捕获，不进后台）。 */
+export const getSmtpConfig = (): SmtpConfig & { capture: string, source: 'admin' | 'env' | 'none' } => {
+  const f = readSmtpFile()
+  const env = {
+    host: String(process.env.GS_SMTP_HOST ?? '').trim(),
+    port: Number(process.env.GS_SMTP_PORT ?? 587) || 587,
+    secure: ['1', 'true', 'yes'].includes(String(process.env.GS_SMTP_SECURE ?? '').trim().toLowerCase()),
+    user: String(process.env.GS_SMTP_USER ?? '').trim(),
+    pass: String(process.env.GS_SMTP_PASS ?? ''),
+    from: String(process.env.GS_SMTP_FROM ?? '').trim(),
+  }
+  const hasFile = typeof f.host == 'string' && !!f.host.trim()
+  const base = hasFile ? {
+    host: String(f.host).trim(),
+    port: Number(f.port) || 587,
+    secure: !!f.secure,
+    user: String(f.user ?? '').trim(),
+    pass: String(f.pass ?? ''),
+    from: String(f.from ?? '').trim(),
+  } : env
+  return { ...base, capture: String(process.env.GS_MAIL_CAPTURE_FILE ?? '').trim(), source: hasFile ? 'admin' : (env.host ? 'env' : 'none') }
+}
+/** 后台保存（密码留空=不改已存密码；host 清空=删除后台配置回退 env）。文件 600。 */
+export const saveSmtpConfig = (patch: Partial<SmtpConfig>): ReturnType<typeof getSmtpConfig> => {
+  const cur = readSmtpFile()
+  const next: SmtpConfig = {
+    host: String(patch.host ?? '').trim().substring(0, 255),
+    port: Math.min(65535, Math.max(1, Number(patch.port) || 587)),
+    secure: !!patch.secure,
+    user: String(patch.user ?? '').trim().substring(0, 255),
+    pass: patch.pass ? String(patch.pass) : String(cur.pass ?? ''),
+    from: String(patch.from ?? '').trim().substring(0, 255),
+  }
+  if (!next.host) { try { fs.unlinkSync(smtpFile()) } catch {} }
+  else {
+    const tmp = smtpFile() + '.tmp'
+    fs.writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 })
+    fs.renameSync(tmp, smtpFile())
+    try { fs.chmodSync(smtpFile(), 0o600) } catch {}
+  }
+  return getSmtpConfig()
+}
+const smtpEnv = () => getSmtpConfig()
 
 export const mailConfigured = (): boolean => {
   const e = smtpEnv()
@@ -175,7 +217,7 @@ export const sendMail = async (to: string, subject: string, text: string): Promi
     fs.appendFileSync(e.capture, JSON.stringify({ to, subject, text, at: Date.now() }) + '\n', { mode: 0o600 })
     return
   }
-  if (!e.host || !e.from) throw new Error('邮件服务未配置（GS_SMTP_HOST/GS_SMTP_FROM）')
+  if (!e.host || !e.from) throw new Error('邮件服务未配置（请在管理员后台配置 SMTP）')
   await smtpSend(to, subject, text)
 }
 
@@ -183,4 +225,10 @@ export const sendMail = async (to: string, subject: string, text: string): Promi
 export const resetLink = (origin: string, token: string): string => {
   const base = String(process.env.GS_PUBLIC_BASE_URL ?? '').trim().replace(/\/+$/, '') || origin.replace(/\/+$/, '')
   return `${base}/?reset=${token}`
+}
+
+/** 管理员后台「测试发送」：用当前生效配置发一封测试邮件，失败抛错带原因。 */
+export const sendTestMail = async (to: string): Promise<void> => {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('测试收件邮箱格式不正确')
+  await sendMail(to, '古四音乐 · SMTP 测试邮件', '这是一封测试邮件：SMTP 配置已生效，忘记密码的重置链接将通过此邮箱发送。')
 }

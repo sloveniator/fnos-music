@@ -193,6 +193,7 @@ const switchTab = (name, initialStatus) => {
   if (name === 'downloads') loadDownloads()
   if (name === 'sources') loadSources()
   if (name === 'shares') loadShares()
+  if (name === 'mail') loadSmtp()
 }
 $$('.nav .tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)))
 // ==================== 分享 ====================
@@ -1667,3 +1668,44 @@ $('#btn-reg-apply').addEventListener('click', async () => {
     $('#login-err').textContent = TOKEN ? '无法恢复后台会话，请重试登录：' + err.message : ''
   }
 })()
+
+// ==================== 邮件 SMTP（第三十五轮，只在管理员后台） ====================
+const loadSmtp = async () => {
+  let d
+  try { d = (await api('/admin/api/library/smtp')).data } catch (err) { toast(err.message); return }
+  $('#smtp-host').value = d.host || ''
+  $('#smtp-port').value = d.port || 587
+  $('#smtp-user').value = d.user || ''
+  $('#smtp-pass').value = ''
+  $('#smtp-pass').placeholder = d.hasPass ? '已保存（留空 = 不修改）' : '邮箱密码 / 授权码'
+  $('#smtp-from').value = d.from || ''
+  $('#smtp-secure').checked = !!d.secure
+  $('#smtp-state').textContent = d.configured
+    ? '· 已配置（来源：' + (d.source === 'admin' ? '后台保存' : '环境变量') + '）'
+    : '· 未配置，忘记密码暂时无法发信'
+}
+$('#btn-smtp-save').addEventListener('click', async () => {
+  const btn = $('#btn-smtp-save'); btn.disabled = true
+  try {
+    await api('/admin/api/library/smtp', { method: 'POST', body: {
+      host: $('#smtp-host').value.trim(), port: Number($('#smtp-port').value) || 587,
+      user: $('#smtp-user').value.trim(), pass: $('#smtp-pass').value,
+      from: $('#smtp-from').value.trim(), secure: $('#smtp-secure').checked,
+    } })
+    toast('SMTP 配置已保存')
+    await loadSmtp()
+  } catch (err) { toast(err.message) } finally { btn.disabled = false }
+})
+$('#btn-smtp-test').addEventListener('click', async () => {
+  const to = $('#smtp-test-to').value.trim()
+  if (!to) { toast('先填测试收件邮箱'); return }
+  const btn = $('#btn-smtp-test'); btn.disabled = true
+  $('#smtp-msg').textContent = '发送中…'
+  try {
+    await api('/admin/api/library/smtp/test', { method: 'POST', body: { to } })
+    $('#smtp-msg').textContent = '测试邮件已发送到 ' + to + '，请查收（包括垃圾箱）。'
+    toast('测试邮件已发送')
+  } catch (err) {
+    $('#smtp-msg').textContent = '发送失败：' + err.message
+  } finally { btn.disabled = false }
+})

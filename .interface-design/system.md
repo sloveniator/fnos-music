@@ -352,3 +352,13 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
 - 防枚举：申请接口无论邮箱是否注册统一提示；限流同 IP 10 次/时、同邮箱 3 次/时，超限同样统一提示不真发。
 - 服务端原无邮件能力：SMTP 走 env 配置位（GS_SMTP_HOST/PORT/SECURE/USER/PASS/FROM、GS_PUBLIC_BASE_URL），零依赖 SMTP 客户端（STARTTLS/AUTH LOGIN）；未配置时诚实提示联系管理员配置，不假装已发送。GS_MAIL_CAPTURE_FILE 仅供本地/演练捕获验证。
 - 账号绑邮箱：注册邮箱改可选填，设置页「绑定邮箱」补绑/更换（验当前密码防偷换，唯一性校验）；内置 config 账号不支持。
+
+## 第三十五轮（v1.0.91 / SW gusi-v68 / Android 1.0.78）
+- 风格标签自由离散：中心标题、12 标签环绕散布（不同半径/角度/大小，桌面/移动双坐标），
+  入场由中心扩散（stagger 55ms），每标签专属动态（摇滚震动/电子脉冲/民谣摇曳/爵士摇摆/
+  古典慢浮/国风水墨晕/嘻哈弹跳/轻音乐涟漪/粤语霓虹闪/欧美横移/日韩弹跳/流行呼吸），
+  transform 幅度 ≤4px 保零重叠；Android FrameLayout 轨道+ObjectAnimator 同步。
+- SMTP 配置移管理员后台（邮件 SMTP 页，口令后）：主机/端口/账号/密码/发件人/隐式 TLS
+  +测试发送，存服务端 data/smtp-settings.json（600，密码不回显、留空不改），
+  env GS_SMTP_* 兜底；普通设置不出现。
+- 注册/登录页一屏：紧凑间距字号控件高，网页 1440×900/1280×720 不滑动，仅小手机卡内滚动。
