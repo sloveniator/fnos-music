@@ -14,6 +14,12 @@ import type { OnlineItem, OnlineSearchResult, OnlineCollection, OnlineCollection
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 
+const kgPic = (raw: unknown): string | null => {
+  const u = String(raw || '')
+  // imgurl/union_cover 含 {size} 占位符（不替换上游 404）；https 实测可用
+  return u ? u.replace('{size}', '400').replace(/^http:\/\//, 'https://') : null
+}
+
 const fetchText = async (url: string, headers: Record<string, string>, timeoutMs = 12_000): Promise<string> => {
   const resp = await fetch(url, {
     signal: AbortSignal.timeout(timeoutMs),
@@ -39,7 +45,7 @@ export const kgSearch = async (keyword: string, page: number, size: number): Pro
     .map((it) => {
       const rawPic = String(it.trans_param?.union_cover || '')
       // union_cover 形如 http://imge.kugou.com/stdmusic/{size}/2023/xx.jpg，替换占位符
-      const pic = rawPic ? rawPic.replace('{size}', '240') : null
+      const pic = kgPic(rawPic)
       return {
         source: 'kg',
         id: String(it.hash),
@@ -71,7 +77,7 @@ export const kgSearchPlaylists = async (keyword: string, page: number, size: num
       name: String(it.specialname || '未知歌单'),
       creator: String(it.nickname || ''),
       trackCount: parseInt(String(it.songcount ?? '0'), 10) || 0,
-      pic: it.imgurl ? String(it.imgurl).replace('{size}', '240') : null,
+      pic: kgPic(it.imgurl),
     }))
   return { list, total: parseInt(String(data.total ?? '0'), 10) || list.length, page, size }
 }
@@ -93,7 +99,7 @@ export const kgPlaylistDetail = async (id: string): Promise<OnlineCollectionDeta
     name: String(r.specialname || '未知歌单'),
     creator: String(r.nickname || ''),
     trackCount: parseInt(String(r.songcount ?? '0'), 10) || 0,
-    pic: r.imgurl ? String(r.imgurl).replace('{size}', '240') : null,
+    pic: kgPic(r.imgurl),
   }
   const list: OnlineItem[] = []
   const seen = new Set<string>()
@@ -120,7 +126,7 @@ export const kgPlaylistDetail = async (id: string): Promise<OnlineCollectionDeta
         singer: String(it.singername || (dash > 0 ? filename.slice(0, dash) : '') || '未知歌手'),
         album: String(it.album_name || ''),
         intervalMs: (parseInt(String(it.duration ?? '0'), 10) || 0) * 1000,
-        pic: it.trans_param?.union_cover ? String(it.trans_param.union_cover).replace('{size}', '240') : null,
+        pic: kgPic(it.trans_param?.union_cover),
       })
     }
     const total = parseInt(String(j?.data?.total ?? '0'), 10) || 0

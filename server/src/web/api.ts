@@ -201,6 +201,7 @@ const PIC_HOST_ALLOW = [
   /(^|\.)music\.126\.net$/, /(^|\.)126\.net$/, /(^|\.)music\.163\.com$/,
   /(^|\.)kuwo\.cn$/, /(^|\.)migu\.cn$/, /(^|\.)qq\.com$/, /(^|\.)gtimg\.cn$/,
   /(^|\.)douyinpic\.com$/, // 汽水音乐图床（p3/p6-luna.douyinpic.com）
+  /(^|\.)kugou\.com$/, // 酷狗图床 imge.kugou.com（第五十八轮补：此前漏白名单致酷狗封面全被代理 403）
 ]
 const PIC_TTL = 6 * 60 * 60 * 1000
 const picCache = new Map<string, { ct: string, buf: Buffer, ts: number }>()
