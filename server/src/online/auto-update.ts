@@ -27,7 +27,6 @@ import {
 } from './source-registry'
 import {
   listUserSources,
-  deleteUserSource,
   invokeUserSource,
   setUserSourceEnabled,
   buildMusicInfo,
@@ -164,7 +163,7 @@ const probeSource = async (
       const r = await invokeUserSource(id, t.source, 'musicUrl', {
         type: '128k',
         musicInfo: buildMusicInfo(t.source, t.id, t.extra),
-      }, PROBE_TIMEOUT)
+      }, PROBE_TIMEOUT, { allowDisabled: true })
       if (r && r.ok && typeof r.data === 'string' && /^https?:\/\//i.test(r.data)) {
         // 真实探活：与播放侧同参数，确认直链可落地且是音频，而非 404 HTML / 超时。
         if (await probePlayableUrl(r.data, streamReferer(t.source), PROBE_TIMEOUT, streamAudioExt(t.source))) {
@@ -210,14 +209,18 @@ export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; re
     const installedKeys = new Set(local.map((m) => m.id))
     const wanted = remote.list.slice(0, 20).map((s) => s.key)
 
-    // 已装的升级到最新版本；未装的导入（先不启用，统一在③测评后按分数选前 6）
+    // 第四十轮：导入/更新即启用（用户定版推翻先禁用测评选前 6——该流程因
+    // 探活拒绝未启用源而死锁，VM 20 源全禁用）。测评只作报告，不删不禁。
     const upgradeKeys = wanted.filter((k) => installedKeys.has(k))
-    const applied = await applyRemoteSources(upgradeKeys, { enable: false })
+    const applied = await applyRemoteSources(upgradeKeys, { enable: true })
     const candidates = wanted.filter((k) => !installedKeys.has(k))
-    const installs = await applyRemoteSources(candidates, { enable: false })
+    const installs = await applyRemoteSources(candidates, { enable: true })
+    // 存量已装但被禁用的（死锁遗留）一并启用并 boot 填 capabilities
+    await mapLimit(listUserSources().filter((m) => !m.enabled), PROBE_CONCURRENCY,
+      async (m) => { await setUserSourceEnabled(m.id, true).catch(() => null) })
     const imported = installs.filter((a) => a.action === 'install').length
 
-    // ③ 测评所有已装源：用真实探活打分（会员曲权重高），按分数排序选前 6 启用。
+    // ③ 测评所有已装源：用真实探活打分（会员曲权重高），分数只作报告。
     //   - 分数 0（所有目标都拿不到可播直链）→ 删除（失效源）
     //   - 分数 > 0 但排名 6 名开外 → 保留但禁用（备用，不进播放链）
     const all = listUserSources()
@@ -227,21 +230,9 @@ export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; re
     scored.sort((a, b) => b.score - a.score)
 
     const alive = scored.filter((x) => x.score > 0)
-    const dead = scored.filter((x) => x.score === 0)
-
-    // 兜底：若测评全灭（疑似网络抖动而非源失效），本轮不删任何源、不改动启用状态
-    if (alive.length > 0) {
-      for (const id of dead.map((x) => x.id)) deleteUserSource(id)
-      const winnerIds = new Set(alive.slice(0, AUTO_ENABLE_MAX).map((x) => x.id))
-      // 先禁用所有落选/低分源，再启用前 6（setUserSourceEnabled 幂等）
-      for (const m of all) {
-        const shouldEnable = winnerIds.has(m.id)
-        if (m.enabled !== shouldEnable) await setUserSourceEnabled(m.id, shouldEnable)
-      }
-    }
-
-    const kept = alive.slice(0, AUTO_ENABLE_MAX).map((x) => x.id)
-    const safeToRemove = alive.length > 0 ? dead.map((x) => x.id) : []
+    // 第四十轮：全部保持启用，测评分数只进报告（kept=测评有分者），不删不禁
+    const kept = alive.map((x) => x.id)
+    const safeToRemove: string[] = []
 
     const result: NonNullable<AutoUpdateState['lastResult']> = {
       imported,

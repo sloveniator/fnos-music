@@ -445,7 +445,7 @@ export const applyRemoteSources = async (keys: string[], opts: { enable?: boolea
         id: key,
         name: existing?.name || info.name || item.name || key,
         script,
-        enabled: existing ? existing.enabled : !!opts.enable,
+        enabled: opts.enable !== false, // 第四十轮：导入/更新即启用（显式 false 才不启用）
         origin: `${item.repo}/${key}`,
       })
       if (saved.error) { results.push({ key, action: 'fail', error: saved.error }); continue }

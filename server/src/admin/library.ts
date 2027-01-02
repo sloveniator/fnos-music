@@ -825,7 +825,7 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
   }
 
   // POST /admin/api/library/source-registries/apply  { keys: [...], enable?, refresh?, action? }
-  // 批量下载并入库：新装按 enable 决定启用与否，升级保留原有启用状态。
+  // 批量下载并入库：默认导入即启用（第四十轮），显式 enable=false 才只入库。
   // action=remove 时 keys 传仓库 id（owner/repo），只从仓库清单移除，不动已装脚本。
   if (method == 'POST' && p == '/admin/api/library/source-registries/apply') {
     let body: any
@@ -840,7 +840,7 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     }
     const keys = Array.isArray(body?.keys) ? body.keys.map((x: any) => String(x)) : []
     if (!keys.length) { fail(res, 400, '未选择要处理的音源'); return true }
-    const results = await applyRemoteSources(keys, { enable: !!body?.enable, refresh: !!body?.refresh })
+    const results = await applyRemoteSources(keys, { enable: body?.enable !== false, refresh: !!body?.refresh })
     const done = results.filter((r) => r.action === 'install' || r.action === 'upgrade').length
     const failed = results.filter((r) => r.action === 'fail').length
     ok(res, { results, summary: { total: results.length, done, skipped: results.filter((r) => r.action === 'skip').length, failed }, list: listUserSources() })

@@ -316,6 +316,61 @@ internal object StylePicker {
         val ringOf = listOf(0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2)
         // 近小远大：内圈最小、外圈最大（字号/内边距随圈层递增）
         val sizes = listOf(11.5f to 11, 13.5f to 15, 16.5f to 19)
+        // 第四十轮：选中放大 + 碰撞推挤 + 风格音效（ToneGenerator 每风格不同音）
+        val toneGen = android.media.ToneGenerator(
+            android.media.AudioManager.STREAM_MUSIC, 40,
+        )
+        val toneOf = mapOf(
+            "流行" to android.media.ToneGenerator.TONE_DTMF_1,
+            "摇滚" to android.media.ToneGenerator.TONE_DTMF_7,
+            "民谣" to android.media.ToneGenerator.TONE_DTMF_4,
+            "电子" to android.media.ToneGenerator.TONE_DTMF_2,
+            "嘻哈" to android.media.ToneGenerator.TONE_DTMF_8,
+            "爵士" to android.media.ToneGenerator.TONE_DTMF_5,
+            "古典" to android.media.ToneGenerator.TONE_DTMF_6,
+            "国风" to android.media.ToneGenerator.TONE_DTMF_9,
+            "粤语" to android.media.ToneGenerator.TONE_DTMF_3,
+            "欧美" to android.media.ToneGenerator.TONE_DTMF_A,
+            "日韩" to android.media.ToneGenerator.TONE_DTMF_B,
+            "轻音乐" to android.media.ToneGenerator.TONE_DTMF_C,
+            "R&B" to android.media.ToneGenerator.TONE_DTMF_D,
+            "金属" to android.media.ToneGenerator.TONE_DTMF_0,
+        )
+        val chipViews = mutableListOf<TextView>()
+        val chipBase = mutableListOf<Pair<Float, Float>>()
+        fun layoutPush() {
+            if (orbit.width == 0) return
+            val reach = orbit.width * 0.36f
+            val maxPush = dp(30).toFloat()
+            OPTIONS.forEachIndexed { i, name ->
+                val chip = chipViews.getOrNull(i) ?: return@forEachIndexed
+                val (bx, by) = chipBase.getOrNull(i) ?: return@forEachIndexed
+                val cx = bx + chip.width / 2f; val cy = by + chip.height / 2f
+                var px = 0f; var py = 0f
+                OPTIONS.forEachIndexed { j, other ->
+                    if (j == i || other !in chosen) return@forEachIndexed
+                    val (ox, oy) = chipBase.getOrNull(j) ?: return@forEachIndexed
+                    val oc = chipViews.getOrNull(j) ?: return@forEachIndexed
+                    val dx = cx - (ox + oc.width / 2f); val dy = cy - (oy + oc.height / 2f)
+                    val dist = kotlin.math.hypot(dx, dy).coerceAtLeast(1f)
+                    if (dist < reach) {
+                        val push = (reach - dist) / reach * maxPush
+                        px += dx / dist * push; py += dy / dist * push
+                    }
+                }
+                val mag = kotlin.math.hypot(px, py)
+                if (mag > maxPush * 1.15f) { px *= maxPush * 1.15f / mag; py *= maxPush * 1.15f / mag }
+                val targetScale = if (name in chosen) 1.09f else 0.92f
+                val hw = chip.width * targetScale / 2f; val hh = chip.height * targetScale / 2f
+                px = px.coerceIn(hw - cx, orbit.width - hw - cx)
+                py = py.coerceIn(hh - cy, orbit.height - hh - cy)
+                chip.animate().x(bx + px).y(by + py)
+                    .scaleX(targetScale).scaleY(targetScale)
+                    .setDuration(450)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.8f))
+                    .start()
+            }
+        }
         OPTIONS.forEachIndexed { i, name ->
             val (fontSize, padH) = sizes[ringOf[i]]
             val chip = TextView(activity).apply {
@@ -353,11 +408,17 @@ internal object StylePicker {
                 }
             }
             paintChip()
+            chip.scaleX = if (name in chosen) 1.09f else 0.92f
+            chip.scaleY = chip.scaleX
             chip.setOnClickListener {
                 if (name in chosen) chosen.remove(name) else chosen.add(name)
                 paintChip()
                 paintStart()
+                toneGen.startTone(toneOf[name] ?: android.media.ToneGenerator.TONE_DTMF_1, 180)
+                layoutPush()
             }
+            chipViews.add(chip)
+            chipBase.add(0f to 0f)
             orbit.addView(chip)
             // 定位 + 入场扩散 + 风格漂浮（布局完成后按轨道尺寸算坐标）
             chip.post {
@@ -367,34 +428,28 @@ internal object StylePicker {
                 chip.x = orbit.width / 2f - chip.width / 2f
                 chip.y = orbit.height * 0.50f - chip.height / 2f
                 chip.alpha = 0f
+                chipBase[i] = tx to ty
                 chip.animate().x(tx).y(ty).alpha(1f)
                     .setStartDelay(ringOf[i] * 200L + i * 35L).setDuration(650)
                     .setInterpolator(android.view.animation.OvershootInterpolator(1.2f))
                     .withEndAction {
-                        // 每风格动效：摇滚快震/嘻哈弹跳/电子脉冲/其余慢漂摇曳
-                        val (prop, amp, dur) = when (name) {
-                            "摇滚", "金属" -> Triple("rotation", 2.4f, 420L)
-                            "嘻哈" -> Triple("translationY", -dp(7).toFloat(), 560L)
-                            "电子", "流行", "日韩" -> Triple("scaleX", 1.06f, 780L)
-                            "爵士", "欧美", "R&B" -> Triple("translationX", dp(5).toFloat(), 1700L)
-                            "民谣", "国风" -> Triple("rotation", 2.2f, 2100L)
-                            else -> Triple("translationY", -dp(5).toFloat(), 2400L)
+                        // 每风格动效只用 rotation：scale 留给选中放大、
+                        // x/y 留给碰撞推挤，三者互不覆盖
+                        val (amp, dur) = when (name) {
+                            "摇滚", "金属" -> 3.2f to 420L
+                            "嘻哈", "电子" -> 2.6f to 560L
+                            "流行", "日韩", "粤语" -> 2.0f to 900L
+                            "爵士", "欧美", "R&B" -> 2.2f to 1700L
+                            "民谣", "国风" -> 2.4f to 2100L
+                            else -> 1.6f to 2400L
                         }
-                        val from = if (prop == "scaleX") 1f else 0f
-                        android.animation.ObjectAnimator.ofFloat(chip, prop, from, amp).apply {
+                        android.animation.ObjectAnimator.ofFloat(chip, "rotation", -amp, amp).apply {
                             duration = dur
                             repeatMode = android.animation.ValueAnimator.REVERSE
                             repeatCount = android.animation.ValueAnimator.INFINITE
                             start()
                         }
-                        if (prop == "scaleX") {
-                            android.animation.ObjectAnimator.ofFloat(chip, "scaleY", 1f, amp).apply {
-                                duration = dur
-                                repeatMode = android.animation.ValueAnimator.REVERSE
-                                repeatCount = android.animation.ValueAnimator.INFINITE
-                                start()
-                            }
-                        }
+                        layoutPush()
                     }.start()
             }
         }
@@ -417,6 +472,7 @@ internal object StylePicker {
             isFocusable = true
             setOnClickListener {
                 save(username, emptyList())
+                toneGen.release()
                 dialog.dismiss()
                 onDone()
             }
@@ -425,6 +481,7 @@ internal object StylePicker {
         startBtn.setOnClickListener {
             if (chosen.isEmpty()) return@setOnClickListener
             save(username, OPTIONS.filter { it in chosen })
+            toneGen.release()
             dialog.dismiss()
             onDone()
         }

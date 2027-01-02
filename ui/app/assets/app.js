@@ -55,8 +55,7 @@
     localStorage.setItem('gusi_skin', valid)
     // v1.0.50：皮肤切换后让 chroma 重新从 --accent 派生极光/玻璃令牌
     if (window.GusiGlass && window.GusiGlass.refreshPalette) window.GusiGlass.refreshPalette()
-    // v1.0.51：全屏播放页右上角的配色胶囊跟随选中态
-    syncLfSkins()
+    // 第四十轮：皮肤选择只在设置，全屏圆点已删
   }
   applySkin(readStoredSkin())
 
@@ -66,37 +65,6 @@
     if (text != null) n.textContent = text
     return n
   }
-
-  // v1.0.51：全屏播放页的皮肤色卡胶囊（参考图右上角的配色 pill，带选中对勾）
-  function syncLfSkins() {
-    const box = document.getElementById('lf-skins')
-    if (!box) return
-    const cur = document.documentElement.dataset.skin || 'neon'
-    box.querySelectorAll('.lf-skin').forEach((b) => {
-      const on = b.dataset.skin === cur
-      b.classList.toggle('on', on)
-      b.setAttribute('aria-pressed', on ? 'true' : 'false')
-    })
-  }
-  function buildLfSkins() {
-    const box = document.getElementById('lf-skins')
-    if (!box) return
-    box.innerHTML = ''
-    SKINS.forEach((s) => {
-      const b = el('button', 'lf-skin')
-      b.type = 'button'
-      b.dataset.skin = s.id
-      b.title = s.name
-      b.setAttribute('aria-label', s.name)
-      b.style.setProperty('--dot', s.swatch)
-      b.style.setProperty('--dot-a', s.liquid[0])
-      b.style.setProperty('--dot-c', s.liquid[2])
-      b.addEventListener('click', () => applySkin(s.id))
-      box.appendChild(b)
-    })
-    syncLfSkins()
-  }
-  buildLfSkins()
 
   let toastTimer = null
   function toast(msg, isErr) {
@@ -472,6 +440,172 @@
       [15.4, 30, 15.4, 30, 'western', 2], [50, 10, 50, 10, 'jpk', 2], [37.6, 88, 37.6, 88, 'light', 2],
       [84.6, 30, 84.6, 30, 'rnb', 2], [62.4, 88, 62.4, 88, 'metal', 2],
     ]
+
+    // ---- 第四十轮：选中放大 + 风格音效/爆发 + 碰撞推挤 ----
+    // 音效全部 WebAudio 现场合成（无音频文件），点击手势内创建/恢复
+    // AudioContext，合规自动播放策略；主增益克制 0.14，短音效不吵人。
+    let styleAudio = null
+    const styleTone = (freq, delay, dur, type, vol, glideTo, lp) => {
+      const ac = styleAudio; if (!ac) return
+      const t0 = ac.currentTime + delay
+      const o = ac.createOscillator(); o.type = type || 'sine'
+      o.frequency.setValueAtTime(freq, t0)
+      if (glideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, glideTo), t0 + dur)
+      const g = ac.createGain()
+      g.gain.setValueAtTime(0, t0)
+      g.gain.linearRampToValueAtTime(vol || 0.5, t0 + Math.min(0.012, dur / 4))
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur)
+      let node = o
+      if (lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; o.connect(f); node = f }
+      node.connect(g); g.connect(ac._styleMaster)
+      o.start(t0); o.stop(t0 + dur + 0.05)
+    }
+    const styleNoise = (delay, dur, vol, hp) => {
+      const ac = styleAudio; if (!ac) return
+      const t0 = ac.currentTime + delay
+      const len = Math.max(1, Math.floor(ac.sampleRate * dur))
+      const buf = ac.createBuffer(1, len, ac.sampleRate)
+      const d = buf.getChannelData(0)
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len)
+      const src = ac.createBufferSource(); src.buffer = buf
+      const f = ac.createBiquadFilter(); f.type = hp ? 'highpass' : 'lowpass'; f.frequency.value = hp || 900
+      const g = ac.createGain(); g.gain.setValueAtTime(vol, t0)
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur)
+      src.connect(f); f.connect(g); g.connect(ac._styleMaster); src.start(t0)
+    }
+    const styleDistort = (freq, delay, dur, vol) => {
+      const ac = styleAudio; if (!ac) return
+      const t0 = ac.currentTime + delay
+      const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = freq
+      const ws = ac.createWaveShaper()
+      const curve = new Float32Array(256)
+      for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(3.2 * x) }
+      ws.curve = curve
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2600
+      const g = ac.createGain()
+      g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur)
+      o.connect(ws); ws.connect(f); f.connect(g); g.connect(ac._styleMaster)
+      o.start(t0); o.stop(t0 + dur + 0.05)
+    }
+    const STYLE_SFX = {
+      pop: () => [523, 659, 784].forEach((f, i) => styleTone(f, i * 0.07, 0.22, 'sine', 0.5)),
+      rock: () => { styleDistort(82, 0, 0.34, 0.55); styleDistort(123, 0, 0.34, 0.4); styleDistort(165, 0, 0.3, 0.35) },
+      folk: () => [392, 494, 587].forEach((f, i) => { styleTone(f, i * 0.09, 0.4, 'triangle', 0.55); styleTone(f * 2, i * 0.09, 0.16, 'sine', 0.12) }),
+      elec: () => [440, 523, 659, 880].forEach((f, i) => styleTone(f, i * 0.055, 0.14, 'square', 0.22, f * 1.06)),
+      hiphop: () => { styleTone(150, 0, 0.22, 'sine', 0.9, 48); styleNoise(0.12, 0.05, 0.25, 6000); styleTone(150, 0.24, 0.2, 'sine', 0.8, 48); styleNoise(0.36, 0.05, 0.2, 6000) },
+      jazz: () => [261, 329, 392, 493].forEach((f, i) => styleTone(f, i * 0.08, 0.5, 'triangle', 0.34)),
+      classic: () => [261, 329, 392].forEach(f => styleTone(f, 0, 0.7, 'sawtooth', 0.13, null, 1400)),
+      guofeng: () => [587, 659, 784, 880].forEach((f, i) => { styleTone(f, i * 0.11, 0.55, 'sine', 0.42); styleTone(f * 3, i * 0.11, 0.2, 'sine', 0.07) }),
+      canton: () => [440, 523, 659].forEach((f, i) => styleTone(f, i * 0.1, 0.3, 'sine', 0.4, f * 1.01)),
+      western: () => [523, 659, 784, 1046].forEach((f, i) => styleTone(f, i * 0.06, 0.3, 'triangle', 0.4)),
+      jpk: () => [784, 988].forEach((f, i) => styleTone(f, i * 0.08, 0.18, 'square', 0.16)),
+      light: () => { styleTone(1318, 0, 0.8, 'sine', 0.3); styleTone(1975, 0, 0.6, 'sine', 0.1); styleTone(1568, 0.14, 0.7, 'sine', 0.2) },
+      rnb: () => [261, 311, 392, 466].forEach(f => { styleTone(f, 0, 0.6, 'sine', 0.3); styleTone(f * 2, 0, 0.3, 'triangle', 0.08) }),
+      metal: () => { styleDistort(65, 0, 0.16, 0.6); styleDistort(65, 0.14, 0.16, 0.6); styleDistort(98, 0.28, 0.3, 0.5); styleNoise(0.28, 0.25, 0.12, 7000) },
+    }
+    const playStyleSfx = (fx, on) => {
+      try {
+        if (!styleAudio) {
+          const AC = window.AudioContext || window.webkitAudioContext
+          if (!AC) return
+          styleAudio = new AC()
+          const master = styleAudio.createGain(); master.gain.value = 0.14
+          const comp = styleAudio.createDynamicsCompressor()
+          master.connect(comp); comp.connect(styleAudio.destination)
+          styleAudio._styleMaster = master
+        }
+        if (styleAudio.state === 'suspended') styleAudio.resume()
+        if (on && STYLE_SFX[fx]) STYLE_SFX[fx]()
+        else styleTone(520, 0, 0.16, 'sine', 0.3, 330) // 取消：柔和下滑音
+        window.__styleSfxCount = (window.__styleSfxCount || 0) + 1
+        window.__styleSfxLast = fx + (on ? ':on' : ':off')
+      } catch {}
+    }
+    const BURST_COLORS = { pop: '#38BDF8', rock: '#F43F5E', folk: '#84CC16', elec: '#22D3EE', hiphop: '#F59E0B', jazz: '#A78BFA', classic: '#E7C873', guofeng: '#2DD4BF', canton: '#F472B6', western: '#60A5FA', jpk: '#FB9EC6', light: '#FDE68A', rnb: '#C084FC', metal: '#94A3B8' }
+    const styleBurst = (chip, fx) => {
+      const burst = el('span', 'style-burst fx-' + fx)
+      burst.style.left = chip.offsetLeft + 'px'; burst.style.top = chip.offsetTop + 'px'
+      burst.style.setProperty('--burst', BURST_COLORS[fx] || '#38BDF8')
+      for (let i = 0; i < 8; i++) {
+        const p = el('i')
+        const a = (i / 8) * Math.PI * 2 + Math.random() * 0.5
+        const dist = 34 + Math.random() * 30
+        p.style.setProperty('--bx', Math.cos(a) * dist + 'px')
+        p.style.setProperty('--by', Math.sin(a) * dist + 'px')
+        burst.appendChild(p)
+      }
+      cloud.appendChild(burst)
+      setTimeout(() => burst.remove(), 760)
+    }
+    const chipMeta = []
+    // 碰撞推挤：选中变大的标签把邻近标签沿远离方向推开（弹簧回弹），
+    // 取消选中后重算回位；位移钳制在云区内，多选叠加不重叠不出屏。
+    const layoutPush = () => {
+      const W = cloud.clientWidth; if (!W) return
+      if (!chosen.size) {
+        cloud.style.setProperty('--shrink', 1)
+        chipMeta.forEach(m => { m.chip.style.translate = '0px 0px'; m.chip.dataset.push = 0 })
+        return
+      }
+      const H = cloud.clientHeight || W
+      const unit = W / 740
+      // 多选收缩：选得越多整体略缩，给放大与推挤留空间（相对放大比不变）
+      const shrink = chosen.size >= 10 ? 0.82 : chosen.size >= 6 ? 0.90 : chosen.size >= 3 ? 0.94 : 1
+      cloud.style.setProperty('--shrink', shrink)
+      const reach = W * 0.36, maxPush = 34 * unit
+      const pos = chipMeta.map(m => {
+        m.x = m.ox / 100 * W; m.y = m.oy / 100 * H
+        const scale = (chosen.has(m.name) ? 1.09 : 0.92) * shrink
+        return { m, x: m.x, y: m.y,
+          hw: m.chip.offsetWidth * scale / 2 + 3 + 8 * unit,
+          hh: m.chip.offsetHeight * scale / 2 + 3 + 13 * unit }
+      })
+      // 初推：选中标签把邻近标签沿远离方向推开
+      pos.forEach(p => {
+        pos.forEach(s => {
+          if (s === p || !chosen.has(s.m.name)) return
+          const dx = p.x - s.x, dy = p.y - s.y
+          const dist = Math.hypot(dx, dy) || 1
+          if (dist < reach) {
+            const push = ((reach - dist) / reach) * maxPush
+            p.x += (dx / dist) * push; p.y += (dy / dist) * push
+          }
+        })
+      })
+      const clamp = p => {
+        p.x = Math.min(Math.max(p.x, p.hw), W - p.hw)
+        p.y = Math.min(Math.max(p.y, p.hh), H - p.hh)
+      }
+      // 迭代碰撞消解：任意两标签重叠就沿小穿透轴互相推开，中心唱片作障碍
+      const discR = Math.min(92, Math.max(42, W * 0.135)) / 2 + 5
+      for (let iter = 0; iter < 28; iter++) {
+        let moved = false
+        pos.forEach(p => {
+          const dx = p.x - W / 2, dy = p.y - H / 2
+          const dist = Math.hypot(dx, dy) || 1
+          const need = discR + Math.min(p.hw, p.hh)
+          if (dist < need) { p.x += dx / dist * (need - dist); p.y += dy / dist * (need - dist); moved = true }
+          clamp(p)
+        })
+        for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) {
+          const a = pos[i], b = pos[j]
+          const dx = b.x - a.x, dy = b.y - a.y
+          const ox = a.hw + b.hw - Math.abs(dx), oy = a.hh + b.hh - Math.abs(dy)
+          if (ox > 0 && oy > 0) {
+            moved = true
+            if (ox < oy) { const s = (dx >= 0 ? 1 : -1) * ox / 2; a.x -= s; b.x += s }
+            else { const s = (dy >= 0 ? 1 : -1) * oy / 2; a.y -= s; b.y += s }
+            clamp(a); clamp(b)
+          }
+        }
+        if (!moved) break
+      }
+      pos.forEach(p => {
+        const px = p.x - p.m.x, py = p.y - p.m.y
+        p.m.chip.style.translate = px.toFixed(1) + 'px ' + py.toFixed(1) + 'px'
+        p.m.chip.dataset.push = Math.round(Math.hypot(px, py))
+      })
+    }
     STYLE_OPTIONS.forEach((name, i) => {
       const [ox, oy, mx, my, fx, ring] = ORBIT[i]
       const chip = el('button', 'style-chip ring' + ring + ' fx-' + fx)
@@ -483,15 +617,29 @@
       if (chosen.has(name)) chip.classList.add('on')
       chip.appendChild(el('span', 'style-chip-name', name))
       chip.appendChild(el('span', 'style-chip-check', '✓'))
+      chipMeta.push({ name, chip, ox, oy, x: 0, y: 0 })
       chip.onclick = () => {
         if (chosen.has(name)) chosen.delete(name); else chosen.add(name)
-        chip.classList.toggle('on', chosen.has(name))
-        chip.setAttribute('aria-pressed', chosen.has(name) ? 'true' : 'false')
+        const on = chosen.has(name)
+        chip.classList.toggle('on', on)
+        chip.setAttribute('aria-pressed', on ? 'true' : 'false')
+        playStyleSfx(fx, on)
+        if (on) styleBurst(chip, fx)
+        layoutPush()
         syncStart()
       }
       cloud.appendChild(chip)
     })
     card.appendChild(cloud)
+    requestAnimationFrame(() => {
+      chipMeta.forEach(m => { m.x = m.ox / 100 * cloud.clientWidth; m.y = m.oy / 100 * cloud.clientHeight })
+      layoutPush()
+    })
+    const onResize = () => {
+      chipMeta.forEach(m => { m.x = m.ox / 100 * cloud.clientWidth; m.y = m.oy / 100 * cloud.clientHeight })
+      layoutPush()
+    }
+    window.addEventListener('resize', onResize)
     const foot = el('div', 'style-picker-foot')
     const skipBtn = el('button', 'style-picker-skip', '先跳过')
     skipBtn.type = 'button'
@@ -503,6 +651,7 @@
       skipBtn.disabled = true
       try {
         const d = await api('/api/prefs/styles', { method: 'POST', body: { styles } })
+        window.removeEventListener('resize', onResize)
         wrap.remove()
         if (onDone) onDone((d && d.styles) || styles)
       } catch (e) {
@@ -1363,7 +1512,7 @@
     paintHomeTop(v) // r33 首页顶部内容区（快捷钮与侧栏重复，撤）
     paintSavedMedia(v, { hideEmpty: true })
     paintHomeRecent(v)
-    paintHomeTrending(v)
+    // 趋势已并入顶部四卡（热门潮流趋势），不再标题下列表
 
     // 每日哲学名言：来自同源 /api/quotes/daily（1000 条名言单一事实来源）
     try {
@@ -5482,21 +5631,21 @@
       this.syncMode()
       $('#btn-queue').onclick = () => { const q = $('#queue'); q.hidden = !q.hidden; if (!q.hidden) { q.classList.remove('sheet-in'); void q.offsetWidth; q.classList.add('sheet-in') } this.renderQueue() }
       $('#queue-close').onclick = () => { $('#queue').hidden = true }
-      // 第十轮：点封面组合（封套+唱片）切换歌词；喜欢/不喜欢双钮与皮肤胶囊不触发。
+      // 第十轮：点封面组合（封套+唱片）切换歌词；喜欢/不喜欢双钮不触发。
       // 单击判定用 pointer 位移/时长，拖动与唱片旋转不受影响；按压有辉光反馈。
       {
         const wrap = document.querySelector('.lf-disc-wrap')
         let downAt = 0, downX = 0, downY = 0
         if (wrap) {
           wrap.addEventListener('pointerdown', (e) => {
-            if (e.target.closest('button, .lf-skins')) return
+            if (e.target.closest('button')) return
             downAt = performance.now(); downX = e.clientX; downY = e.clientY
             wrap.classList.add('lf-press')
           })
           const release = () => wrap.classList.remove('lf-press')
           wrap.addEventListener('pointerup', (e) => {
             release()
-            if (e.target.closest('button, .lf-skins')) return
+            if (e.target.closest('button')) return
             const moved = Math.hypot(e.clientX - downX, e.clientY - downY)
             if (downAt && performance.now() - downAt < 500 && moved < 8) toggleLfLyrics()
             downAt = 0
@@ -6326,7 +6475,7 @@
       try {
         const d = await api('/version')
         const r = await fetch(BASE + '/api/app/latest', { cache: 'no-store' }).then(x => x.ok ? x.json() : null).catch(() => null)
-        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.91')
+        toast('服务端 v' + (d.version || '?') + (r && r.versionName ? ' · 安卓最新 v' + r.versionName : '') + ' · 网页 v1.0.96')
       } catch (e) { toast('检查更新失败：' + e.message, true) }
       updBtn.disabled = false
     }
@@ -6344,67 +6493,110 @@
     sec.appendChild(el('p', 'set-hint', '功能规格参考 openspot-music-app（MIT，Copyright Jash Gro），独立实现；语言目前覆盖导航/播放器等界面标签，正文保持中文。'))
     v.appendChild(sec)
   }
-  // r33 首页顶部内容区：私人歌单 / 推荐歌曲 / 我喜欢的音乐 / 最新单曲（真数据）
-  function paintHomeTop(v) {
-    const box = el('div', 'home-top')
-    v.appendChild(box)
-    const sec = (title, moreHash, moreLabel) => {
-      const wrap = el('div', 'home-top-sec')
-      const head = el('div', 'row-head'); head.appendChild(el('h3', null, title))
-      if (moreHash) { const b = el('button', 'btn ghost', moreLabel || '查看全部 ›'); b.onclick = () => { location.hash = moreHash }; head.appendChild(b) }
-      wrap.appendChild(head); box.appendChild(wrap); return wrap
-    }
-    const empty = (wrap, text, hash, label) => {
-      const e = el('div', 'home-top-empty'); e.appendChild(el('span', null, text))
-      if (hash) { const b = el('button', 'btn ghost', label); b.onclick = () => { location.hash = hash }; e.appendChild(b) }
-      wrap.appendChild(e)
-    }
-    // 私人歌单（自己的歌单，点进详情）
-    const plSec = sec('私人歌单', '#/playlists')
-    api('/api/playlists').then(d => {
-      const list = (d.playlists || []).filter(pl => pl.id !== 'love').slice(0, 8)
-      if (!box.isConnected) return
-      if (!list.length) { empty(plSec, '还没有私人歌单，去建一个把喜欢的歌收在一起。', '#/playlists', '去建歌单'); return }
-      const grid = el('div', 'rec-grid')
-      for (const pl of list) {
-        const card = el('div', 'card mini')
-        const cov = el('div', 'cover'); cov.appendChild(picImg(pl.pic, null, pl.name)); card.appendChild(cov)
-        card.appendChild(el('div', 't', pl.name))
-        card.appendChild(el('div', 's', (pl.count != null ? pl.count + ' 首' : '歌单')))
-        card.onclick = () => { location.hash = '#/playlist/' + encodeURIComponent(pl.id) }
-        grid.appendChild(card)
+  // 第四十轮追加：首页顶部四卡（私人歌单/推荐歌曲/热门潮流趋势/我喜欢）
+  // 不再标题下罗列十几首：四张卡片，私人歌单=私人漫游 FM 式直接播放，
+  // 推荐/趋势/我喜欢跳歌单式界面选播。
+  async function playPrivateRoam(card) {
+    if (card) card.classList.add('busy')
+    try {
+      const d = await api('/api/playlists')
+      const mine = (d.playlists || []).filter(pl => pl.id !== 'love')
+      const ids = mine.length ? mine.map(pl => pl.id) : ['love']
+      const details = await Promise.all(ids.map(id =>
+        api('/api/playlists/' + encodeURIComponent(id)).catch(() => ({ tracks: [] }))))
+      const seen = new Set(); const tracks = []
+      details.forEach(dd => (dd.tracks || []).forEach(tr => {
+        if (tr.missing) return
+        const k = tr.kind === 'online' ? tr.source + ':' + (tr.rid || tr.id) : 'local:' + tr.id
+        if (!seen.has(k)) { seen.add(k); tracks.push(tr) }
+      }))
+      if (!tracks.length) {
+        toast('还没有私人歌单里的歌，先建一个歌单收些歌进来', true)
+        location.hash = '#/playlists'
+        return
       }
-      plSec.appendChild(grid)
-    }).catch(() => { if (box.isConnected) empty(plSec, '私人歌单暂时加载失败。', '#/playlists', '去我的歌单') })
-    // 推荐歌曲（为你推荐 guess 曲目，点播真接）
-    const recSec = sec('推荐歌曲', '#/mix/guess', '完整推荐 ›')
+      player.shufflePlay(tracks)
+      toast('私人漫游 · ' + tracks.length + ' 首随机播放')
+    } catch (e) { toast('私人漫游启动失败：' + e.message, true) }
+    finally { if (card) card.classList.remove('busy') }
+  }
+  function paintHomeTop(v) {
+    const box = el('div', 'home-cards')
+    v.appendChild(box)
+    const mkCard = (cls, glyph, title, sub, action) => {
+      const card = el('button', 'home-card ' + cls)
+      card.type = 'button'
+      card.appendChild(el('span', 'hc-glyph', glyph))
+      const body = el('span', 'hc-body')
+      body.appendChild(el('span', 'hc-title', title))
+      const subEl = el('span', 'hc-sub', sub)
+      body.appendChild(subEl)
+      card.appendChild(body)
+      card.appendChild(el('span', 'hc-go', cls === 'hc-private' ? '▶' : '›'))
+      card.onclick = () => action(card)
+      box.appendChild(card)
+      return subEl
+    }
+    const subPrivate = mkCard('hc-private', '∞', '私人歌单', '私人漫游 · 点开就播',
+      card => playPrivateRoam(card))
+    const subRec = mkCard('hc-rec', '✦', '推荐歌曲', '按你的口味生成',
+      () => { location.hash = '#/mix/guess' })
+    const subTrend = mkCard('hc-trend', '↗', '热门潮流趋势', '全平台热门聚合',
+      () => { location.hash = '#/trend' })
+    const subLove = mkCard('hc-love', '♥', '我喜欢', '收藏的都在这里',
+      () => { location.hash = '#/playlist/love' })
+    api('/api/playlists').then(d => {
+      const mine = (d.playlists || []).filter(pl => pl.id !== 'love')
+      const n = mine.reduce((s, pl) => s + (pl.count || 0), 0)
+      if (box.isConnected) subPrivate.textContent = mine.length
+        ? mine.length + ' 个歌单 · ' + n + ' 首 · 私人漫游'
+        : '私人漫游 · 点开就播'
+    }).catch(() => {})
     api('/api/for-you').then(d => {
-      const list = ((d.guess && d.guess.tracks) || (d.daily && d.daily.tracks) || []).slice(0, 8)
-      if (!box.isConnected) return
-      if (!list.length) { empty(recSec, '多听几首，推荐会按你的口味生成。', '#/online', '去在线音乐'); return }
-      list.forEach(t => { t._fromRecommend = true })
-      recSec.appendChild(mixTable(list))
-    }).catch(() => { if (box.isConnected) empty(recSec, '推荐暂时加载失败。', '#/online', '去在线音乐') })
-    // 我喜欢的音乐
-    const loveSec = sec('我喜欢的音乐', '#/playlist/love')
+      const n = ((d.guess && d.guess.tracks) || []).length
+      if (box.isConnected && n) subRec.textContent = '为你挑了 ' + n + ' 首'
+    }).catch(() => {})
     api('/api/playlists/love').then(d => {
-      const list = (d.tracks || []).filter(t => !t.missing).slice(0, 8)
-      if (!box.isConnected) return
-      if (!list.length) { empty(loveSec, '还没有喜欢的歌，点歌曲旁的心形就会收进来。', '#/online', '去发现音乐'); return }
-      loveSec.appendChild(sectionTracks(list, {}))
-    }).catch(() => { if (box.isConnected) empty(loveSec, '我喜欢暂时加载失败。', '#/playlist/love', '去我喜欢') })
-    // 最新单曲（曲库按文件时间最新；曲库空则在线新歌聚合）
-    const newSec = sec('最新单曲', '#/tracks', '全部歌曲 ›')
-    api('/api/tracks?page=1&size=50').then(async d => {
-      let list = (d.tracks || []).slice().sort((a, b) => (b.mtime || 0) - (a.mtime || 0)).slice(0, 8)
-      if (!box.isConnected) return
-      if (list.length) { newSec.appendChild(sectionTracks(list, {})); return }
-      const on = await api('/api/online/search?source=all&type=song&size=8&q=' + encodeURIComponent('新歌'))
-      const ol = (on.list || []).slice(0, 8)
-      if (!box.isConnected) return
-      if (!ol.length) { empty(newSec, '曲库还没有歌，云端下载后最新单曲会出现在这里。', '#/downloads', '去下载中心'); return }
-      newSec.appendChild(sectionTracks(ol.map(t => ({ ...t, online: true })), {}))
-    }).catch(() => { if (box.isConnected) empty(newSec, '最新单曲暂时加载失败。', '#/online', '去在线音乐') })
+      const n = (d.tracks || []).filter(tr => !tr.missing).length
+      if (box.isConnected) subLove.textContent = n ? '已收藏 ' + n + ' 首' : '点歌曲旁的心形收藏'
+    }).catch(() => {})
+  }
+  // 热门潮流趋势：歌单式界面（ hero + 播放全部/随机 + 列表选播 ）
+  routes.trend = async () => {
+    setActiveNav('home')
+    const v = $('#view')
+    v.appendChild(skeletonRows(4))
+    const region = localStorage.getItem('gusi_region') || 'auto'
+    const kw = region === 'auto' ? '热门' : region + ' 热门'
+    let tracks = []
+    try {
+      const d = await api('/api/online/search?source=all&type=song&size=30&q=' + encodeURIComponent(kw))
+      tracks = (d.list || []).map(tr => ({ ...tr, online: true, kind: 'online' }))
+    } catch {}
+    v.querySelectorAll('.sk-wrap').forEach(s => s.remove())
+    const hero = el('div', 'fy-hero')
+    hero.appendChild(fyCover(tracks, 'fy-cov big'))
+    const box = el('div')
+    const crumb = el('div', 'crumb', '‹ 首页')
+    crumb.onclick = () => { location.hash = '#/home' }
+    box.appendChild(crumb)
+    box.appendChild(el('h2', null, '热门潮流趋势'))
+    box.appendChild(el('div', 'meta', '全平台聚合热门 · ' + tracks.length + ' 首'))
+    const btns = el('div', 'btns')
+    const pb = el('button', 'btn primary')
+    pb.innerHTML = SVG.play + '<span>播放全部</span>'
+    pb.onclick = () => player.play(tracks, 0)
+    const sb = shuffleBtn('随机播放')
+    sb.onclick = () => player.shufflePlay(tracks)
+    btns.appendChild(pb); btns.appendChild(sb)
+    box.appendChild(btns)
+    hero.appendChild(box)
+    v.appendChild(hero)
+    if (!tracks.length) {
+      v.appendChild(el('div', 'empty', '趋势暂时取不到，稍后再来看看。'))
+      return
+    }
+    v.appendChild(mixTable(tracks))
   }
   function paintHomeRecent(v) {
     const box = el('div', 'home-recent')

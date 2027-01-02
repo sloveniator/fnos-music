@@ -781,10 +781,13 @@ export const invokeUserSource = async (
   action: string,
   info: Record<string, any>,
   timeoutMs = INVOKE_TIMEOUT,
+  opts?: { allowDisabled?: boolean },
 ): Promise<{ ok: boolean; data?: any; error?: string; ms?: number } | null> => {
   ensureLoaded()
   const m = metas!.find((x) => x.id === safeId(id))
-  if (!m || !m.enabled) return null
+  // 第四十轮根源修复：探活必须能调用未启用源，否则导入先禁用→探活恒 null
+  // →分数恒 0→永不启用死锁（VM 实测 20 源全禁用、单轮 433ms 假成功）。
+  if (!m || (!m.enabled && !opts?.allowDisabled)) return null
   if (!readScript(m.id)) return null
   const r = getRunner(m.id)
   const bootErr = await r.ensureBoot()

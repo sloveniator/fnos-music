@@ -3719,33 +3719,6 @@ html:not([data-theme="light"]) { --g-brand: #8AB4F8; }
     inset 0 0 44px rgba(0, 0, 0, .38);
 }
 
-/* ---- 4) 右上角皮肤色卡胶囊（参考图配色 pill） ---- */
-.lf-skins {
-  position: absolute; top: 10px; right: 6px; z-index: 5;
-  display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 99px;
-  background: rgba(16, 22, 36, .55);
-  border: 1px solid rgba(255, 255, 255, .16); border-top-color: rgba(255, 255, 255, .30);
-  -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
-  box-shadow: 0 16px 34px -16px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .24);
-}
-.lf-skin {
-  position: relative; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; flex-shrink: 0;
-  background:
-    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 48%),
-    linear-gradient(135deg, var(--dot-a, var(--dot, #116D8B)), var(--dot, #116D8B) 55%, var(--dot-c, var(--dot, #116D8B)));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24), 0 2px 6px rgba(0, 0, 0, .38);
-  transition: transform .2s cubic-bezier(.2, .9, .3, 1.4), box-shadow .2s ease;
-}
-.lf-skin:hover { transform: scale(1.12); }
-.lf-skin.on {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, .95), 0 0 16px var(--dot, #116D8B), inset 0 0 0 1px rgba(255, 255, 255, .42);
-}
-.lf-skin.on::after {
-  content: ""; position: absolute; left: 50%; top: 46%; width: 7px; height: 4px;
-  border-left: 2px solid #F7FAFC; border-bottom: 2px solid #F7FAFC;
-  transform: translate(-50%, -50%) rotate(-45deg);
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .55));
-}
 
 /* ---- 5) 底部悬浮控件：正在播放卡 + 传输胶囊 ---- */
 .lyric-full::after {
@@ -3863,9 +3836,6 @@ html:not([data-theme="light"]) { --g-brand: #8AB4F8; }
 @media (max-width: 900px) {
   .lf-disc-wrap { padding: 6px 6px 4px 16px; }
   .lf-sleeve { left: 22px; width: clamp(118px, 37%, 172px); border-radius: 5px; }
-  .lf-skins { top: 2px; right: 4px; padding: 5px 8px; gap: 6px; }
-  .lf-skin { width: 22px; height: 22px; }
-  .lf-skin.on::after { width: 6px; height: 3.5px; }
   .lf-ctrls { gap: 8px; padding: 0 10px calc(var(--safe-bottom) + 12px); }
   .lf-card { width: 100%; padding: 10px 12px 6px; border-radius: 20px; }
   .lf-dock-title { font-size: 12.5px; }
@@ -3877,12 +3847,10 @@ html:not([data-theme="light"]) { --g-brand: #8AB4F8; }
 }
 @media (max-width: 480px) {
   .lf-sleeve { width: clamp(96px, 36%, 138px); left: 20px; }
-  .lf-skins { gap: 5px; padding: 4px 7px; }
-  .lf-skin { width: 20px; height: 20px; }
   .lf-dock-eq { height: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lf-sleeve, .lf-skin { transition: none; }
+  .lf-sleeve,
   .lf-disc-wrap:hover .lf-sleeve { transform: translateY(-50%) rotate(-5.5deg); }
   .lf-dock-eq i { animation: none; transform: scaleY(.86); }
   .lf-dock-eq i:nth-child(2) { transform: scaleY(1); }
@@ -6267,7 +6235,6 @@ html:not([data-theme="light"])[data-skin="ice"] {
   filter: drop-shadow(0 0 5px var(--wave-glow));
 }
 .skin-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
-.lf-skins { flex-wrap: wrap; justify-content: center; max-width: 92vw; }
 @media (prefers-reduced-motion: reduce) {
   /* 用户偏好：省电/减动效下波形呼吸仍保留（仅辉光明暗，无位移） */
   #seek-fill, #lf-seek-fill { animation-duration: 4s; }
@@ -7446,7 +7413,6 @@ button,.btn,.chip,.otab{transition:transform .12s cubic-bezier(.23,1,.32,1),
   .lyric-full:not(.lf-no-lyrics) .lf-disc-wrap{display:flex}
   .lyric-full:not(.lf-no-lyrics) .lf-pref-duo{opacity:1;visibility:visible;pointer-events:auto}
   .lyric-full,.lyric-full.lf-no-lyrics{--disc:min(66vh,38vw)}
-  .lyric-full .lf-skins{display:none}
   .lyric-full .lf-disc-wrap .lf-pref-duo,
   .lyric-full.lf-no-lyrics .lf-disc-wrap .lf-pref-duo{
     left:calc(50% + var(--disc)*.09);right:auto;top:auto;bottom:16px;
@@ -8489,4 +8455,70 @@ h2.page{font-size:22px}
 @media (max-width:680px){
   h2.page{font-size:20px}
   .btn{height:36px;min-height:36px !important;padding:0 12px;font-size:12.5px}
+}
+
+/* ============ 第四十轮 GUSI_V1096_R40：选中放大+风格爆发+碰撞推挤 ============
+   用户定版：未选中小、选中胶囊变大（相对约1.18倍弹簧），选中色不变；
+   变大伴风格特效与音效；变大标签把邻近标签往外推一点。
+   用独立 scale/translate 属性与既有 fx 动画 transform 合成，互不覆盖。 */
+.style-chip{scale:.92;translate:0px 0px;
+  transition:scale .5s cubic-bezier(.34,1.9,.64,1),translate .55s cubic-bezier(.34,1.7,.64,1),
+    background .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.style-chip.on{scale:1.09;z-index:3}
+.style-burst{position:absolute;z-index:4;width:10px;height:10px;margin:-5px 0 0 -5px;
+  border-radius:50%;pointer-events:none;
+  border:2px solid var(--burst);animation:style-burst-ring .65s ease-out both}
+.style-burst.fx-guofeng{border-width:0;background:radial-gradient(circle,var(--burst) 0,transparent 70%);
+  filter:blur(2px);animation:style-burst-ink .75s ease-out both}
+.style-burst.fx-elec,.style-burst.fx-metal{border-radius:18%}
+@keyframes style-burst-ring{from{transform:scale(.6);opacity:.95}to{transform:scale(9);opacity:0}}
+@keyframes style-burst-ink{from{transform:scale(1);opacity:.8}to{transform:scale(11);opacity:0}}
+.style-burst i{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;
+  border-radius:50%;background:var(--burst);box-shadow:0 0 8px var(--burst);
+  animation:style-burst-dot .68s cubic-bezier(.22,1,.36,1) both}
+@keyframes style-burst-dot{from{transform:translate(0,0) scale(1);opacity:1}
+  to{transform:translate(var(--bx),var(--by)) scale(.3);opacity:0}}
+@media (prefers-reduced-motion: reduce){
+  .style-chip{transition:scale .5s cubic-bezier(.34,1.9,.64,1),translate .55s cubic-bezier(.34,1.7,.64,1) !important}
+  .style-burst,.style-burst i{animation-duration:.65s !important;animation-iteration-count:1 !important}
+}
+
+/* r40 修正：勾号改右上角徽标不占胶囊宽（放大比回到约1.18）；多选收缩变量 */
+.style-chip{scale:calc(.92 * var(--shrink,1))}
+.style-chip.on{scale:calc(1.09 * var(--shrink,1))}
+.style-chip .style-chip-check{position:absolute;right:-7px;top:-9px;width:19px;height:19px;
+  border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  color:#F7FAFC;font-size:11px;line-height:19px;text-align:center;
+  box-shadow:0 4px 12px -3px var(--accent-ring);pointer-events:none}
+.style-chip.on .style-chip-check{display:block}
+/* 第四十轮追加：首页顶部四卡 */
+.home-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:6px 0 22px}
+.home-card{position:relative;display:flex;align-items:center;gap:14px;text-align:left;
+  padding:20px 18px;border-radius:20px;cursor:pointer;color:var(--text);
+  border:1px solid color-mix(in srgb,var(--wave-a) 26%,var(--line-soft));
+  background:linear-gradient(140deg,
+    color-mix(in srgb,var(--wave-a) 13%,var(--fill)),
+    color-mix(in srgb,var(--wave-b) 9%,var(--fill)));
+  transition:transform .22s cubic-bezier(.34,1.6,.64,1),box-shadow .22s ease}
+.home-card:hover{transform:translateY(-3px);
+  box-shadow:0 18px 36px -16px color-mix(in srgb,var(--wave-a) 55%,transparent)}
+.home-card:active{transform:scale(.98)}
+.home-card.busy{opacity:.65;pointer-events:none}
+.hc-glyph{flex:none;width:52px;height:52px;border-radius:16px;display:grid;place-items:center;
+  font-size:26px;font-weight:800;color:#F7FAFC;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  box-shadow:0 10px 22px -8px var(--accent-ring)}
+.hc-trend .hc-glyph{background:linear-gradient(135deg,#F59E0B,#F43F5E)}
+.hc-love .hc-glyph{background:linear-gradient(135deg,#F472B6,#A855F7)}
+.hc-rec .hc-glyph{background:linear-gradient(135deg,#22D3EE,#818CF8)}
+.hc-body{display:flex;flex-direction:column;gap:3px;min-width:0}
+.hc-title{font-size:17px;font-weight:750;letter-spacing:.02em;white-space:nowrap}
+.hc-sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-go{margin-left:auto;flex:none;font-size:20px;color:var(--muted)}
+@media (max-width:900px){.home-cards{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:480px){
+  .home-cards{gap:10px}
+  .home-card{padding:14px 12px;gap:10px;border-radius:16px}
+  .hc-glyph{width:42px;height:42px;font-size:21px;border-radius:13px}
+  .hc-title{font-size:15px}.hc-sub{font-size:11.5px}.hc-go{display:none}
 }
