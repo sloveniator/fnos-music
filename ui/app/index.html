@@ -57,10 +57,10 @@
       <label>邮箱（可选，用于找回密码）<input id="reg-email" type="email" autocomplete="email" maxlength="128" placeholder="you@example.com"></label>
       <label>密码（至少 6 位）<input id="reg-pass" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
       <label>确认密码<input id="reg-pass2" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
-      <button type="submit" class="primary" id="reg-btn">注 册 并 登 录</button>
+      <div class="reg-actions"><button type="button" class="reg-cancel" id="reg-cancel">取 消</button><button type="submit" class="primary" id="reg-btn">注 册</button></div>
       <p id="reg-err" class="login-err"></p>
       <p class="login-hint">注册后可下载最多 1GB 网盘容量，每年 +2GB，最高 10GB</p>
-      <p class="login-switch" id="to-login-wrap" hidden>已有账号？<button type="button" id="to-login">返回登录</button></p>
+      <p class="login-switch" id="to-login-wrap" hidden>已有账号？点「取消」返回登录</p>
     </form>
   </div>
 

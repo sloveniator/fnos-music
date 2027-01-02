@@ -153,7 +153,7 @@ class AccountActivity : AppCompatActivity() {
 }
 
 /**
- * 第三十四轮入场音乐风格多选（与网页端同口径：20 种、白名单、跳过也算选过）。
+ * 第三十四轮入场音乐风格多选（与网页端同口径：14 种常见曲风、白名单、跳过也算选过）。
  *
  * 存储：SharedPreferences 按账号用户名分键（chosen 标记 + 已选集合）。
  * 不调服务端 /web/api/prefs/styles 的原因：Android 端是本机账号体系，
@@ -166,7 +166,7 @@ internal object StylePicker {
     val OPTIONS = listOf(
         "流行", "摇滚", "民谣", "电子", "嘻哈", "爵士",
         "古典", "国风", "粤语", "欧美", "日韩", "轻音乐",
-        "R&B", "金属", "乡村", "蓝调", "新世纪", "影视原声", "儿歌", "戏曲",
+        "R&B", "金属",
     )
 
     private fun chosenKey(username: String) = "style_prefs_chosen_$username"
@@ -194,8 +194,8 @@ internal object StylePicker {
         show(activity, username, savedStyles(username), onDone)
     }
 
-    /** 全屏多选：中心唱片点+小标题、20 胶囊径向三圈扩散+风格动效、点选双色渐变+✓、
-     *  底部「开始听歌」（选 ≥1 可点）+「先跳过」。保存后关层回调。 */
+    /** 全屏多选：标题在上方提示区、整屏无边界、中心动态唱片（无文字）、
+     *  14 胶囊径向三圈扩散+风格动效、点选双色渐变+✓、底部「开始听歌」+「先跳过」。 */
     fun show(activity: AppCompatActivity, username: String, initial: List<String>, onDone: () -> Unit) {
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -231,42 +231,85 @@ internal object StylePicker {
             ).apply { cornerRadius = dp(999).toFloat() }
         }
 
-        // 第三十七轮：以中心为原点一圈圈扩散（内圈3/中圈8/外圈9，角度错开、
-        // 大小随圈层递减），入场逐圈扩散，每标签按自身风格漂浮动效。
+        // 第三十八轮：标题上移提示区；中心动态唱片无文字；14 标签径向三圈
+        // （内圈3/中圈6/外圈5），入场逐圈扩散，每标签按自身风格漂浮动效。
+        root.addView(TextView(activity).apply {
+            text = "选你喜欢的风格"
+            textSize = 21f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Skin.resolve(activity, R.color.text_main))
+            gravity = Gravity.CENTER
+        })
+        root.addView(TextView(activity).apply {
+            text = "可多选 · 推荐会按它来，之后在账号页随时能改"
+            textSize = 13f
+            setTextColor(Skin.resolve(activity, R.color.muted))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(4))
+        })
         val orbit = android.widget.FrameLayout(activity).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(560),
             )
         }
-        val centerBox = android.widget.LinearLayout(activity).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+        // 中心动态唱片：双色渐变圆盘旋转 + 中央波形柱呼吸（无文字）
+        val discBox = android.widget.FrameLayout(activity).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER)
+        }
+        val disc = android.view.View(activity).apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(96), dp(96))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    Skin.resolve(activity, R.color.accent),
+                    Skin.resolve(activity, R.color.bg),
+                    Skin.resolve(activity, R.color.accent2),
+                ),
+            ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
+        }
+        discBox.addView(disc)
+        android.animation.ObjectAnimator.ofFloat(disc, "rotation", 0f, 360f).apply {
+            duration = 9000
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+            start()
+        }
+        val barsRow = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
             layoutParams = android.widget.FrameLayout.LayoutParams(
-                dp(190), android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
             )
         }
-        centerBox.addView(TextView(activity).apply {
-            text = "选你喜欢的风格"
-            textSize = 17f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Skin.resolve(activity, R.color.text_main))
-            gravity = Gravity.CENTER
-        })
-        centerBox.addView(TextView(activity).apply {
-            text = "可多选 · 推荐会按它来"
-            textSize = 13f
-            setTextColor(Skin.resolve(activity, R.color.muted))
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
-        })
-        orbit.addView(centerBox)
-        // [x%, y%] 径向三圈（与网页端移动坐标同口径）：内圈3/中圈8/外圈9
+        listOf(14, 26, 34, 22, 12).forEachIndexed { bi, bh ->
+            val bar = android.view.View(activity).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(dp(4), dp(bh)).apply {
+                    marginStart = dp(2); marginEnd = dp(2)
+                }
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(3).toFloat()
+                    setColor(Skin.resolve(activity, R.color.on_accent))
+                }
+            }
+            barsRow.addView(bar)
+            android.animation.ObjectAnimator.ofFloat(bar, "scaleY", 0.55f, 1f).apply {
+                duration = 575
+                startDelay = bi * 140L
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                start()
+            }
+        }
+        discBox.addView(barsRow)
+        orbit.addView(discBox)
+        // [x%, y%] 径向三圈（与网页端移动坐标同口径）：内圈3/中圈6/外圈5
         val orbitPos = listOf(
-            50 to 33, 59 to 66, 41 to 66,
-            46 to 24, 67 to 27, 75 to 45, 75 to 62, 54 to 76, 33 to 74, 24 to 54, 30 to 35,
-            39 to 11, 64 to 12, 83 to 31, 89 to 55, 73 to 82, 25 to 80, 49 to 90, 13 to 41, 17 to 26,
+            50 to 33, 62 to 65, 38 to 65,
+            33 to 19, 67 to 19, 82 to 43, 71 to 74, 50 to 83, 29 to 74,
+            11 to 58, 14 to 18, 50 to 94, 83 to 18, 86 to 58,
         )
-        val ringOf = listOf(0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2)
+        val ringOf = listOf(0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2)
         val sizes = listOf(14f to 14, 12.5f to 11, 11.5f to 10)
         OPTIONS.forEachIndexed { i, name ->
             val (fontSize, padH) = sizes[ringOf[i]]
@@ -326,10 +369,10 @@ internal object StylePicker {
                         // 每风格动效：摇滚快震/嘻哈弹跳/电子脉冲/其余慢漂摇曳
                         val (prop, amp, dur) = when (name) {
                             "摇滚", "金属" -> Triple("rotation", 2.4f, 420L)
-                            "嘻哈", "儿歌" -> Triple("translationY", -dp(7).toFloat(), 560L)
-                            "电子", "流行", "日韩", "影视原声" -> Triple("scaleX", 1.06f, 780L)
-                            "爵士", "欧美", "R&B", "蓝调" -> Triple("translationX", dp(5).toFloat(), 1700L)
-                            "民谣", "国风", "乡村", "戏曲" -> Triple("rotation", 2.2f, 2100L)
+                            "嘻哈" -> Triple("translationY", -dp(7).toFloat(), 560L)
+                            "电子", "流行", "日韩" -> Triple("scaleX", 1.06f, 780L)
+                            "爵士", "欧美", "R&B" -> Triple("translationX", dp(5).toFloat(), 1700L)
+                            "民谣", "国风" -> Triple("rotation", 2.2f, 2100L)
                             else -> Triple("translationY", -dp(5).toFloat(), 2400L)
                         }
                         val from = if (prop == "scaleX") 1f else 0f

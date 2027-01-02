@@ -8321,3 +8321,67 @@ input[type=checkbox],input[type=radio],input[type=range]{border:none;background:
    输入框随卡收至约 344，两边留白；移动端满宽留边距，一屏不变。 */
 .login-card{width:min(400px,100%);padding:18px 28px 14px}
 @media (max-width:560px){.login-card{padding:16px 18px 12px}}
+
+/* ============ 第三十八轮 GUSI_V1094_R38：风格页无边界+标题上移+中心唱片；注册双钮 ============
+   用户定版：标题在上方提示、不塞框内；不要方框，整屏氛围底无边界感；
+   中心不放文字，动态唱片环旋转+波形柱呼吸；曲风只留 14 常见。 */
+.style-picker{padding:0;background:
+  radial-gradient(52% 42% at 22% 18%,color-mix(in srgb,var(--wave-a) 20%,transparent),transparent 70%),
+  radial-gradient(52% 42% at 80% 82%,color-mix(in srgb,var(--wave-b) 18%,transparent),transparent 70%),
+  color-mix(in srgb,var(--bg) 88%,transparent)}
+.style-picker-card{width:100%;height:100dvh;max-height:none;overflow:visible;display:flex;flex-direction:column;
+  padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.style-picker-head{text-align:center;padding:calc(34px + env(safe-area-inset-top)) 20px 0;pointer-events:none}
+.style-picker-head .style-picker-title{font-size:26px;font-weight:750;letter-spacing:.06em}
+.style-picker-head .style-picker-sub{margin-top:6px;font-size:13px}
+.style-cloud{flex:1;width:min(1120px,100%);margin:0 auto;height:auto;min-height:0}
+.style-center{width:auto}
+.style-disc{position:relative;width:104px;height:104px;margin:0 auto;border-radius:50%;
+  background:radial-gradient(circle at 50% 50%,#F7FAFC 0 5px,transparent 6px),
+    repeating-radial-gradient(circle at 50% 50%,rgba(255,255,255,.10) 0 1px,transparent 1px 7px),
+    conic-gradient(from 210deg,var(--wave-a),#141B2E 32%,var(--wave-b) 58%,#141B2E 82%,var(--wave-a));
+  box-shadow:0 0 0 10px color-mix(in srgb,var(--wave-a) 10%,transparent),
+    0 0 54px -6px var(--accent-ring),inset 0 0 26px rgba(0,0,0,.55);
+  animation:fx-disc 9s linear infinite}
+@keyframes fx-disc{to{transform:rotate(360deg)}}
+.style-disc-bars{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;align-items:center;gap:3.5px;height:34px}
+.style-disc-bars i{display:block;width:4px;border-radius:3px;background:#F7FAFC;
+  box-shadow:0 0 10px var(--accent-ring);animation:fx-bar 1.15s ease-in-out infinite}
+.style-disc-bars i:nth-child(1){height:14px;animation-delay:0s}
+.style-disc-bars i:nth-child(2){height:26px;animation-delay:.14s}
+.style-disc-bars i:nth-child(3){height:34px;animation-delay:.28s}
+.style-disc-bars i:nth-child(4){height:22px;animation-delay:.42s}
+.style-disc-bars i:nth-child(5){height:12px;animation-delay:.56s}
+@keyframes fx-bar{0%,100%{transform:scaleY(.55);opacity:.75}50%{transform:scaleY(1);opacity:1}}
+.style-ring.ring0{width:33%;height:37%}
+.style-ring.ring1{width:67%;height:71%}
+.style-ring.ring2{width:88%;height:93%}
+.style-picker-foot{padding:0 20px calc(30px + env(safe-area-inset-bottom))}
+.reg-actions{display:flex;gap:12px;margin-top:4px}
+.reg-actions .primary{flex:1.4}
+.reg-cancel{flex:1;padding:13px 18px;border-radius:999px;border:1px solid var(--line-soft);
+  background:transparent;color:var(--muted);font-size:15px;font-weight:650;cursor:pointer;
+  transition:color .16s ease,border-color .16s ease,transform .16s ease}
+.reg-cancel:hover{color:var(--text);border-color:var(--accent)}
+.reg-cancel:active{transform:scale(.97)}
+@media (max-width:560px){
+  .style-picker-head{padding-top:calc(22px + env(safe-area-inset-top))}
+  .style-picker-head .style-picker-title{font-size:21px}
+  .style-disc{width:78px;height:78px}
+  .style-ring.ring0{width:30%;height:34%}
+  .style-ring.ring1{width:66%;height:68%}
+  .style-ring.ring2{width:86%;height:90%}
+  .style-chip.ring0{padding:10px 17px;font-size:15px}
+  .style-chip.ring1{padding:8px 13px;font-size:13px}
+  .style-chip.ring2{padding:7px 12px;font-size:12px}
+  .style-picker-foot{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+}
+
+/* r38 修正：波形柱反向旋转保持竖直；取消钮透明描边不实心 */
+.style-disc-bars{animation:fx-bars-counter 9s linear infinite}
+@keyframes fx-bars-counter{from{transform:translate(-50%,-50%) rotate(0)}to{transform:translate(-50%,-50%) rotate(-360deg)}}
+.login-card .reg-actions button{width:auto;margin-top:0}
+.login-card .reg-cancel{background:transparent;color:var(--muted);border:1px solid var(--line-soft);
+  box-shadow:none;letter-spacing:.18em;text-indent:.18em}
+.login-card .reg-cancel:hover{color:var(--text);border-color:var(--accent);box-shadow:none;filter:none}

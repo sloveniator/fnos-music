@@ -13,12 +13,15 @@ import { getUserDirname } from './data'
  *   - [...] = 已选风格（白名单内、去重）。
  */
 
-/** 风格白名单（20，第三十七轮由 12 扩至 20）：前端胶囊与服务端校验共用这一份口径 */
+/** 风格白名单（14，第三十八轮只留常见曲风）：前端胶囊与服务端校验共用这一份口径 */
 export const STYLE_WHITELIST = [
   '流行', '摇滚', '民谣', '电子', '嘻哈', '爵士',
   '古典', '国风', '粤语', '欧美', '日韩', '轻音乐',
-  'R&B', '金属', '乡村', '蓝调', '新世纪', '影视原声', '儿歌', '戏曲',
+  'R&B', '金属',
 ] as const
+
+/** 第三十七轮曾上架、第三十八轮下架的抽象标签：旧偏好含它们时静默过滤、不报错 */
+export const LEGACY_STYLES = ['乡村', '蓝调', '新世纪', '影视原声', '儿歌', '戏曲'] as const
 
 export type StylePref = typeof STYLE_WHITELIST[number]
 
@@ -35,8 +38,9 @@ export const sanitizeStyles = (input: unknown): string[] => {
 }
 
 /** 输入里是否有白名单外的项（API 层据此回 400，而不是静默吞掉） */
+const LEGACY_SET = new Set<string>(LEGACY_STYLES)
 export const hasInvalidStyle = (input: unknown): boolean =>
-  !Array.isArray(input) || input.some(x => typeof x != 'string' || !STYLE_SET.has(x))
+  !Array.isArray(input) || input.some(x => typeof x != 'string' || (!STYLE_SET.has(x) && !LEGACY_SET.has(x)))
 
 const prefsFilePath = (userName: string): string =>
   path.join(global.lx.userPath, getUserDirname(userName), 'prefs.json')

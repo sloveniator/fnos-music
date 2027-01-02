@@ -531,10 +531,9 @@ const pickStyleOnline = async (
   if (!enabled.length || !styles.length || opts.limit <= 0) return []
   const pool = opts.pool ?? new Map<string, any[]>()
   const rand = prng(opts.seed ^ 0x51AB3C9D)
-  // 第三十七轮新标签种子词：风格名本身太泛/太窄的补限定词再搜
+  // 风格种子词：风格名本身太泛/太窄的补限定词再搜（第三十八轮只留常见曲风）
   const STYLE_SEED: Record<string, string> = {
-    'R&B': 'R&B 歌曲', '金属': '金属摇滚', '乡村': '乡村音乐', '蓝调': '蓝调 布鲁斯',
-    '新世纪': '新世纪音乐', '影视原声': '影视原声', '儿歌': '儿歌', '戏曲': '戏曲',
+    'R&B': 'R&B 歌曲', '金属': '金属摇滚',
   }
   const fetchStyle = async (style: string): Promise<any[]> => {
     const key = 'style:' + style

@@ -351,7 +351,7 @@
       const d = await api('/login-state', { skipAuth: true })
       const open = !!(d && d.registerOpen)
       const first = !!(d && d.firstRun)
-      $('#to-register-wrap').hidden = !open || first
+      $('#to-register-wrap').hidden = !open // 首次运行取消回登录后仍要有注册入口，不能困住
       $('#login-hint').textContent = first ? '首次使用，请先创建账户' : ''
       authForm(open && first ? 'register' : 'login')
     } catch {
@@ -359,7 +359,7 @@
     }
   }
   $('#to-register').onclick = () => { $('#login-err').textContent = ''; authForm('register') }
-  $('#to-login').onclick = () => { $('#reg-err').textContent = ''; authForm('login') }
+  const regCancel = $('#reg-cancel'); if (regCancel) regCancel.onclick = () => { $('#reg-err').textContent = ''; authForm('login') }
   $('#to-forgot').onclick = () => { $('#login-err').textContent = ''; $('#forgot-msg').textContent = ''; authForm('forgot') }
   $('#forgot-to-login').onclick = () => authForm('login')
   $('#reset-to-login').onclick = () => { resetToken = ''; authForm('login') }
@@ -433,7 +433,7 @@
   // 已删除——那三项只在设置页。入场只问一件事：喜欢什么风格（账号级、服务端存，
   // 直接喂推荐种子）。未登录绝不出现：只在 enterApp（登录/注册成功或会话恢复）
   // 与设置页手动重开时创建覆盖层。
-  const STYLE_OPTIONS = ['流行', '摇滚', '民谣', '电子', '嘻哈', '爵士', '古典', '国风', '粤语', '欧美', '日韩', '轻音乐', 'R&B', '金属', '乡村', '蓝调', '新世纪', '影视原声', '儿歌', '戏曲']
+  const STYLE_OPTIONS = ['流行', '摇滚', '民谣', '电子', '嘻哈', '爵士', '古典', '国风', '粤语', '欧美', '日韩', '轻音乐', 'R&B', '金属']
   /**
    * 全屏风格多选覆盖层。initial=预选数组；onDone(styles) 在保存成功后回调
    * （跳过时 styles=[]，同样已落盘算 chosen）。保存失败不关层、可重试。
@@ -445,29 +445,31 @@
     wrap.setAttribute('role', 'dialog')
     wrap.setAttribute('aria-label', '选你喜欢的风格')
     const card = el('div', 'style-picker-card')
+    // 第三十八轮：标题移到上方提示区，不塞中心/框内；整屏无边界、无方框容器。
+    const head = el('div', 'style-picker-head')
+    head.appendChild(el('h2', 'style-picker-title', '选你喜欢的风格'))
+    head.appendChild(el('p', 'style-picker-sub', '可多选 · 推荐会按它来，之后在设置里随时能改'))
+    card.appendChild(head)
     const cloud = el('div', 'style-cloud')
-    // 第三十七轮：以中心为原点一圈圈扩散的径向离散（用户定版，非水平行列）。
-    // 中心唱片点+小标题，20 标签分内圈3/中圈8/外圈9 同心环绕、角度错开、
-    // 半径递增、大小随圈层递减，入场由中心逐圈扩散。
+    // 中心不放文字：动态唱片（旋转唱片环）+ 波形柱呼吸，14 标签绕中心径向三圈。
     const center = el('div', 'style-center')
-    center.appendChild(el('div', 'style-core'))
-    center.appendChild(el('h2', 'style-picker-title', '选你喜欢的风格'))
-    center.appendChild(el('p', 'style-picker-sub', '可多选 · 推荐会按它来'))
+    const disc = el('div', 'style-disc')
+    const bars = el('div', 'style-disc-bars')
+    for (let i = 0; i < 5; i++) bars.appendChild(el('i'))
+    disc.appendChild(bars)
+    center.appendChild(disc)
     cloud.appendChild(center)
     for (let r = 0; r < 3; r++) cloud.appendChild(el('div', 'style-ring ring' + r))
     const startBtn = el('button', 'style-picker-start', '开始听歌')
     startBtn.type = 'button'
     const syncStart = () => { startBtn.disabled = chosen.size === 0 }
-    // [桌面x%,桌面y%,移动x%,移动y%,特效类,圈层] 径向三圈坐标（椭圆轨道，
-    // 桌面 rx15/28/42·ry17/31/44，移动 rx13/25/37·ry13/26/41，角度逐圈错开）
+    // [桌面x%,桌面y%,移动x%,移动y%,特效类,圈层] 径向三圈：内圈3/中圈6/外圈5
     const ORBIT = [
-      [50, 31, 50, 33, 'pop', 0], [67, 63, 59, 66, 'rock', 0], [33, 63, 41, 66, 'folk', 0],
-      [45, 19, 46, 24, 'elec', 1], [66, 25, 67, 27, 'hiphop', 1], [78, 45, 75, 45, 'jazz', 1],
-      [76, 75, 75, 62, 'classic', 1], [55, 81, 54, 76, 'guofeng', 1], [34, 75, 33, 74, 'canton', 1],
-      [21, 54, 24, 54, 'western', 1], [27, 32, 30, 35, 'jpk', 1],
-      [37, 8, 39, 11, 'light', 2], [66, 9, 64, 12, 'rnb', 2], [87, 29, 83, 31, 'metal', 2],
-      [91, 59, 89, 55, 'country', 2], [76, 85, 73, 82, 'blues', 2], [22, 83, 25, 80, 'newage', 2],
-      [49, 91, 49, 90, 'ost', 2], [8, 40, 13, 41, 'kids', 2], [14, 27, 17, 26, 'opera', 2],
+      [50, 31, 50, 33, 'pop', 0], [66, 61, 62, 65, 'rock', 0], [34, 61, 38, 65, 'folk', 0],
+      [35, 17, 33, 19, 'elec', 1], [65, 17, 67, 19, 'hiphop', 1], [83, 42, 82, 43, 'jazz', 1],
+      [73, 76, 71, 74, 'classic', 1], [50, 82, 50, 83, 'guofeng', 1], [27, 76, 29, 74, 'canton', 1],
+      [10, 58, 11, 58, 'western', 2], [14, 18, 14, 18, 'jpk', 2], [50, 94, 50, 94, 'light', 2],
+      [86, 18, 83, 18, 'rnb', 2], [90, 58, 86, 58, 'metal', 2],
     ]
     STYLE_OPTIONS.forEach((name, i) => {
       const [ox, oy, mx, my, fx, ring] = ORBIT[i]
