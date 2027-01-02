@@ -15,6 +15,14 @@
 // 失效时 fmChannels 回退按 RECIPES 键生成的静态频道，保证 FM 仍能开台（曲目由内容池降级酷我），
 // 汽水恢复后频道缓存过期自动切回动态目录。
 //
+// 内容池「汽水场景歌单对接」（2027-01-02 第四十八轮，用户反馈 FM 歌曲与汽水完全不同）：
+//   根源：旧建池 = 频道名关键词联想歌单（只搜频道名、按曲目数排序）+ 联想单曲，
+//   拿到的是名字沾边的用户小歌单与无关单曲（如 Chill 池仅 13 首、含越南鼓），
+//   且汽水探活失败时整池降级酷我——与汽水场景歌流完全两回事。
+//   场景歌流本体（feed/song 等）免登录面 404、discover/mix 传 scene 类型被上游忽略
+//   （2027-01-02 复测），故真对接走汽水场景歌单：discover/mix 汽水精选歌单多轮
+//   拉取 + 配方词全量搜汽水歌单，按标题与场景相关性打分排序后展开；
+//   删除联想单曲污染，FM 固定汽水单源、不再降级酷我（汽水不可用时明确报错）。
 // 内容池「汽水优先 + 自动降级」（2026-12-18 按用户要求；2026-12-20 架构修正：FM 独立于在线源开关）：
 //   FM 是独立栏目，数据源固定为汽水 + 酷我兜底，与「在线音乐源」开关无关（在线音乐走别的数据源）。
 //   建池时先探活汽水搜索：可用就用汽水原声内容；失效则自动降级到酷我（kw）——
@@ -33,7 +41,6 @@
 // ---------------------------------------------------------------------------
 
 import type { OnlineItem, OnlineSearchResult, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
-import { kwSearch, kwSearchPlaylists, kwPlaylistDetail } from './kw'
 import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists } from './soda'
 
 export interface FmChannel {
@@ -247,12 +254,6 @@ const SOURCE_SODA: ContentSource = {
   searchPlaylists: sodaSearchPlaylists,
   playlistDetail: sodaPlaylistDetail,
 }
-const SOURCE_KW: ContentSource = {
-  id: 'kw',
-  search: kwSearch,
-  searchPlaylists: kwSearchPlaylists,
-  playlistDetail: kwPlaylistDetail,
-}
 
 /**
  * FM 内容源（2026-12-20 架构修正：FM 彻底独立于在线音乐源开关）。
@@ -274,23 +275,12 @@ export const fmClearSourceProbe = (): void => {
 }
 
 /** FM 固定源栈标识（汽水优先 + 酷我兜底），不再受 onlineSources 开关影响 */
-export const fmEnabledSources = (): ('soda' | 'kw')[] => [SOURCE_SODA.id, SOURCE_KW.id]
+export const fmEnabledSources = (): ('soda' | 'kw')[] => [SOURCE_SODA.id]
 
 const contentSources = async (): Promise<ContentSource[]> => {
-  const ttl = sourceProbe.ok ? SOURCE_PROBE_TTL : SOURCE_PROBE_FAIL_TTL
-  if (Date.now() - sourceProbe.at >= ttl) {
-    let ok = false
-    for (let i = 0; i < SOURCE_PROBE_RETRIES && !ok; i++) {
-      try {
-        const r = await sodaSearch('音乐', 1, 3)
-        ok = Array.isArray(r?.list) && r.list.length > 0
-      } catch { /* unavailable */ }
-      if (!ok && i + 1 < SOURCE_PROBE_RETRIES) await new Promise((r) => setTimeout(r, SOURCE_PROBE_RETRY_GAP))
-    }
-    sourceProbe = { at: Date.now(), ok }
-  }
-  // 汽水优先（探活 ok 才入列），酷我恒为兜底；池按源隔离，恢复后下次 fmNext 自动切回汽水
-  return [...(sourceProbe.ok ? [SOURCE_SODA] : []), SOURCE_KW]
+  // 第四十八轮：FM 固定汽水单源。旧探活失败整池降级酷我正是「与汽水完全不同」的主因之一，
+  // 现不再降级——汽水不可用时建池为空、fmNext 明确报错，不拿酷我冒充汽水场景。
+  return [SOURCE_SODA]
 }
 
 // ------------------------------ 内容池 ------------------------------
@@ -413,19 +403,49 @@ const expand = async (p: Pool): Promise<number> => {
     }
   }
 
-  // ① 歌单候选：只在首轮拉一次（后续按游标消费）。三频道在 mix 耗尽后同样走此路兜底。
+  // ① 场景歌单候选（第四十八轮汽水场景歌单对接）：discover/mix 汽水精选歌单多轮拉取
+  //    + 配方词全量搜汽水歌单，按标题与场景相关性打分排序。旧版只搜频道名、按曲目数
+  //    排序，拿到名字沾边的用户小歌单，与汽水场景内容无关。
   if (!p.plSearched) {
     p.plSearched = true
     tasks.push(
-      src.searchPlaylists(kws[0], 1, 10)
-        .then((r) => {
-          p.playlists = r.list
-            .filter((x) => Number(x.trackCount) > 0)
-            .sort((a, b) => Number(b.trackCount) - Number(a.trackCount))
-            .map((x) => String(x.id))
-          return [] as OnlineItem[]
-        })
-        .catch(() => [] as OnlineItem[]),
+      (async (): Promise<OnlineItem[]> => {
+        const tokens = Array.from(new Set(kws.flatMap((k) => k.split(/[\s/·]+/)).map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 2)))
+        const scoreOf = (name: string, trackCount: number, curated: boolean): number => {
+          const title = name.toLowerCase()
+          let s = 0
+          for (const kw of kws) if (title.includes(kw.toLowerCase())) s += 6
+          for (const tok of tokens) if (title.includes(tok)) s += 3
+          if (s > 0 && curated) s += 2
+          s += Math.min(3, Math.log10(Math.max(1, trackCount)))
+          if (trackCount < 5) s -= 4
+          return s
+        }
+        const cand = new Map<string, { id: string; score: number }>()
+        const addCand = (list: { id: string; name: string; trackCount: number }[], curated: boolean) => {
+          for (const x of list) {
+            const id = String(x.id)
+            if (!id || Number(x.trackCount) <= 0) continue
+            const score = scoreOf(String(x.name ?? ''), Number(x.trackCount), curated)
+            const prev = cand.get(id)
+            if (!prev || score > prev.score) cand.set(id, { id, score })
+          }
+        }
+        const jobs: Promise<void>[] = []
+        // 汽水精选歌单（discover/mix 每轮随机一批，多轮攒候选池再按场景相关性筛）
+        for (let i = 0; i < 3; i++) {
+          jobs.push(sodaDiscoverMixPlaylists('').then((list) => addCand(list, true)).catch(() => undefined))
+        }
+        // 配方词全量搜汽水歌单（频道名 + 场景追加词，不再只搜频道名）
+        for (const kw of kws) {
+          jobs.push(src.searchPlaylists(kw, 1, 10).then((r) => addCand(r.list, false)).catch(() => undefined))
+        }
+        await Promise.all(jobs)
+        const ranked = Array.from(cand.values()).sort((a, b) => b.score - a.score)
+        const relevant = ranked.filter((x) => x.score > 0)
+        p.playlists = (relevant.length ? relevant : ranked).map((x) => x.id)
+        return []
+      })(),
     )
   }
 
@@ -441,12 +461,8 @@ const expand = async (p: Pool): Promise<number> => {
     )
   }
 
-  // ③ 关键词单曲：按游标消费关键词
-  const kwBatch = kws.slice(p.kwCursor, p.kwCursor + (first ? KW_FIRST : KW_MORE))
-  p.kwCursor += kwBatch.length
-  for (const kw of kwBatch) {
-    tasks.push(src.search(kw, 1, 30).then((r) => r.list).catch(() => [] as OnlineItem[]))
-  }
+  // ③ 联想单曲已删除（第四十八轮）：关键词联想单曲与场景无关（如 Chill 池混入越南鼓），
+  //    场景池只由汽水场景歌单展开，保证来源与场景对应。
 
   if (!tasks.length) return 0
   const got = await Promise.all(tasks)
