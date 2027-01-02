@@ -276,8 +276,8 @@ startAutoUpdate()
 // 会让「已到期会员」的 VIP 曲在首次搜索仍可见。此处异步探测一次，消除冷启动盲窗。
 // 仿 startAutoUpdate：不阻塞启动；probeSodaVip 内部已吞异常，外层再兜底以防意外。
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { probeSodaVip } = require('@/online/soda-auth')
-try { void probeSodaVip() } catch { /* 预热失败不影响启动，保守策略兜底 */ }
+const { probeSodaVip, SODA_LEGACY_OWNER } = require('@/online/soda-auth')
+try { void probeSodaVip(SODA_LEGACY_OWNER) } catch { /* 预热失败不影响启动，保守策略兜底 */ }
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { startServer } = require('@/server')

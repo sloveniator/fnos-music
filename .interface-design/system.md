@@ -447,3 +447,6 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
   入口按钮绿点+昵称。头像字段对象型解析修复。
 - 登录态验场景流：平台票据 me/info 通，无场景歌流端点；FM 同名 discover radio 走
   feed/radio/tracks 真电台流优先，其余场景歌单池。
+- 第五十二轮汽水登录作用域：此前全局单文件全站共享，现按本站账号隔离
+  （cookie/扫码会话各存 data/soda-*.<账号哈希>.json，FM 池按账号分键，
+  无登录走免登录池，旧全局会话迁移归站长 Slceleto）；弹窗按钮等宽等高网格均分。

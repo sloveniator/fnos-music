@@ -19,7 +19,7 @@ import { getAutoUpdateState, setAutoUpdateEnabled, runSourcePipeline } from '@/o
 import { getTenantSettings, saveTenantSettings, saveAdminTenantDirs, startTenantScan, getTenantScanState, tenantLibraryStats, listTenants, safeUserName } from '@/library/tenant'
 import { findRegisteredUser, listRegisteredUsers } from '@/user/register'
 import { onlineSources } from '@/online'
-import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
+import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie, SODA_LEGACY_OWNER } from '@/online/soda-auth'
 import { getSmtpConfig, saveSmtpConfig, sendTestMail } from '@/user/password-reset'
 
 // ---------------------------------------------------------------------------
@@ -500,7 +500,7 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
 
   // 汽水音乐登录态（Cookie）—— 第七阶段：粘贴 Cookie + 校验，不做扫码（4031 风控拦截，详见 soda-auth.ts）
   if (method == 'GET' && p == '/admin/api/library/soda-auth') {
-    ok(res, sodaAuthStatus())
+    ok(res, sodaAuthStatus(SODA_LEGACY_OWNER))
     return true
   }
 
@@ -510,7 +510,7 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     const cookie = String(body?.cookie ?? '').trim()
     if (!cookie) { fail(res, 400, '请粘贴汽水 Cookie'); return true }
     if (cookie.length > 64 * 1024) { fail(res, 400, 'Cookie 过长（>64KB）'); return true }
-    const status = await verifyAndSaveSodaCookie(cookie)
+    const status = await verifyAndSaveSodaCookie(cookie, SODA_LEGACY_OWNER)
     if (!status.verified?.ok) {
       fail(res, 400, status.verified?.error ?? '校验失败')
       return true
@@ -520,8 +520,8 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
   }
 
   if (method == 'DELETE' && p == '/admin/api/library/soda-auth') {
-    clearSodaCookie()
-    ok(res, sodaAuthStatus())
+    clearSodaCookie(SODA_LEGACY_OWNER)
+    ok(res, sodaAuthStatus(SODA_LEGACY_OWNER))
     return true
   }
 

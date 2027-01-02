@@ -42,6 +42,7 @@
 
 import type { OnlineItem, OnlineSearchResult, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
 import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists, sodaDiscoverRadios, sodaRadioTracks } from './soda'
+import { currentSodaUser } from './soda-auth'
 
 export interface FmChannel {
   /** 稳定标识：汽水 sub_queue_type（如 scene_mode_emo） */
@@ -501,7 +502,9 @@ const canExpand = (p: Pool): boolean =>
     (isFmTab(p.ch.key) && (!p.mixSearched || p.mixCursor < p.mixPlaylists.length)))
 
 /** 建池 / 复用缓存；返回可用池 */
-const poolKey = (key: string, source: ContentSource['id']) => `${key}:${source}`
+// 第五十二轮：内容池按本站账号分键——建池时 VIP 曲目可见性随各自汽水登录态，
+// 不能让 A 的会员池被 B（未登录汽水）共享；无账号上下文走 guest 免登录池。
+const poolKey = (key: string, source: ContentSource['id']) => `${currentSodaUser() || 'guest'}:${key}:${source}`
 const ensurePool = async (ch: FmChannel, want: number, src: ContentSource): Promise<Pool> => {
   const key = poolKey(ch.key, src.id)
   const cur = pools.get(key)

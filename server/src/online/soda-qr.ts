@@ -7,13 +7,14 @@
 // 即「APK 授权登录」的等价形态（无需汽水 App 本体参与）。
 // 协议参考 guowenye/qishui-api（MIT）与 qishui-car（MIT），独立实现；
 // CSR 用 Node crypto 手工 DER 编码，零新增依赖。
-// 会话持久化 data/soda-qr-session.json（0600）：私钥 JWK + 票据 + access_code，
+// 会话按本站账号隔离持久化 data/soda-qr-session.<账号哈希>.json（0600，第五十二轮）：私钥 JWK + 票据 + access_code，
 // 过期自动 refresh 换票。Cookie 粘贴方式保留兜底（soda-auth.ts）。
 // ---------------------------------------------------------------------------
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, generateKeyPairSync, randomBytes, randomInt, sign as cryptoSign, createPrivateKey, X509Certificate } from 'node:crypto'
 import { accessLog } from '@/utils/log4js'
+import { SODA_LEGACY_OWNER, currentSodaUser } from './soda-auth'
 
 const OPEN = 'https://open.douyin.com'
 const PLATFORM = '/api/luna/v1/platform'
@@ -30,7 +31,18 @@ const now = () => Math.floor(Date.now() / 1000)
 const opaque = () => randomBytes(32).toString('base64url')
 const valid = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
 
-const sessionFile = (): string => path.join(global.lx.dataPath, 'soda-qr-session.json')
+// 第五十二轮：扫码会话按本站账号隔离（此前全局单文件，所有用户共享同一汽水账号、
+// 任一用户退出清全站）。旧全局文件归属站长 Slceleto，首次读取迁移。
+const legacySessionFile = (): string => path.join(global.lx.dataPath, 'soda-qr-session.json')
+const sessionFile = (user: string): string => {
+  const file = path.join(global.lx.dataPath,
+    `soda-qr-session.${createHash('sha256').update(user).digest('hex').slice(0, 16)}.json`)
+  if (user === SODA_LEGACY_OWNER && !fs.existsSync(file) && fs.existsSync(legacySessionFile())) {
+    try { fs.renameSync(legacySessionFile(), file) } catch { /* 迁移失败按未登录 */ }
+  }
+  return file
+}
+const resolveUser = (user?: string): string => (user ?? currentSodaUser()).trim()
 
 export interface SodaQrProfile { id: string; nickname: string; isVip: boolean; avatarUrl?: string }
 interface SodaQrSession {
@@ -45,30 +57,31 @@ interface SodaQrSession {
   profile: SodaQrProfile
 }
 
-let session: SodaQrSession | null = null
-let sessionLoaded = false
-const loadSession = (): SodaQrSession | null => {
-  if (!sessionLoaded) {
-    sessionLoaded = true
-    try { session = JSON.parse(fs.readFileSync(sessionFile(), 'utf8')) as SodaQrSession } catch { session = null }
+const sessions = new Map<string, SodaQrSession | null>()
+const loadSession = (user: string): SodaQrSession | null => {
+  if (!user) return null
+  if (!sessions.has(user)) {
+    try { sessions.set(user, JSON.parse(fs.readFileSync(sessionFile(user), 'utf8')) as SodaQrSession) }
+    catch { sessions.set(user, null) }
   }
-  return session
+  return sessions.get(user) ?? null
 }
-const saveSession = (s: SodaQrSession | null): void => {
-  session = s
-  sessionLoaded = true
-  if (!s) { try { fs.unlinkSync(sessionFile()) } catch { /* ignore */ } return }
-  const tmp = sessionFile() + '.tmp'
+const saveSession = (user: string, s: SodaQrSession | null): void => {
+  if (!user) return
+  sessions.set(user, s)
+  const file = sessionFile(user)
+  if (!s) { try { fs.unlinkSync(file) } catch { /* ignore */ } return }
+  const tmp = file + '.tmp'
   fs.writeFileSync(tmp, JSON.stringify(s), { mode: 0o600 })
-  fs.renameSync(tmp, sessionFile())
-  try { fs.chmodSync(sessionFile(), 0o600) } catch { /* ignore */ }
+  fs.renameSync(tmp, file)
+  try { fs.chmodSync(file, 0o600) } catch { /* ignore */ }
 }
 
-export const sodaQrStatus = (): { loggedIn: boolean; profile: SodaQrProfile | null; expires: number } => {
-  const s = loadSession()
+export const sodaQrStatus = (user?: string): { loggedIn: boolean; profile: SodaQrProfile | null; expires: number } => {
+  const s = loadSession(resolveUser(user))
   return { loggedIn: !!s, profile: s?.profile ?? null, expires: s?.expires ?? 0 }
 }
-export const sodaQrLogout = (): void => saveSession(null)
+export const sodaQrLogout = (user?: string): void => saveSession(resolveUser(user), null)
 
 // ------------------------------ CSR（手工 DER）------------------------------
 const derLen = (n: number): Buffer => {
@@ -164,8 +177,8 @@ const accountHeaders = (s: SodaQrSession, reqPath: string): Record<string, strin
 }
 
 /** 带票据调用开放平台接口（供 FM/账号读取）；无会话返回 null */
-export const sodaQrPlatform = async (reqPath: string, body?: Record<string, unknown>): Promise<any> => {
-  const s = await ensureSession()
+export const sodaQrPlatform = async (reqPath: string, body?: Record<string, unknown>, user?: string): Promise<any> => {
+  const s = await ensureSession(resolveUser(user))
   if (!s) return null
   const url = new URL(OPEN + reqPath)
   url.search = new URLSearchParams(platformParams(s.deviceId)).toString()
@@ -253,29 +266,33 @@ const exchange = async (code: string | null, previous?: SodaQrSession): Promise<
   return draft
 }
 
-let refreshing: Promise<SodaQrSession | null> | null = null
-const ensureSession = async (): Promise<SodaQrSession | null> => {
-  const s = loadSession()
+const refreshing = new Map<string, Promise<SodaQrSession | null>>()
+const ensureSession = async (user: string): Promise<SodaQrSession | null> => {
+  const s = loadSession(user)
   if (!s) return null
   if (s.expires > now() + 60) return s
-  if (!refreshing) {
-    refreshing = exchange(null, s)
-      .then(next => { saveSession(next); return next })
+  let job = refreshing.get(user)
+  if (!job) {
+    job = exchange(null, s)
+      .then(next => { saveSession(user, next); return next })
       .catch(() => null)
-      .finally(() => { refreshing = null })
+      .finally(() => { refreshing.delete(user) })
+    refreshing.set(user, job)
   }
-  return refreshing
+  return job
 }
 
 // ------------------------------ 二维码流程 ------------------------------
-interface Pending { state: string; token?: string; expires: number; poll?: Promise<any> }
+interface Pending { owner: string; state: string; token?: string; expires: number; poll?: Promise<any> }
 const pending = new Map<string, Pending>()
 
-export const sodaQrCreate = async (): Promise<{ token: string; qrcode: string; deepLink: string; expireTime: number }> => {
+export const sodaQrCreate = async (user?: string): Promise<{ token: string; qrcode: string; deepLink: string; expireTime: number }> => {
+  const owner = resolveUser(user)
+  if (!owner) throw new Error('请先登录本站账号')
   for (const [k, v] of pending) if (v.expires <= now()) pending.delete(k)
   if (pending.size >= 32) throw new Error('登录请求过多，请稍后重试')
   const token = opaque()
-  const entry: Pending = { state: opaque(), expires: now() + QR_TTL }
+  const entry: Pending = { owner, state: opaque(), expires: now() + QR_TTL }
   pending.set(token, entry)
   try {
     const { body } = await reqJson(oauthUrl('get_qrcode', entry.state), { headers: { 'User-Agent': UA } })
@@ -299,9 +316,10 @@ export const sodaQrCreate = async (): Promise<{ token: string; qrcode: string; d
   }
 }
 
-export const sodaQrPoll = async (token: string): Promise<{ status: string; profile?: SodaQrProfile }> => {
+export const sodaQrPoll = async (token: string, user?: string): Promise<{ status: string; profile?: SodaQrProfile }> => {
   const entry = pending.get(token)
-  if (!entry) throw new Error('二维码已失效或已使用，请重新申请')
+  // 二维码只归申请它的本站账号：他人拿 token 轮询也拿不到会话
+  if (!entry || entry.owner !== resolveUser(user)) throw new Error('二维码已失效或已使用，请重新申请')
   if (entry.expires <= now()) { pending.delete(token); return { status: 'expired' } }
   if (!entry.poll) {
     entry.poll = (async () => {
@@ -315,8 +333,8 @@ export const sodaQrPoll = async (token: string): Promise<{ status: string; profi
       const code = data.code || data.auth_code
       if (status !== 'confirmed' || !valid(code)) throw new Error('授权未完成')
       const s = await exchange(code)
-      saveSession(s)
-      accessLog.info(`汽水扫码登录成功：${s.profile.nickname || '未知'}${s.profile.isVip ? '（VIP）' : ''}`)
+      saveSession(entry.owner, s)
+      accessLog.info(`汽水扫码登录成功（本站账号 ${entry.owner}）：${s.profile.nickname || '未知'}${s.profile.isVip ? '（VIP）' : ''}`)
       return { status: 'confirmed', profile: s.profile }
     })().finally(() => { delete entry.poll })
   }

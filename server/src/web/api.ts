@@ -31,7 +31,7 @@ import { findSodaShare, previewSodaShare } from '@/online/share-link'
 import { previewSpotifyPlaylist } from '@/online/spotify-import'
 import { enrichLyric } from '@/online/word-lyric'
 import { parseListText, matchScore, matchTier } from '@/online/list-import'
-import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
+import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie, enterSodaUser } from '@/online/soda-auth'
 import { sodaQrCreate, sodaQrPoll, sodaQrStatus, sodaQrLogout } from '@/online/soda-qr'
 import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, onlineInvalidatePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
 import { pipeHttpStream, fetchWholeBuffer } from '@/utils/httpPipe'
@@ -342,6 +342,8 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
   const session = verifySession(req.headers['x-web-token'] as string ?? url.searchParams.get('k'))
   if (!session) return fail(res, 401, '未登录或会话已过期'), true
   const userName = session.name
+  // 第五十二轮：汽水登录按本站账号隔离，深层 soda/fm 调用取当前账号各自登录态
+  enterSodaUser(userName)
 
   if (method == 'POST' && p == '/web/logout') {
     destroySession((req.headers['x-web-token'] as string) ?? url.searchParams.get('k') ?? '')
@@ -609,17 +611,17 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
   }
   // ---------------- 汽水音乐登录（扫码优先，Cookie 兜底）----------------
   if (method == 'GET' && p == '/web/api/online/soda-auth') {
-    ok(res, { ...sodaAuthStatus(), qr: sodaQrStatus() })
+    ok(res, { ...sodaAuthStatus(userName), qr: sodaQrStatus(userName) })
     return true
   }
   if (method == 'POST' && p == '/web/api/online/soda-auth/qrcode') {
-    try { ok(res, await sodaQrCreate()) } catch (e) { fail(res, 502, (e as Error).message) }
+    try { ok(res, await sodaQrCreate(userName)) } catch (e) { fail(res, 502, (e as Error).message) }
     return true
   }
   if (method == 'POST' && p == '/web/api/online/soda-auth/qrcode/status') {
     let body: any
     try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
-    try { ok(res, await sodaQrPoll(String(body?.token ?? ''))) } catch (e) { fail(res, 400, (e as Error).message) }
+    try { ok(res, await sodaQrPoll(String(body?.token ?? ''), userName)) } catch (e) { fail(res, 400, (e as Error).message) }
     return true
   }
   if (method == 'POST' && p == '/web/api/online/soda-auth') {
@@ -628,15 +630,15 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     const cookie = String(body?.cookie ?? '').trim()
     if (!cookie) return fail(res, 400, '请粘贴汽水 Cookie'), true
     if (cookie.length > 64 * 1024) return fail(res, 400, 'Cookie 过长（>64KB）'), true
-    const status = await verifyAndSaveSodaCookie(cookie)
+    const status = await verifyAndSaveSodaCookie(cookie, userName)
     if (!status.verified?.ok) return fail(res, 400, status.verified?.error ?? '校验失败'), true
     ok(res, status)
     return true
   }
   if (method == 'DELETE' && p == '/web/api/online/soda-auth') {
-    clearSodaCookie()
-    sodaQrLogout()
-    ok(res, sodaAuthStatus())
+    clearSodaCookie(userName)
+    sodaQrLogout(userName)
+    ok(res, sodaAuthStatus(userName))
     return true
   }
   if (method == 'GET' && p == '/web/api/online/search') {
