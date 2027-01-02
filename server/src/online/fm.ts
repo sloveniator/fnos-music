@@ -4,7 +4,7 @@
 // 上游事实（实测于 2026-09-15，全部免登录、无需签名）：
 //   ① 模式目录：GET /luna/pc/feed/mode → feed_mode_block → 45 个场景模式
 //      （含「深夜 EMO」「沉浸 0.8x」「助眠模式」「通勤必听」「DJ模式」等）
-//   ② 场景歌流：**免登录面不可达**。系统性爆破 400+ 候选路径（/luna/{pc/}{feed,mode,
+//   ② 场景歌流：~~免登录面不可达~~（2027-01-03 第五十六轮纠正：正确路径 POST /luna/pc/feed/song-tab + feed_preference.scene_mode_id，免登录可达，见 soda.ts sodaSceneTracks）。旧结论探错路径：系统性爆破 400+ 候选路径（/luna/{pc/}{feed,mode,
 //      scene,queue,...}/{track,list,v2,...}、Android 通道、H5 seo_* 通道）后，
 //      只有 feed/mode、playlist/detail、search/*、h5/seo_track 四类存活；
 //      feed/mode 带上 scene_mode_id / sub_queue_type 也不改变返回。
@@ -41,7 +41,7 @@
 // ---------------------------------------------------------------------------
 
 import type { OnlineItem, OnlineSearchResult, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
-import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists, sodaDiscoverRadios, sodaRadioTracks, sodaTier, type SodaTier } from './soda'
+import { sodaFeedModes, sodaSearch, sodaSearchPlaylists, sodaPlaylistDetail, sodaDiscoverMixPlaylists, sodaDiscoverRadios, sodaRadioTracks, sodaSceneTracks, sodaTier, type SodaTier } from './soda'
 import { currentSodaUser } from './soda-auth'
 
 export interface FmChannel {
@@ -71,14 +71,14 @@ interface Recipe {
 
 const RECIPES: Record<string, Recipe> = {
   scene_mode_emo: { extra: ['emo 伤感', '失恋 emo 情歌'], desc: '深夜emo · 伤感/emo 曲目' },
+  scene_mode_douyin_roam: { extra: ['抖音 热歌', '抖音 神曲'], desc: '抖音漫游 · 抖音热门' },
   // 「沉浸0.8x」是**播放参数**模式（汽水侧就是把当前曲目放慢到 0.8 倍速），
   // 所以内容取「正常慢歌」，速率交给前端 —— 若按频道名取数会拿到「0.8x版」慢放 remix，
   // 再叠 0.8 倍速就成了 0.64 倍双重慢放，语义错位。
   scene_mode_slow_motion: {
     extra: [],
     keywords: ['沉浸 慢歌 抒情', '深夜 抒情 慢歌'],
-    desc: '沉浸慢放 · 正常曲目 0.8 倍速播放',
-    playbackRate: 0.8,
+    desc: '沉浸0.8x · 汽水慢放版曲目',
   },
   scene_mode_bedtime: { extra: ['催眠曲', '助眠 轻音乐'], desc: '助眠 · 催眠曲/白噪音' },
   scene_mode_commute: { extra: ['通勤 歌单', '上班路上'], desc: '通勤路上 · 通勤必听' },
@@ -122,10 +122,6 @@ const RECIPES: Record<string, Recipe> = {
   scene_mode_child: { extra: ['儿歌 童谣', '儿童 歌曲'], desc: '儿歌 · 儿童歌谣' },
   scene_mode_happy: { extra: ['欢快 歌曲', '快乐 歌单'], desc: '快乐时光 · 欢快曲目' },
   scene_mode_calm: { extra: ['佛系 静心', '禅意 轻音乐'], desc: '佛系时间 · 静心' },
-  scene_mode_gusi_jazz: { extra: ['爵士 钢琴', '爵士 三重奏'], desc: '爵士午后 · 轻松摇摆' },
-  scene_mode_gusi_cafe: { extra: ['咖啡馆 歌单', '咖啡馆 轻音乐'], desc: '咖啡时光 · 轻柔背景音乐' },
-  scene_mode_gusi_cinema: { extra: ['电影原声 配乐', '电影 纯音乐'], desc: '电影配乐 · 原声精选' },
-  scene_mode_gusi_walk: { extra: ['散步 歌单', '散步 轻快'], desc: '散步听歌 · 轻快旋律' },
 }
 
 /** 频道目录缓存（汽水侧更新很慢，1 小时足够）；兜底态缩短到 10 分钟，恢复后尽快切回动态目录 */
@@ -157,17 +153,18 @@ const FALLBACK_NAMES: Record<string, string> = {
   scene_mode_ktv: 'KTV必点', scene_mode_travel: '旅行', scene_mode_rain: '雨天', scene_mode_beach: '海边',
   scene_mode_night_time: '夜晚', scene_mode_bath: '洗澡', scene_mode_fish: '摸鱼', scene_mode_car_mode: '驾车',
   scene_mode_game: '打游戏', scene_mode_get_up: '起床', scene_mode_clean_up: '打扫', scene_mode_library: '图书馆',
-  scene_mode_lying_flat: '躺平', scene_mode_lucky: '好运',
-  scene_mode_gusi_jazz: '爵士午后', scene_mode_gusi_cafe: '咖啡时光',
-  scene_mode_gusi_cinema: '电影配乐', scene_mode_gusi_walk: '散步听歌',
+  scene_mode_lying_flat: '躺平', scene_mode_lucky: '好运', scene_mode_douyin_roam: '抖音漫游',
+ 
+ 
 }
+const FALLBACK_SCENE_IDS: Record<string, number> = { scene_mode_emo: 4, scene_mode_bedtime: 8, scene_mode_dj: 7, scene_mode_sport: 2, scene_mode_douyin_roam: 9, scene_mode_bath: 41, scene_mode_chill: 3, scene_mode_happy: 5, scene_mode_electronic: 11, scene_mode_lucky: 45, scene_mode_library: 48, scene_mode_cantonese: 10, scene_mode_commute: 1, scene_mode_breakup: 13, scene_mode_lying_flat: 44, scene_mode_english: 15, scene_mode_clean_up: 47, scene_mode_chinese_style: 12, scene_mode_game: 37, scene_mode_car_mode: 33, scene_mode_focus: 6, scene_mode_rap: 24, scene_mode_slow_motion: 14, scene_mode_night_time: 40, scene_mode_heal: 21, scene_mode_non_vocal: 25, scene_mode_drunk: 18, scene_mode_ktv: 31, scene_mode_get_up: 38, scene_mode_love_song: 19, scene_mode_rock: 28, scene_mode_rnb: 23, scene_mode_calm: 20, scene_mode_nostalgic: 16, scene_mode_folk: 29, scene_mode_sweet_girl: 17, scene_mode_kpop: 22, scene_mode_jpop: 30, scene_mode_travel: 36, scene_mode_fish: 34, scene_mode_child: 26, scene_mode_rain: 35, scene_mode_beach: 39, scene_mode_country: 27, scene_mode_classic: 32 }
 const FALLBACK_CHANNELS: FmChannel[] = Object.keys(RECIPES).map((key) => {
   const r = RECIPES[key]
   const name = FALLBACK_NAMES[key] || key.replace(/^scene_mode_/, '').replace(/_/g, ' ')
   return {
     key,
     name,
-    sceneId: 0,
+    sceneId: FALLBACK_SCENE_IDS[key] ?? 0,
     pic: null,
     desc: r?.desc || `${name} · 汽水频道（目录兜底）`,
     playbackRate: r?.playbackRate,
@@ -225,7 +222,7 @@ export const fmChannels = async (): Promise<FmChannel[]> => {
   for (const channel of [...list, ...FALLBACK_CHANNELS]) {
     if (!isFmTab(channel.key) && !scenes.has(channel.key)) scenes.set(channel.key, channel)
   }
-  list = [...FM_TABS, ...Array.from(scenes.values()).slice(0, FALLBACK_CHANNELS.length)]
+  list = [...FM_TABS, ...Array.from(scenes.values())] // 第五十六轮：频道=汽水真场景 45 个（删自拟 gusi 四频道、补抖音漫游），不再 slice 凑数
   // 兜底目录用短 TTL 缓存：汽水恢复后 10 分钟内自动切回动态目录，避免失效期反复打坏接口
   channelCache = { list, at: Date.now(), fallback }
   return list
@@ -307,6 +304,11 @@ interface Pool {
   /** 同名汽水 radio 真电台流（第五十一轮）：radioId 空=未匹配/未查 */
   radioId: string
   radioSearched: boolean
+  /** 真场景歌流批次游标（第五十六轮 feed/song-tab） */
+  sceneBatches: number
+  sceneDone: boolean
+  /** 场景流已见原始 id（含 VIP 被滤曲，续拉防重复推批） */
+  sceneSeen: string[]
   building: boolean
   at: number
 }
@@ -372,6 +374,28 @@ const expand = async (p: Pool): Promise<number> => {
   const isTab = isFmTab(ch.key)
   // mix 候选是否还有未消费的歌单（首轮 mixSearched=false 时先拉候选，本轮无曲目可消费）
   const mixPending = isTab && p.mixCursor < p.mixPlaylists.length
+
+  // ⓪ 真场景歌流优先（第五十六轮）：POST pc/feed/song-tab + scene_mode_id，
+  //    这是汽水客户端 45 场景的本体路径（非分享歌单、非关键词搜歌单）。
+  //    每批 6 首、played_media 续拉零重叠；一次 expand 连拉 4 批攒池。
+  //    场景流枯竭/失效才落回下方 radio/场景歌单池兜底。
+  if (!p.sceneDone && (ch.sceneId > 0 || isTab)) {
+    let added = 0
+    try {
+      // VIP 密度高的场景（深夜 EMO）一批 6 首可能全被过滤，连拉到攒够 10 首或 10 批为止
+      for (let i = 0; i < 10 && added < 10; i++) {
+        const pref = isTab && ch.key !== 'fm' ? ch.key : ''
+        const page = await sodaSceneTracks(ch.sceneId, pref, p.sceneSeen, p.sceneBatches)
+        p.sceneSeen.push(...page.rawIds)
+        p.sceneBatches++
+        added += addItems(p, page.list)
+        if (!page.hasMore || !page.rawIds.length) { p.sceneDone = true; break }
+      }
+    } catch { p.sceneDone = true }
+    // 场景流只要出过曲就绝不混配方歌单池（真场景纯度）；全程零曲才落兜底
+    if (added > 0 || p.items.length > 0) return added
+    p.sceneDone = true
+  }
 
   // ⓪ 三频道：discover/mix 歌单候选（只在首轮拉一次；这是三频道的真数据源）
   if (isTab && !p.mixSearched) {
@@ -499,7 +523,7 @@ const expand = async (p: Pool): Promise<number> => {
 
 const canExpand = (p: Pool): boolean =>
   p.items.length < POOL_MAX &&
-  (!p.radioSearched || !!p.radioId || !p.plSearched || p.plCursor < p.playlists.length || p.kwCursor < keywordsOf(p.ch).length ||
+  (!p.sceneDone || !p.radioSearched || !!p.radioId || !p.plSearched || p.plCursor < p.playlists.length || p.kwCursor < keywordsOf(p.ch).length ||
     (isFmTab(p.ch.key) && (!p.mixSearched || p.mixCursor < p.mixPlaylists.length)))
 
 /** 建池 / 复用缓存；返回可用池 */
@@ -508,23 +532,24 @@ const canExpand = (p: Pool): boolean =>
 // 第五十四轮：池键含汽水等级——普通池过滤 VIP、会员池保留 VIP，升/降级自动换池不串味
 const poolKey = (key: string, source: ContentSource['id']) => `${currentSodaUser() || 'guest'}:${sodaTier()}:${key}:${source}`
 const ensurePool = async (ch: FmChannel, want: number, src: ContentSource): Promise<Pool> => {
+  const target = ch.sceneId > 0 || isFmTab(ch.key) ? 12 : Math.max(want, POOL_TARGET) // 场景流每批6首约1.2s，首开攒12首即播、续播再扩池
   const key = poolKey(ch.key, src.id)
   const cur = pools.get(key)
   let p: Pool
   if (cur && Date.now() - cur.at < POOL_TTL) {
     p = cur
   } else {
-    p = { ch, items: [], ids: new Set(), playlists: [], plSearched: false, plCursor: 0, kwCursor: 0, mixPlaylists: [], mixSearched: false, mixCursor: 0, radioId: '', radioSearched: false, src, building: false, at: Date.now() }
+    p = { ch, items: [], ids: new Set(), playlists: [], plSearched: false, plCursor: 0, kwCursor: 0, mixPlaylists: [], mixSearched: false, mixCursor: 0, radioId: '', radioSearched: false, sceneBatches: 0, sceneDone: false, sceneSeen: [], src, building: false, at: Date.now() }
     pools.set(key, p)
   }
-  if (p.items.length >= Math.max(want, POOL_TARGET)) return p
+  if (p.items.length >= target) return p
   // 串行建池：多个并发请求同频道时，后来者等前一个建完（避免重复打上游）
   while (p.building) await new Promise((r) => setTimeout(r, 120))
-  if (p.items.length >= Math.max(want, POOL_TARGET)) return p
+  if (p.items.length >= target) return p
   p.building = true
   try {
     let guard = 0
-    while (p.items.length < Math.max(want, POOL_TARGET) && guard++ < 6 && canExpand(p)) {
+    while (p.items.length < target && guard++ < 6 && canExpand(p)) {
       const n = await expand(p)
       if (!n && !canExpand(p)) break
     }
@@ -579,7 +604,7 @@ export const fmNext = async (key: string, exclude: string[], limit: number): Pro
   if (!p) throw new Error('FM 内容源暂未提供曲目，请稍后重试')
   let fresh = p.items.filter((i) => !ex.has(String(i.id)))
   let guard = 0
-  while (fresh.length < lim && guard++ < 3 && canExpand(p)) {
+  while (fresh.length < Math.min(lim, 12) && guard++ < 3 && canExpand(p)) { // 场景流慢批：够12首先播，续播再扩
     const n = await expand(p)
     if (!n) break
     fresh = p.items.filter((i) => !ex.has(String(i.id)))

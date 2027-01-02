@@ -1029,3 +1029,53 @@ export const sodaRadioTracks = async (
   const list = mapItems(items.map((it) => it?.entity?.track_wrapper?.track ?? it?.entity?.track).filter(Boolean))
   return { list, hasMore: j?.has_more === true, cursor: String(j?.next_cursor ?? j?.cursor ?? '') }
 }
+
+// ------------------------------ FM 真场景歌流（feed/song-tab） ------------------------------
+// 2027-01-03 深查（用户质疑 48 场景路径）：汽水客户端场景音乐共 45 个
+// （feed/mode feed_mode_block「场景音乐」，scene_mode_id 1-48 跳号），场景歌流本体
+// 不是分享歌单、也不是普通搜索路径，而是 POST /luna/pc/feed/song-tab +
+// feed_preference={scene_mode_id}（新鲜/熟悉为 {preference_mode:'fresh'|'familiar'}，
+// 推荐为无 preference）。此前误判「场景队列免登录不可达」是探错了路径
+// （feed/song、feed/scene、feed/queue 均 404，正确路径带 -tab 后缀）。
+// 实测免登录 200：每批 6 首、has_more 续拉、played_media 传已播 id 下一批零重叠，
+// 各场景内容互异（助眠=脑波睡眠曲、DJ=DJ 版、沉浸0.8x=0.8x 慢放版曲目本身）。
+const FEED_SONG_TAB = 'https://api.qishui.com/luna/pc/feed/song-tab'
+
+export interface SodaSceneBatch { list: OnlineItem[]; hasMore: boolean; rawIds: string[] }
+
+/**
+ * 拉一批汽水真场景歌流。sceneId>0 = 场景模式；preference='fresh'|'familiar'；
+ * 两者皆空 = 推荐流。playedIds 传已播/已入池 id，上游据此续拉不重复。
+ * VIP 曲目按 sodaTier 过滤（mapItems 内 vipGate）：普通只免费全曲、会员含 VIP。
+ */
+export const sodaSceneTracks = async (
+  sceneId: number, preference: string, playedIds: string[], batch: number,
+): Promise<SodaSceneBatch> => {
+  const body: Record<string, unknown> = {
+    ...(sceneId > 0
+      ? { feed_preference: { scene_mode_id: sceneId } }
+      : preference
+        ? { feed_preference: { preference_mode: preference } }
+        : {}),
+    played_media: playedIds.slice(-30).map((id) => ({ type: 'track', media_id: id, duration: 200, played_mills: -1 })),
+    is_first_request: batch === 0,
+    is_did_first_request: false,
+    feed_counts: { mix_session_count: batch + 1 },
+  }
+  const stub = crypto.createHash('md5').update(JSON.stringify(body)).digest('hex').toUpperCase()
+  const j = await fetchJson(`${FEED_SONG_TAB}?${qs(pcParams())}`, {
+    'User-Agent': 'LunaPC/3.7.0(452316191)',
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-SS-STUB': stub,
+    'X-Luna-Background-Type': 'foreground',
+    'X-Luna-Is-Background-Req': '0',
+    'X-Luna-Is-Local-User': '0',
+  }, 15_000, body)
+  const items: any[] = Array.isArray(j?.items) ? j.items : []
+  const tracks = items.map((it) => it?.entity?.track_wrapper?.track ?? it?.entity?.track).filter(Boolean)
+  const list = mapItems(tracks)
+  // rawIds 含被 VIP 过滤的曲目：续拉 played_media 必须传全部原始 id，
+  // 否则上游反复推同一批 VIP 曲、免费曲永远翻不到（深夜 EMO 实测卡死）。
+  const rawIds = tracks.map((t: any) => String(t?.id ?? '')).filter(Boolean)
+  return { list, hasMore: j?.has_more !== false, rawIds }
+}
