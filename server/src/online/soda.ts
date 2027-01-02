@@ -736,8 +736,8 @@ export const sodaPlayUrl = async (id: string): Promise<string> => {
   } catch (e) {
     const retryable = !!(e as Error & { sodaRetryable?: boolean }).sodaRetryable
     if (!retryable) throw e
-    // VIP 曲目：普通/未登录不播试听片段，明确提示会员解锁（第五十四轮分级定版）
-    if (tier !== 'vip') throw new Error('汽水 VIP 曲目：会员账号登录后解锁完整版')
+    // VIP 曲目：非会员不播试听片段、静默跳过，无任何提示（第五十五轮）
+    if (tier !== 'vip') throw new Error('汽水：该曲不可播')
     const ticket = await sodaQrTicketHeaders('/luna/pc/track_v2').catch(() => null)
     if (cookie) {
       try { return await resolveL1WithCookie(id, cookie) } catch { /* 继续 L2 */ }

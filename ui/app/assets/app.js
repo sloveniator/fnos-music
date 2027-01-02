@@ -3432,7 +3432,7 @@
         btn.classList.add('logged')
         btn.innerHTML = ''
         btn.appendChild(el('span', 'soda-dot'))
-        btn.appendChild(document.createTextNode('汽水' + (nick ? ' · ' + nick : '已登录') + (st.tier === 'vip' ? ' · 会员' : ' · 普通')))
+        btn.appendChild(document.createTextNode('汽水' + (nick ? ' · ' + nick : '已登录') + (st.tier === 'vip' ? ' · 会员' : ' · 非会员')))
       } else {
         btn.classList.remove('logged')
         btn.textContent = '汽水账号'
@@ -3486,13 +3486,10 @@
       qrOverlay.hidden = !overlay
       if (overlay) qrOverlay.textContent = overlay
     }
-    const tierText = (isVip) => isVip
-      ? '会员账号：FM 含 VIP 曲目，完整版 + 高音质已解锁。'
-      : '普通账号：FM 播放免费全曲；会员账号登录可解锁 VIP 曲目。'
     const showAccount = (pf, via) => {
       account.hidden = false
       nickname.textContent = (pf && pf.nickname) || '汽水账号'
-      accountState.textContent = '已登录' + (via ? ' · ' + via : '') + (pf && pf.isVip ? ' · 会员账号' : ' · 普通账号')
+      accountState.textContent = '已登录' + (via ? ' · ' + via : '') + (pf && pf.isVip ? ' · 会员' : ' · 非会员')
       if (pf && pf.avatarUrl) { avatar.src = pf.avatarUrl; avatar.hidden = false } else avatar.hidden = true
       clearBtn.hidden = false; rescanBtn.hidden = false
     }
@@ -3501,7 +3498,7 @@
       setState('success', '登录成功' + (pf && pf.nickname ? '：' + pf.nickname : '') + '，正在关闭…')
       showAccount(pf, via)
       status.className = 'soda-status ok'
-      status.textContent = tierText(pf && pf.isVip)
+      status.textContent = ''
       toast('汽水登录成功' + (pf && pf.nickname ? '：' + pf.nickname : ''))
       paintSodaEntry()
       closeTimer = setTimeout(close, 1400)
@@ -3517,7 +3514,7 @@
         cookieToggle.hidden = true; cookieForm.hidden = true
         showAccount(pf || { nickname: v.nickname, isVip: v.isVip }, pf ? '扫码登录' : 'Cookie 登录')
         status.classList.add('ok')
-        status.textContent = tierText(pf && pf.isVip)
+        status.textContent = ''
         return
       }
       account.hidden = true; clearBtn.hidden = true; rescanBtn.hidden = true
@@ -6181,7 +6178,6 @@
         return
       }
       this._errRetry = null
-      if (this.fm) toast('汽水解析失败，跳下一首汽水：' + t.name, true)
       if (this._skips.length < 6) this._skips.push(t.name)
       if (this.queue.length <= 1) {
         this.audio.pause()
@@ -6214,7 +6210,7 @@
     },
     onPlayOk() {
       clearTimeout(this._startupTimer)
-      if (this._skips && this._skips.length) {
+      if (!this.fm && this._skips && this._skips.length) {
         toast('已跳过不可播 ' + this._skips.length + ' 首：' + this._skips.join('、'))
       }
       this._skips = []
@@ -6243,7 +6239,7 @@
       clearTimeout(this._startupTimer)
       const t = this.queue[this.index]
       if (!t) return
-      if (this.fm && (t.kind !== 'online' || t.source !== 'soda')) { toast('FM 只播放汽水音乐，已跳过非汽水曲目', true); this.index = (this.index + 1) % this.queue.length; if (this.queue.length > 1) return this.start(); return }
+      if (this.fm && (t.kind !== 'online' || t.source !== 'soda')) { this.index = (this.index + 1) % this.queue.length; if (this.queue.length > 1) return this.start(); return }
       console.warn('[FM-DIAG] start', { idx: this.index, name: t.name, kind: t.kind, qLen: this.queue.length, fm: !!this.fm })
       this.cur = t
       this._errRetry = null // 保留兼容字段（原地重试逻辑已移除，见 onPlayError 修复③）
