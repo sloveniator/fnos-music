@@ -580,6 +580,9 @@ h2.page { font-size: 24px; font-weight: 750; letter-spacing: .3px; margin-bottom
 .tag-hint { color: var(--muted); font-size: 12px; margin-top: 6px; white-space: normal; }
 .tag-hint.err { color: var(--danger); }
 /* 汽水登录弹窗：状态行 + Cookie 粘贴框（textarea 复用 .dialog-box input 的底色/边框） */
+.soda-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0 0 12px; text-align: center; }
+.soda-qr img { border-radius: 12px; background: #fff; padding: 8px; }
+.soda-qr a.primary { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 18px; border-radius: 999px; text-decoration: none; font-size: 13px; }
 .soda-status { color: var(--muted); font-size: 13px; margin: 0 0 10px; line-height: 1.6; white-space: normal; }
 .soda-status.ok { color: var(--ok); }
 .soda-status.bad { color: var(--danger); }

@@ -3418,9 +3418,8 @@
     btn.onclick = run
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') run() })
   }
-  // ---- 汽水音乐登录（Cookie 粘贴）----
-  // 扫码被 passport 风控拦截（4031，见 soda-auth.ts），故只支持粘贴 Cookie。
-  // 状态行只读服务端 sodaAuthStatus()，不回显 Cookie 原文。
+  // ---- 汽水音乐登录（抖音扫码优先，Cookie 粘贴兜底）----
+  // 状态行只读服务端状态，不回显 Cookie 原文。
   const sodaDialog = () => {
     const box = $('#soda-dialog')
     if (!box) return
@@ -3433,7 +3432,13 @@
     box.hidden = false
     const paintStatus = (st) => {
       status.className = 'soda-status'
-      if (!st || !st.saved) { status.textContent = '未登录：粘贴汽水 Cookie 后可听 VIP / 加密流曲目。'; return }
+      if (st && st.qr && st.qr.loggedIn) {
+        status.classList.add('ok')
+        const pf = st.qr.profile || {}
+        status.textContent = '已扫码登录' + (pf.nickname ? '：' + pf.nickname : '') + (pf.isVip ? '（VIP）' : '')
+        return
+      }
+      if (!st || !st.saved) { status.textContent = '未登录：扫码授权后 FM 场景歌流随账号走，也可粘贴 Cookie 兜底。'; return }
       const v = st.verified
       if (v && v.ok) {
         status.classList.add('ok')
@@ -3449,7 +3454,31 @@
       try { paintStatus(await api('/api/online/soda-auth')) } catch { status.textContent = '读取登录状态失败' }
     }
     loadStatus()
-    const close = () => { box.hidden = true; saveBtn.onclick = clearBtn.onclick = cancelBtn.onclick = null }
+    // 扫码：出码 → 1.5s 轮询 → confirmed 后刷新状态；深链供安卓同机跳抖音授权
+    const qrImg = $('#soda-qr-img'), qrHint = $('#soda-qr-hint'), qrDeep = $('#soda-qr-deep'), qrRefresh = $('#soda-qr-refresh')
+    let qrTimer = null
+    const stopQr = () => { if (qrTimer) { clearInterval(qrTimer); qrTimer = null } }
+    const startQr = async () => {
+      stopQr()
+      qrHint.textContent = '正在生成二维码…'
+      try {
+        const d = await api('/api/online/soda-auth/qrcode', { method: 'POST', body: {} })
+        qrImg.src = d.qrcode; qrImg.hidden = false
+        if (d.deepLink) { qrDeep.href = d.deepLink; qrDeep.hidden = false } else qrDeep.hidden = true
+        qrHint.textContent = '用抖音扫一扫授权登录汽水音乐，FM 场景歌流随账号走。'
+        qrTimer = setInterval(async () => {
+          try {
+            const r = await api('/api/online/soda-auth/qrcode/status', { method: 'POST', body: { token: d.token } })
+            if (r.status === 'scanned') qrHint.textContent = '已扫码，请在抖音里确认授权…'
+            else if (r.status === 'confirmed') { stopQr(); qrHint.textContent = '登录成功'; loadStatus(); toast('汽水扫码登录成功') }
+            else if (r.status === 'expired' || r.status === 'refused') { stopQr(); qrHint.textContent = r.status === 'expired' ? '二维码已过期，点刷新重新生成' : '已拒绝授权，可刷新重试' }
+          } catch (e) { stopQr(); qrHint.textContent = e.message }
+        }, 1500)
+      } catch (e) { qrHint.textContent = '二维码生成失败：' + e.message + '（可粘贴 Cookie 兜底）' }
+    }
+    qrRefresh.onclick = startQr
+    startQr()
+    const close = () => { stopQr(); box.hidden = true; saveBtn.onclick = clearBtn.onclick = cancelBtn.onclick = qrRefresh.onclick = null }
     cancelBtn.onclick = close
     saveBtn.onclick = async () => {
       const c = cookie.value.trim()

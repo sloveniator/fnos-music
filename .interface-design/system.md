@@ -435,3 +435,8 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
 
 ## 第四十八轮（v1.0.104 / SW gusi-v81，Android 1.0.90 code91）
 - FM 汽水场景歌单对接：discover/mix 精选+配方词全量搜汽水歌单按场景相关性打分，删联想单曲与酷我降级，汽水单源。
+
+## 第四十九轮（v1.0.105 / SW gusi-v82，Android 1.0.91 code92）
+- 汽水扫码登录：车机开放平台 OAuth 抖音扫一扫授权（get_qrcode/check_qrcode），
+  二维码带 aweme://authorizedy 深链，安卓同机点按跳抖音授权；会话票据持久化
+  data/soda-qr-session.json（0600）自动 refresh，Cookie 粘贴保留兜底。

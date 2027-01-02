@@ -32,6 +32,7 @@ import { previewSpotifyPlaylist } from '@/online/spotify-import'
 import { enrichLyric } from '@/online/word-lyric'
 import { parseListText, matchScore, matchTier } from '@/online/list-import'
 import { sodaAuthStatus, verifyAndSaveSodaCookie, clearSodaCookie } from '@/online/soda-auth'
+import { sodaQrCreate, sodaQrPoll, sodaQrStatus, sodaQrLogout } from '@/online/soda-qr'
 import { onlineSources, onlineSearch, onlineSearchAlbums, onlineSearchPlaylists, onlineSearchArtists, onlineCollection, importOnlineUrl, onlineResolvePlayUrl, onlineInvalidatePlayUrl, isOnlineSource, onlineLyric, onlineBoards, onlineBoardList, onlineRecPlaylists, onlineRecHint, onlineAudioExt, onlineStreamReferer, onlineUrlNeedsDecrypt, onlineDecryptStream } from '@/online'
 import { pipeHttpStream, fetchWholeBuffer } from '@/utils/httpPipe'
 import { accessLog } from '@/utils/log4js'
@@ -606,10 +607,19 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
     ok(res, { sources: onlineSources(), fmSources: fmEnabledSources() })
     return true
   }
-  // ---------------- 汽水音乐登录（Cookie）----------------
-  // 扫码被 passport 风控拦截（4031），故只支持粘贴 Cookie；见 soda-auth.ts 头注释。
+  // ---------------- 汽水音乐登录（扫码优先，Cookie 兜底）----------------
   if (method == 'GET' && p == '/web/api/online/soda-auth') {
-    ok(res, sodaAuthStatus())
+    ok(res, { ...sodaAuthStatus(), qr: sodaQrStatus() })
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/online/soda-auth/qrcode') {
+    try { ok(res, await sodaQrCreate()) } catch (e) { fail(res, 502, (e as Error).message) }
+    return true
+  }
+  if (method == 'POST' && p == '/web/api/online/soda-auth/qrcode/status') {
+    let body: any
+    try { body = parseJson(await readBody(req)) } catch { return fail(res, 400, '请求体异常'), true }
+    try { ok(res, await sodaQrPoll(String(body?.token ?? ''))) } catch (e) { fail(res, 400, (e as Error).message) }
     return true
   }
   if (method == 'POST' && p == '/web/api/online/soda-auth') {
@@ -625,6 +635,7 @@ export const handleWebRequest = async(req: http.IncomingMessage, res: http.Serve
   }
   if (method == 'DELETE' && p == '/web/api/online/soda-auth') {
     clearSodaCookie()
+    sodaQrLogout()
     ok(res, sodaAuthStatus())
     return true
   }

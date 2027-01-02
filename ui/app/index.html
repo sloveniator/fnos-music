@@ -275,8 +275,13 @@
 
 <div id="soda-dialog" class="dialog" hidden><div class="dialog-box wide"><h3>汽水音乐登录</h3>
   <p class="soda-status" id="soda-status">正在读取登录状态…</p>
+  <div class="soda-qr" id="soda-qr">
+    <img id="soda-qr-img" alt="抖音扫码授权二维码" width="180" height="180" hidden>
+    <p class="tag-hint" id="soda-qr-hint">用抖音扫一扫授权登录汽水音乐，FM 场景歌流随账号走。</p>
+    <div class="dlg-btns"><a id="soda-qr-deep" class="primary" hidden>打开抖音授权</a><button id="soda-qr-refresh">刷新二维码</button></div>
+  </div>
   <div class="soda-form">
-    <textarea id="soda-cookie" rows="4" spellcheck="false" placeholder="粘贴 Cookie：打开 music.douyin.com 或汽水 PC 客户端 → F12 → Network → 任意请求 → Request Headers → cookie（整段复制）"></textarea>
+    <textarea id="soda-cookie" rows="4" spellcheck="false" placeholder="兜底方式，粘贴 Cookie：打开 music.douyin.com 或汽水 PC 客户端 → F12 → Network → 任意请求 → Request Headers → cookie（整段复制）"></textarea>
     <p class="tag-hint">Cookie 等同密码，只存在服务端 data/soda-cookie.json，不会回显。登录后可听 VIP / 加密流曲目。</p>
   </div>
   <p id="soda-msg" class="tag-hint err" hidden></p>
