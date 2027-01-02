@@ -8385,3 +8385,108 @@ input[type=checkbox],input[type=radio],input[type=range]{border:none;background:
 .login-card .reg-cancel{background:transparent;color:var(--muted);border:1px solid var(--line-soft);
   box-shadow:none;letter-spacing:.18em;text-indent:.18em}
 .login-card .reg-cancel:hover{color:var(--text);border-color:var(--accent);box-shadow:none;filter:none}
+
+/* ============ 第三十九轮 GUSI_V1095_R39：风格标签正圆+近小远大 ============
+   用户定版：越近中心越小、越外越大；轨道正圆非椭圆；移动端不全屏拉伸，
+   切正方形区域缩放呈现（上下留标题/按钮区）。 */
+.style-cloud::before{display:none}
+.style-cloud{flex:none;width:min(94vw,calc(100dvh - 218px),740px);aspect-ratio:1/1;
+  height:auto;min-height:0;margin:auto;position:relative}
+.style-ring.ring0{width:34%;height:34%}
+.style-ring.ring1{width:60%;height:60%}
+.style-ring.ring2{width:80%;height:80%}
+.style-disc{width:92px;height:92px}
+.style-chip.ring0{padding:8px 16px;font-size:14px}
+.style-chip.ring1{padding:11px 24px;font-size:17px}
+.style-chip.ring2{padding:14px 32px;font-size:21px}
+@media (max-width:560px){
+  .style-cloud{width:min(88vw,calc(100dvh - 208px))}
+  .style-disc{width:64px;height:64px}
+  .style-chip.ring0{padding:5px 10px;font-size:11px}
+  .style-chip.ring1{padding:7px 14px;font-size:13px}
+  .style-chip.ring2{padding:9px 17px;font-size:16px}
+}
+
+/* r39 追加：风格动态真可见（浅/深+系统禁用动画时也播）+ 随容器缩放零重叠 */
+.style-cloud{container-type:inline-size}
+.style-chip.ring0{padding:.9cqw 1.9cqw;font-size:clamp(10px,2.7cqw,14px)}
+.style-chip.ring1{padding:1.25cqw 2.8cqw;font-size:clamp(11.5px,3.3cqw,17px)}
+.style-chip.ring2{padding:1.6cqw 3.7cqw;font-size:clamp(13px,4.1cqw,21px)}
+.style-disc{width:clamp(42px,13.5cqw,92px);height:clamp(42px,13.5cqw,92px)}
+.style-chip{border-color:color-mix(in srgb,var(--wave-a) 38%,var(--line-soft));
+  box-shadow:0 8px 22px -10px color-mix(in srgb,var(--wave-a) 55%,transparent),
+    inset 0 1px 0 color-mix(in srgb,#fff 35%,transparent)}
+@keyframes fx-pop{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-58%) scale(1.08)}}
+@keyframes fx-rock{0%,100%{transform:translate(-52%,-50%) rotate(-3deg)}25%{transform:translate(-48%,-54%) rotate(2.6deg)}55%{transform:translate(-51%,-46%) rotate(-1.6deg)}80%{transform:translate(-49%,-55%) rotate(3.2deg)}}
+@keyframes fx-folk{0%,100%{transform:translate(-50%,-50%) rotate(-3.6deg)}50%{transform:translate(-50%,-60%) rotate(3.6deg)}}
+@keyframes fx-elec{0%,100%{transform:translate(-50%,-50%) scale(1);box-shadow:0 0 0 0 color-mix(in srgb,var(--wave-a) 65%,transparent)}50%{transform:translate(-50%,-50%) scale(1.1);box-shadow:0 0 26px 4px color-mix(in srgb,var(--wave-a) 65%,transparent)}}
+@keyframes fx-hiphop{0%,100%{transform:translate(-50%,-44%)}45%{transform:translate(-50%,-68%)}70%{transform:translate(-50%,-50%)}}
+@keyframes fx-jazz{0%,100%{transform:translate(-58%,-50%) rotate(-2.6deg)}50%{transform:translate(-42%,-55%) rotate(2.6deg)}}
+@keyframes fx-classic{0%,100%{transform:translate(-50%,-46%)}50%{transform:translate(-50%,-60%)}}
+@keyframes fx-guofeng{0%,100%{transform:translate(-50%,-50%) scale(1);box-shadow:0 0 8px 1px color-mix(in srgb,var(--wave-b) 60%,transparent)}50%{transform:translate(-50%,-56%) scale(1.05);box-shadow:0 0 32px 9px color-mix(in srgb,var(--wave-b) 45%,transparent)}}
+@keyframes fx-canton{0%,82%,100%{transform:translate(-50%,-50%);border-color:color-mix(in srgb,var(--wave-b) 40%,transparent);box-shadow:0 0 6px 0 color-mix(in srgb,var(--wave-b) 50%,transparent)}86%,93%{transform:translate(-50%,-50%);border-color:var(--wave-b);box-shadow:0 0 22px 3px color-mix(in srgb,var(--wave-b) 75%,transparent)}90%{transform:translate(-50%,-50%);border-color:var(--wave-a);box-shadow:0 0 14px 1px color-mix(in srgb,var(--wave-a) 70%,transparent)}}
+@keyframes fx-western{0%,100%{transform:translate(-57%,-53%)}50%{transform:translate(-43%,-47%)}}
+@keyframes fx-jpk{0%,100%{transform:translate(-50%,-50%) scale(1) rotate(0)}30%{transform:translate(-50%,-62%) scale(1.09) rotate(-3deg)}60%{transform:translate(-50%,-50%) scale(.97) rotate(2.4deg)}}
+@keyframes fx-light{0%{transform:translate(-50%,-50%);box-shadow:0 0 0 0 color-mix(in srgb,var(--wave-b) 60%,transparent)}70%,100%{transform:translate(-50%,-56%);box-shadow:0 0 0 18px transparent}}
+@keyframes fx-rnb{0%,100%{transform:translate(-56%,-50%) rotate(-2.2deg)}50%{transform:translate(-44%,-57%) rotate(2.2deg)}}
+@keyframes fx-metal{0%,100%{transform:translate(-52%,-50%) rotate(-3.6deg)}50%{transform:translate(-48%,-56%) rotate(3.6deg)}}
+@media (prefers-reduced-motion: reduce){
+  .style-chip,.style-disc,.style-disc-bars,.style-disc-bars i{
+    animation-duration:revert !important;animation-iteration-count:infinite !important}
+  .style-chip{animation-duration:.7s,var(--fx-dur,3s) !important}
+}
+.style-chip.fx-pop{--fx-dur:2.6s}.style-chip.fx-rock{--fx-dur:.9s}
+.style-chip.fx-folk{--fx-dur:4.2s}.style-chip.fx-elec{--fx-dur:1.5s}
+.style-chip.fx-hiphop{--fx-dur:1.15s}.style-chip.fx-jazz{--fx-dur:3.4s}
+.style-chip.fx-classic{--fx-dur:5.5s}.style-chip.fx-guofeng{--fx-dur:4.6s}
+.style-chip.fx-canton{--fx-dur:2.8s}.style-chip.fx-western{--fx-dur:3.8s}
+.style-chip.fx-jpk{--fx-dur:2.2s}.style-chip.fx-light{--fx-dur:3.2s}
+.style-chip.fx-rnb{--fx-dur:3.6s}.style-chip.fx-metal{--fx-dur:.55s}
+@media (max-height:520px){
+  .style-picker-head{padding-top:10px}
+  .style-picker-head .style-picker-title{font-size:18px}
+  .style-picker-head .style-picker-sub{display:none}
+  .style-cloud{width:min(94vw,calc(100dvh - 132px),740px)}
+  .style-picker-foot{padding-bottom:12px}
+}
+@media (prefers-reduced-motion: reduce){
+  .style-disc{animation-duration:9s !important}
+  .style-disc-bars{animation-duration:9s !important}
+  .style-disc-bars i{animation-duration:1.15s !important}
+}
+@media (prefers-reduced-motion: reduce){
+  .style-chip{animation-iteration-count:1,infinite !important}
+}
+
+/* r39 追加二：队列钮溢出/FM裁切/全局字阶收敛
+   队列根源：旧 .queue-head button{width:30px} 圆钮宽未被胶囊样式覆盖，四字竖排溢出。
+   FM根源：r33去框层 .card,.fy-card,.fm-card,.bcard{padding:0} 本为封面满幅，
+   误伤无封面文字卡 FM，标题贴边被边框/hover裁切。 */
+.queue-head .q-head-btn{width:auto;min-width:44px;height:40px;min-height:40px;flex:none;
+  padding:0 16px;border-radius:999px;white-space:nowrap;font-size:13px}
+.queue-head #queue-close{width:40px;height:40px;min-width:40px;flex:none}
+.fm-card{padding:16px 18px}
+.fm-card.fm-feat{padding:18px 20px}
+.fy-card .fy-name,.fy-card .fy-sub,.bcard .t,.bcard .s{padding-inline:12px}
+h2.page{font-size:26px}
+.row-head h3{font-size:18px}
+.btn{min-height:42px;height:42px;padding:0 18px;font-size:14px;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.page-head .btns .btn{height:42px;min-height:42px}
+@media (max-width:680px){
+  h2.page{font-size:22px}
+  .btn{height:40px;min-height:40px;padding:0 14px;font-size:13.5px}
+  .fm-card{padding:14px 16px}
+}
+.fm-card{height:112px;justify-content:center}
+.fm-card.fm-feat{height:124px}
+/* r39 追加三：标题/按钮再缩小两档（用户定版，全站一致） */
+h2.page{font-size:22px}
+.row-head h3{font-size:16px}
+.btn{min-height:38px !important;height:38px;padding:0 15px;font-size:13px}
+.page-head .btns .btn{height:38px;min-height:38px !important}
+.queue-head .q-head-btn{height:36px;min-height:36px;font-size:12.5px;padding:0 14px}
+@media (max-width:680px){
+  h2.page{font-size:20px}
+  .btn{height:36px;min-height:36px !important;padding:0 12px;font-size:12.5px}
+}

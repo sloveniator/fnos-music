@@ -247,10 +247,14 @@ internal object StylePicker {
             gravity = Gravity.CENTER
             setPadding(0, dp(6), 0, dp(4))
         })
+        // 第三十九轮：正方形轨道区（正圆非椭圆，移动端缩放呈现不全屏拉伸）
+        val orbitSide = minOf(
+            activity.resources.displayMetrics.widthPixels - dp(24), dp(560),
+        )
         val orbit = android.widget.FrameLayout(activity).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, dp(560),
-            )
+            layoutParams = android.widget.LinearLayout.LayoutParams(orbitSide, orbitSide).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
         }
         // 中心动态唱片：双色渐变圆盘旋转 + 中央波形柱呼吸（无文字）
         val discBox = android.widget.FrameLayout(activity).apply {
@@ -303,21 +307,22 @@ internal object StylePicker {
         }
         discBox.addView(barsRow)
         orbit.addView(discBox)
-        // [x%, y%] 径向三圈（与网页端移动坐标同口径）：内圈3/中圈6/外圈5
+        // [x%, y%] 正圆轨道（半径内17/中30/外40%，与网页端同坐标）：内圈3/中圈6/外圈5
         val orbitPos = listOf(
-            50 to 33, 62 to 65, 38 to 65,
-            33 to 19, 67 to 19, 82 to 43, 71 to 74, 50 to 83, 29 to 74,
-            11 to 58, 14 to 18, 50 to 94, 83 to 18, 86 to 58,
+            50 to 33, 65 to 59, 35 to 59,
+            35 to 24, 65 to 24, 80 to 50, 65 to 76, 20 to 50, 35 to 76,
+            15 to 30, 50 to 10, 38 to 88, 85 to 30, 62 to 88,
         )
         val ringOf = listOf(0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2)
-        val sizes = listOf(14f to 14, 12.5f to 11, 11.5f to 10)
+        // 近小远大：内圈最小、外圈最大（字号/内边距随圈层递增）
+        val sizes = listOf(11.5f to 11, 13.5f to 15, 16.5f to 19)
         OPTIONS.forEachIndexed { i, name ->
             val (fontSize, padH) = sizes[ringOf[i]]
             val chip = TextView(activity).apply {
                 textSize = fontSize
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
-                setPadding(dp(padH), dp(11), dp(padH), dp(11))
+                setPadding(dp(padH), dp(6 + ringOf[i] * 2), dp(padH), dp(6 + ringOf[i] * 2))
                 isClickable = true
                 isFocusable = true
                 layoutParams = android.widget.FrameLayout.LayoutParams(
