@@ -12,7 +12,7 @@ import type { OnlineItem, OnlineSearchResult, OnlineCollection, OnlineCollection
 import { wySearch, wyPlayUrl, wyLyric, WY_BOARDS, wyBoardList, wySearchAlbums, wySearchPlaylists, wySearchArtists, wyAlbumDetail, wyPlaylistDetail } from './wy'
 import { platformPlaylists, platformPlaylistsHint } from './plaza'
 import { mgSearch, mgPlayUrl, mgLyric, mgSearchPlaylists, mgSearchArtists, mgPlaylistDetail } from './mg'
-import { kgSearch, kgPlayUrl, kgLyric } from './kg'
+import { kgSearch, kgPlayUrl, kgLyric, kgSearchPlaylists, kgPlaylistDetail } from './kg'
 import { qqSearch, qqPlayUrl, qqLyric } from './qq'
 import {
   sodaSearch, sodaPlayUrl, sodaLyric, sodaSearchAlbums, sodaSearchPlaylists, sodaSearchArtists,
@@ -83,8 +83,9 @@ const REGISTRY: Record<string, OnlineSourceDef> = {
   },
   kg: {
     id: 'kg', name: '酷狗音乐', search: kgSearch, resolvePlayUrl: kgPlayUrl, lyric: kgLyric,
-    // 渠道框架：搜索/歌词走实测可用的公开接口；直链为框架位（公开端点失效），
-    // 播放时由 builtin 路捕获异常后继续走第三方源竞速 / 会员曲兜底。专辑/歌单接口未验证，不注册。
+    searchPlaylists: kgSearchPlaylists, playlistDetail: kgPlaylistDetail,
+    // 第五十七轮补齐歌单搜索/详情（mobilecdn special 通道），平台入口恢复；
+    // 直链仍为框架位，播放走第三方源竞速 / 会员曲兜底（实测可播）。
   },
   qq: {
     id: 'qq', name: 'QQ音乐', search: qqSearch, resolvePlayUrl: qqPlayUrl, lyric: qqLyric,

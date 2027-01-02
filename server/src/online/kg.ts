@@ -9,7 +9,7 @@
 //         铺好骨架；不做 VIP/无损解锁，纯公开内容。
 // ---------------------------------------------------------------------------
 
-import type { OnlineItem, OnlineSearchResult } from './kw'
+import type { OnlineItem, OnlineSearchResult, OnlineCollection, OnlineCollectionResult, OnlineCollectionDetail } from './kw'
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
@@ -51,6 +51,84 @@ export const kgSearch = async (keyword: string, page: number, size: number): Pro
       }
     })
   return { list, total, page, size }
+}
+
+/** 酷狗歌单搜索（special 通道，第五十七轮补齐平台入口） */
+export const kgSearchPlaylists = async (keyword: string, page: number, size: number): Promise<OnlineCollectionResult> => {
+  const url =
+    'http://mobilecdn.kugou.com/api/v3/search/special?format=json&keyword=' + encodeURIComponent(keyword) +
+    '&page=' + page + '&pagesize=' + size + '&showtype=2'
+  const text = await fetchText(url, { Referer: 'https://www.kugou.com/' })
+  let j: any
+  try { j = JSON.parse(text) } catch { throw new Error('酷狗歌单搜索响应格式异常') }
+  const data = j?.data || {}
+  const infos: any[] = Array.isArray(data.info) ? data.info : []
+  const list: OnlineCollection[] = infos
+    .filter((it) => it && it.specialid)
+    .map((it) => ({
+      source: 'kg',
+      id: String(it.specialid),
+      name: String(it.specialname || '未知歌单'),
+      creator: String(it.nickname || ''),
+      trackCount: parseInt(String(it.songcount ?? '0'), 10) || 0,
+      pic: it.imgurl ? String(it.imgurl).replace('{size}', '240') : null,
+    }))
+  return { list, total: parseInt(String(data.total ?? '0'), 10) || list.length, page, size }
+}
+
+/** 酷狗歌单详情：special/info 元信息 + special/song 曲目（hash 为播放标识） */
+export const kgPlaylistDetail = async (id: string): Promise<OnlineCollectionDetail> => {
+  if (!/^\d{1,16}$/.test(id)) throw new Error('酷狗歌单 id 非法')
+  const infoText = await fetchText(
+    'http://mobilecdn.kugou.com/api/v3/special/info?format=json&specialid=' + encodeURIComponent(id),
+    { Referer: 'https://www.kugou.com/' },
+  )
+  let ij: any
+  try { ij = JSON.parse(infoText) } catch { throw new Error('酷狗歌单不存在或已下架') }
+  const r = ij?.data
+  if (!r?.specialid) throw new Error('酷狗歌单不存在或已下架')
+  const info: OnlineCollection = {
+    source: 'kg',
+    id: String(r.specialid),
+    name: String(r.specialname || '未知歌单'),
+    creator: String(r.nickname || ''),
+    trackCount: parseInt(String(r.songcount ?? '0'), 10) || 0,
+    pic: r.imgurl ? String(r.imgurl).replace('{size}', '240') : null,
+  }
+  const list: OnlineItem[] = []
+  const seen = new Set<string>()
+  for (let page = 1; page <= 3; page++) {
+    const text = await fetchText(
+      'http://mobilecdn.kugou.com/api/v3/special/song?format=json&specialid=' + encodeURIComponent(id) +
+      '&page=' + page + '&pagesize=100&showtype=2',
+      { Referer: 'https://www.kugou.com/' },
+    )
+    let j: any
+    try { j = JSON.parse(text) } catch { break }
+    const infos: any[] = Array.isArray(j?.data?.info) ? j.data.info : []
+    if (!infos.length) break
+    for (const it of infos) {
+      const hash = String(it?.hash || '')
+      if (!hash || seen.has(hash)) continue
+      seen.add(hash)
+      const filename = String(it.filename || '')
+      const dash = filename.indexOf(' - ')
+      list.push({
+        source: 'kg',
+        id: hash,
+        name: String(it.songname || (dash > 0 ? filename.slice(dash + 3) : filename) || '未知歌曲'),
+        singer: String(it.singername || (dash > 0 ? filename.slice(0, dash) : '') || '未知歌手'),
+        album: String(it.album_name || ''),
+        intervalMs: (parseInt(String(it.duration ?? '0'), 10) || 0) * 1000,
+        pic: it.trans_param?.union_cover ? String(it.trans_param.union_cover).replace('{size}', '240') : null,
+      })
+    }
+    const total = parseInt(String(j?.data?.total ?? '0'), 10) || 0
+    if (infos.length < 100 || (total && list.length >= total)) break
+  }
+  if (!list.length) throw new Error('酷狗歌单不存在或已下架')
+  if (!info.trackCount) info.trackCount = list.length
+  return { info, list }
 }
 
 /**

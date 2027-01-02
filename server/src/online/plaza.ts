@@ -17,6 +17,7 @@ import { dailyRecPlaylists } from './daily'
 import { kwSearchPlaylists } from './kw'
 import { mgSearchPlaylists } from './mg'
 import { sodaSearchPlaylists } from './soda'
+import { kgSearchPlaylists } from './kg'
 
 /** 热门标签分组：每组一次「换一批」，组内每个标签取一行 12 张 */
 const TAG_GROUPS: string[][] = [
@@ -39,6 +40,7 @@ const searcherOf = (source: string) => {
   if (source === 'kw') return kwSearchPlaylists
   if (source === 'mg') return mgSearchPlaylists
   if (source === 'soda') return sodaSearchPlaylists
+  if (source === 'kg') return kgSearchPlaylists
   return null
 }
 
@@ -76,7 +78,7 @@ export const platformPlaylists = async (source: string, batch: number, limit: nu
   if (source === 'all') {
     const per = Math.max(6, Math.ceil(n / 2))
     const settled = await Promise.allSettled(
-      ['wy', 'kw', 'mg', 'soda'].map((s) => platformPlaylists(s, batch, per)),
+      ['wy', 'kw', 'mg', 'kg', 'soda'].map((s) => platformPlaylists(s, batch, per)),
     )
     const groups = settled.map((r) => (r.status === 'fulfilled' ? r.value : []))
     const seen = new Set<string>()

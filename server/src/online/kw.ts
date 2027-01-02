@@ -205,9 +205,9 @@ export const kwSearchPlaylists = async (keyword: string, page: number, size: num
       pic: (() => {
         const p = String(it.pic || it.hts_pic || '')
         if (!p) return null
-        // 上游给的是 _150/_240 缩略图，广场/搜索结果是大卡片，提到 _500 更清晰
+        // 上游给的是 _150/_240 缩略图，广场/搜索结果是大卡片，提到 _300（_500 实测 404）
         // （去掉后缀的 URL 只会 307 跳转，别自作聪明删尺寸）
-        return /_\d+\.(jpg|jpeg|png|webp)$/i.test(p) ? p.replace(/_\d+(\.(?:jpg|jpeg|png|webp))$/i, '_500$1') : p
+        return /_\d+\.(jpg|jpeg|png|webp)$/i.test(p) ? p.replace(/_\d+(\.(?:jpg|jpeg|png|webp))$/i, '_300$1') : p
       })(),
     }))
   return { list, total, page, size }
@@ -252,7 +252,7 @@ export const kwPlaylistDetail = async (id: string): Promise<OnlineCollectionDeta
         name: cleanText(j.title || '未知歌单'),
         creator: cleanText(j.uname || ''),
         trackCount: total,
-        pic: /_\d+\.(jpg|jpeg|png|webp)$/i.test(cov) ? cov.replace(/_\d+(\.(?:jpg|jpeg|png|webp))$/i, '_500$1') : (cov || null),
+        pic: /_\d+\.(jpg|jpeg|png|webp)$/i.test(cov) ? cov.replace(/_\d+(\.(?:jpg|jpeg|png|webp))$/i, '_300$1') : (cov || null),
       }
     }
     const arr: any[] = Array.isArray(j.musiclist) ? j.musiclist : []

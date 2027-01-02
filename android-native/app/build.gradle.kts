@@ -11,8 +11,8 @@ android {
         applicationId = "com.gusi.music.local"
         minSdk = 26
         targetSdk = 35
-        versionCode = 98
-        versionName = "1.0.97"
+        versionCode = 99
+        versionName = "1.0.98"
     }
 
     buildTypes {

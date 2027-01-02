@@ -175,22 +175,24 @@ const MG_PL_MAX_PAGES = 6
 export const mgPlaylistDetail = async (id: string): Promise<OnlineCollectionDetail> => {
   if (!/^\d{1,16}$/.test(id)) throw new Error('咪咕歌单 id 非法')
 
-  const j = await fetchJson(
-    'https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/resourceinfo.do?needSimple=00&resourceType=2021&resourceId=' + encodeURIComponent(id),
-    { Referer: 'https://music.migu.cn/' },
-  )
-  if (j?.code !== '000000') throw new Error('咪咕歌单不存在或已下架：' + String(j?.info ?? ''))
-  const r = Array.isArray(j?.resource) ? j.resource[0] : null
-  if (!r) throw new Error('咪咕歌单不存在或已下架')
+  // 元信息接口现返回空 resource（code 000000 但无 resource 字段），不能再拿它当
+  // 存在性闸门——曲目接口实测正常，元信息只作可选补充，拿不到就用曲目数据兜底。
+  let r: any = null
+  try {
+    const j = await fetchJson(
+      'https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/resourceinfo.do?needSimple=00&resourceType=2021&resourceId=' + encodeURIComponent(id),
+      { Referer: 'https://music.migu.cn/' },
+    )
+    r = Array.isArray(j?.resource) ? j.resource[0] : null
+  } catch { /* 元信息可选，曲目为主 */ }
 
-  // 封面优先站内中图（_m.webp，约 20KB）；originalImgUrl 是无后缀原图（可用但 1.5MB 量级）
   const info: OnlineCollection = {
     source: 'mg',
-    id: String(r.musicListId || id),
-    name: String(r.title || '未知歌单'),
-    creator: String(r.ownerName || ''),
-    trackCount: parseInt(String(r.musicNum ?? '0'), 10) || 0,
-    pic: mgPic(String(r.imgItem?.img || r.imgItem?.webpImg || r.originalImgUrl || '')),
+    id: String(r?.musicListId || id),
+    name: String(r?.title || '咪咕歌单'),
+    creator: String(r?.ownerName || ''),
+    trackCount: parseInt(String(r?.musicNum ?? '0'), 10) || 0,
+    pic: mgPic(String(r?.imgItem?.img || r?.imgItem?.webpImg || r?.originalImgUrl || '')),
   }
 
   const list: OnlineItem[] = []
@@ -219,9 +221,12 @@ export const mgPlaylistDetail = async (id: string): Promise<OnlineCollectionDeta
       list.push(song)
     }
     const total = parseInt(String(d?.data?.totalCount ?? '0'), 10) || 0
-    if (arr.length < MG_PL_PAGE_SIZE || (total && list.length >= total)) break
+    if (total && !info.trackCount) info.trackCount = total
+    if (!info.pic && list[0]?.pic) info.pic = list[0].pic
+    if (total && list.length >= total) break // 上游实际每页 50 首，不能按请求 pageSize 判尾页
   }
 
+  if (!list.length) throw new Error('咪咕歌单不存在或已下架')
   if (!info.trackCount) info.trackCount = list.length
   return { info, list }
 }
