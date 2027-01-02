@@ -8251,10 +8251,73 @@ input[type=checkbox],input[type=radio],input[type=range]{border:none;background:
 @keyframes style-spread{from{left:50%;top:44%;opacity:0}to{left:var(--ox);top:var(--oy);opacity:1}}
 @media (max-width:560px){
   .style-picker-card{padding:16px 12px 14px}
-  .style-center .style-picker-title{font-size:19px}
+  .style-center .style-picker-title{font-size:17.5px}
   .style-cloud{height:min(64dvh,560px);min-height:460px}
   .style-chip.sz0{padding:12px 22px;font-size:16.5px}
   .style-chip.sz1{padding:10px 18px;font-size:14.5px}
   .style-chip.sz2{padding:14px 26px;font-size:18.5px}
   @keyframes style-spread{from{left:50%;top:44%;opacity:0}to{left:var(--mx);top:var(--my);opacity:1}}
 }
+
+/* ============ 第三十七轮 GUSI_V1093_R37：径向扩散标签云（20 标签三圈） ============
+   用户定版：不是水平离散，是以中心为原点一圈圈扩散。中心唱片点+小标题，
+   内圈3/中圈8/外圈9 同心椭圆环绕（虚线轨道环显形），大小随圈层递减，
+   入场由中心逐圈扩散，各风格动态保留并补新标签八种。 */
+.style-picker-card{width:min(1020px,100%);padding:18px 26px 16px}
+.style-cloud{height:min(62dvh,580px);min-height:460px}
+.style-center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(168px,40%);margin:0;z-index:1;pointer-events:none;text-align:center}
+.style-core{width:44px;height:44px;margin:0 auto 8px;border-radius:50%;
+  background:radial-gradient(circle at 50% 50%,#F7FAFC 0 4px,transparent 5px),
+    conic-gradient(from 210deg,var(--wave-a),var(--wave-b),var(--wave-a));
+  box-shadow:0 0 0 7px color-mix(in srgb,var(--wave-a) 16%,transparent),
+    0 0 34px -4px var(--accent-ring);animation:fx-core 7s linear infinite}
+@keyframes fx-core{to{transform:rotate(360deg)}}
+.style-center .style-picker-title{font-size:19px;font-weight:750;letter-spacing:.05em}
+.style-center .style-picker-sub{margin-top:3px;font-size:11.5px}
+.style-ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  border:1px dashed color-mix(in srgb,var(--wave-a) 26%,transparent);border-radius:50%;
+  pointer-events:none;z-index:0}
+.style-ring.ring0{width:31%;height:35%}
+.style-ring.ring1{width:57%;height:63%}
+.style-ring.ring2{width:85%;height:89%;border-color:color-mix(in srgb,var(--wave-b) 22%,transparent)}
+.style-chip.ring0{padding:15px 32px;font-size:21px}
+.style-chip.ring1{padding:12px 26px;font-size:18px}
+.style-chip.ring2{padding:10px 22px;font-size:16px}
+@keyframes style-spread{from{left:50%;top:50%;opacity:0}to{left:var(--ox);top:var(--oy);opacity:1}}
+/* 新标签八种专属动态 */
+.style-chip.fx-rnb{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-rnb 3.6s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-rnb{0%,100%{transform:translate(-53%,-50%) rotate(-1.2deg)}50%{transform:translate(-47%,-54%) rotate(1.2deg)}}
+.style-chip.fx-metal{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-metal .55s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-metal{0%,100%{transform:translate(-50%,-50%) rotate(-2.4deg)}50%{transform:translate(-50%,-54%) rotate(2.4deg)}}
+.style-chip.fx-country{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-country 4.4s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-country{0%,100%{transform:translate(-50%,-49%) rotate(-1.6deg)}50%{transform:translate(-50%,-55%) rotate(1.6deg)}}
+.style-chip.fx-blues{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-blues 5s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-blues{0%,100%{transform:translate(-52%,-47%)}50%{transform:translate(-48%,-53%)}}
+.style-chip.fx-newage{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-newage 5.6s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-newage{0%,100%{transform:translate(-50%,-47%);box-shadow:0 0 8px 0 color-mix(in srgb,var(--wave-a) 40%,transparent)}50%{transform:translate(-50%,-54%);box-shadow:0 0 28px 7px color-mix(in srgb,var(--wave-a) 26%,transparent)}}
+.style-chip.fx-ost{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-ost 4.8s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-ost{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-53%) scale(1.05)}}
+.style-chip.fx-kids{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-kids 1.3s cubic-bezier(.34,1.7,.64,1) calc(var(--d) + .7s) infinite}
+@keyframes fx-kids{0%,100%{transform:translate(-50%,-45%) rotate(-2deg)}45%{transform:translate(-50%,-61%) rotate(2deg)}70%{transform:translate(-50%,-50%)}}
+.style-chip.fx-opera{animation:style-spread .7s cubic-bezier(.22,1.4,.36,1) var(--d) both,fx-opera 4.2s ease-in-out calc(var(--d) + .7s) infinite}
+@keyframes fx-opera{0%,100%{transform:translate(-50%,-50%) rotate(-2.6deg)}50%{transform:translate(-50%,-54%) rotate(2.6deg)}}
+@media (max-width:560px){
+  .style-picker-card{padding:12px 8px 12px}
+  .style-cloud{height:min(70dvh,600px);min-height:500px}
+  .style-center{width:min(122px,36%)}
+  .style-core{width:34px;height:34px;margin-bottom:6px}
+  .style-center .style-picker-title{font-size:14.5px}
+  .style-center .style-picker-sub{font-size:10.5px}
+  .style-ring.ring0{width:27%;height:27%}
+  .style-ring.ring1{width:51%;height:53%}
+  .style-ring.ring2{width:75%;height:83%}
+  .style-chip.ring0{padding:8px 12px;font-size:13px}
+  .style-chip.ring1{padding:7px 10px;font-size:12px}
+  .style-chip.ring2{padding:7px 11px;font-size:11.5px}
+  @keyframes style-spread{from{left:50%;top:50%;opacity:0}to{left:var(--mx);top:var(--my);opacity:1}}
+}
+/* 第三十七轮追加：登录/注册卡收窄（网页太宽）——卡限宽 400 居中，
+   输入框随卡收至约 344，两边留白；移动端满宽留边距，一屏不变。 */
+.login-card{width:min(400px,100%);padding:18px 28px 14px}
+@media (max-width:560px){.login-card{padding:16px 18px 12px}}

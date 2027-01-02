@@ -1851,3 +1851,19 @@ input,select,textarea,.login-card input,.smtp-form input{background:rgba(10,17,3
 input::placeholder,textarea::placeholder{color:var(--muted)}
 .dir-list,.dir-list li{background:transparent!important}
 .chip{color:var(--text)}
+
+/* ============ 第三十七轮 GUSI_V1093_R37：侧栏底部纯符号玻璃圆钮 ============
+   用户定版：不要「←应用/退出」文字（low），只留返回箭头与退出符号。 */
+.side-foot .side-orb{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;color:var(--muted);
+  background:linear-gradient(160deg,rgba(30,42,64,.72),rgba(18,26,44,.66));
+  border:1px solid var(--stage-line);backdrop-filter:blur(10px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 10px 24px -14px rgba(0,0,0,.8);
+  transition:transform .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease}
+.side-foot .side-orb:hover{color:var(--text);border-color:rgba(48,166,207,.55);
+  transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 28px -14px rgba(48,166,207,.55)}
+.side-foot button.side-orb:hover{color:var(--danger);border-color:rgba(255,107,122,.55);
+  background:linear-gradient(160deg,rgba(52,30,42,.72),rgba(36,20,32,.66))}
+.side-foot .side-orb:active{transform:scale(.96)}
+.side-foot .side-orb:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:760px){.side-foot .side-orb{width:40px;height:40px;min-height:40px;padding:0}}

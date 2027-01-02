@@ -433,7 +433,7 @@
   // 已删除——那三项只在设置页。入场只问一件事：喜欢什么风格（账号级、服务端存，
   // 直接喂推荐种子）。未登录绝不出现：只在 enterApp（登录/注册成功或会话恢复）
   // 与设置页手动重开时创建覆盖层。
-  const STYLE_OPTIONS = ['流行', '摇滚', '民谣', '电子', '嘻哈', '爵士', '古典', '国风', '粤语', '欧美', '日韩', '轻音乐']
+  const STYLE_OPTIONS = ['流行', '摇滚', '民谣', '电子', '嘻哈', '爵士', '古典', '国风', '粤语', '欧美', '日韩', '轻音乐', 'R&B', '金属', '乡村', '蓝调', '新世纪', '影视原声', '儿歌', '戏曲']
   /**
    * 全屏风格多选覆盖层。initial=预选数组；onDone(styles) 在保存成功后回调
    * （跳过时 styles=[]，同样已落盘算 chosen）。保存失败不关层、可重试。
@@ -446,28 +446,35 @@
     wrap.setAttribute('aria-label', '选你喜欢的风格')
     const card = el('div', 'style-picker-card')
     const cloud = el('div', 'style-cloud')
-    // 第三十六轮：标题缩小上移弱化，12 标签加大加密填满标签云（无大片空白）
+    // 第三十七轮：以中心为原点一圈圈扩散的径向离散（用户定版，非水平行列）。
+    // 中心唱片点+小标题，20 标签分内圈3/中圈8/外圈9 同心环绕、角度错开、
+    // 半径递增、大小随圈层递减，入场由中心逐圈扩散。
     const center = el('div', 'style-center')
+    center.appendChild(el('div', 'style-core'))
     center.appendChild(el('h2', 'style-picker-title', '选你喜欢的风格'))
-    center.appendChild(el('p', 'style-picker-sub', '可多选 · 之后在设置里随时能改，推荐会按它来'))
-    card.appendChild(center)
+    center.appendChild(el('p', 'style-picker-sub', '可多选 · 推荐会按它来'))
+    cloud.appendChild(center)
+    for (let r = 0; r < 3; r++) cloud.appendChild(el('div', 'style-ring ring' + r))
     const startBtn = el('button', 'style-picker-start', '开始听歌')
     startBtn.type = 'button'
     const syncStart = () => { startBtn.disabled = chosen.size === 0 }
-    // [桌面x%,桌面y%,移动x%,移动y%,特效类] 环绕中心散布，非规整网格
-    // 三行饱满填充：桌面四列/移动三列，x/y 微错位保自由感，密度均匀
+    // [桌面x%,桌面y%,移动x%,移动y%,特效类,圈层] 径向三圈坐标（椭圆轨道，
+    // 桌面 rx15/28/42·ry17/31/44，移动 rx13/25/37·ry13/26/41，角度逐圈错开）
     const ORBIT = [
-      [15, 17, 18, 11, 'pop'], [38, 12, 50, 9, 'rock'], [62, 18, 82, 12, 'folk'],
-      [86, 13, 17, 36, 'elec'], [14, 50, 50, 34, 'hiphop'], [37, 45, 83, 37, 'jazz'],
-      [63, 51, 18, 61, 'classic'], [87, 46, 50, 59, 'guofeng'], [16, 83, 82, 62, 'canton'],
-      [39, 78, 17, 86, 'western'], [62, 84, 50, 84, 'jpk'], [86, 79, 82, 87, 'light'],
+      [50, 31, 50, 33, 'pop', 0], [67, 63, 59, 66, 'rock', 0], [33, 63, 41, 66, 'folk', 0],
+      [45, 19, 46, 24, 'elec', 1], [66, 25, 67, 27, 'hiphop', 1], [78, 45, 75, 45, 'jazz', 1],
+      [76, 75, 75, 62, 'classic', 1], [55, 81, 54, 76, 'guofeng', 1], [34, 75, 33, 74, 'canton', 1],
+      [21, 54, 24, 54, 'western', 1], [27, 32, 30, 35, 'jpk', 1],
+      [37, 8, 39, 11, 'light', 2], [66, 9, 64, 12, 'rnb', 2], [87, 29, 83, 31, 'metal', 2],
+      [91, 59, 89, 55, 'country', 2], [76, 85, 73, 82, 'blues', 2], [22, 83, 25, 80, 'newage', 2],
+      [49, 91, 49, 90, 'ost', 2], [8, 40, 13, 41, 'kids', 2], [14, 27, 17, 26, 'opera', 2],
     ]
     STYLE_OPTIONS.forEach((name, i) => {
-      const [ox, oy, mx, my, fx] = ORBIT[i]
-      const chip = el('button', 'style-chip sz' + (i % 3) + ' fx-' + fx)
+      const [ox, oy, mx, my, fx, ring] = ORBIT[i]
+      const chip = el('button', 'style-chip ring' + ring + ' fx-' + fx)
       chip.style.setProperty('--ox', ox + '%'); chip.style.setProperty('--oy', oy + '%')
       chip.style.setProperty('--mx', mx + '%'); chip.style.setProperty('--my', my + '%')
-      chip.style.setProperty('--d', (i * 55) + 'ms')
+      chip.style.setProperty('--d', (ring * 200 + i * 35) + 'ms') // 逐圈扩散：内圈先、中圈次、外圈后
       chip.type = 'button'
       chip.setAttribute('aria-pressed', chosen.has(name) ? 'true' : 'false')
       if (chosen.has(name)) chip.classList.add('on')

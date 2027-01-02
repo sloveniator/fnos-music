@@ -13,10 +13,11 @@ import { getUserDirname } from './data'
  *   - [...] = 已选风格（白名单内、去重）。
  */
 
-/** 风格白名单（12）：前端胶囊与服务端校验共用这一份口径 */
+/** 风格白名单（20，第三十七轮由 12 扩至 20）：前端胶囊与服务端校验共用这一份口径 */
 export const STYLE_WHITELIST = [
   '流行', '摇滚', '民谣', '电子', '嘻哈', '爵士',
   '古典', '国风', '粤语', '欧美', '日韩', '轻音乐',
+  'R&B', '金属', '乡村', '蓝调', '新世纪', '影视原声', '儿歌', '戏曲',
 ] as const
 
 export type StylePref = typeof STYLE_WHITELIST[number]
