@@ -4,7 +4,7 @@
 
   // ---------------- 基础 ----------------
   const SVG = {
-    play: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8.2 5.4v13.2L19.5 12Z"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 6.2v11.6c0 .8.9 1.3 1.6.9l9-5.8c.6-.4.6-1.4 0-1.8l-9-5.8c-.7-.4-1.6.1-1.6.9Z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M7 5h3.8v14H7Z"/><path d="M13.2 5H17v14h-3.8Z"/></svg>',
     heart: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 20.6s-7.9-5-7.9-10.3A4.5 4.5 0 0 1 12 7.5a4.5 4.5 0 0 1 7.9 2.8c0 5.3-7.9 10.3-7.9 10.3Z"/></svg>',
     shuffle: '<svg viewBox="0 0 24 24"><path d="M3 7h3.6c1.5 0 2.9.8 3.6 2.1l1.5 2.7c.7 1.3 2.1 2.1 3.6 2.1H21"/><path d="M17.5 4.5 21 7l-3.5 2.5"/><path d="M3 17h3.6c1.5 0 2.9-.8 3.6-2.1l1.5-2.7c.7-1.3 2.1-2.1 3.6-2.1H21"/><path d="M17.5 14.5 21 17l-3.5 2.5"/></svg>',
@@ -6522,24 +6522,24 @@
     const mkCard = (cls, glyph, title, sub, action) => {
       const card = el('button', 'home-card ' + cls)
       card.type = 'button'
-      card.appendChild(el('span', 'hc-glyph', glyph))
+      const gl=el('span','hc-glyph');gl.innerHTML=glyph;card.appendChild(gl)
       const body = el('span', 'hc-body')
       body.appendChild(el('span', 'hc-title', title))
       const subEl = el('span', 'hc-sub', sub)
       body.appendChild(subEl)
       card.appendChild(body)
-      card.appendChild(el('span', 'hc-go', cls === 'hc-private' ? '▶' : '›'))
+      const go=el('span','hc-go');go.innerHTML=cls==='hc-private'?'<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M9 6.2v11.6c0 .8.9 1.3 1.6.9l9-5.8c.6-.4.6-1.4 0-1.8l-9-5.8c-.7-.4-1.6.1-1.6.9Z"/></svg>':'<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>';card.appendChild(go)
       card.onclick = () => action(card)
       box.appendChild(card)
       return subEl
     }
-    const subPrivate = mkCard('hc-private', '∞', '私人歌单', '私人漫游 · 点开就播',
+    const subPrivate = mkCard('hc-private', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path class="ic-duo-s" d="M12 3.8a8.2 8.2 0 0 1 7.1 4.1"/><path d="M9.5 9.5v5M12 7.8v8.4M14.5 10.2v3.6"/></svg>', '私人歌单', '私人漫游 · 点开就播',
       card => playPrivateRoam(card))
-    const subRec = mkCard('hc-rec', '✦', '推荐歌曲', '按你的口味生成',
+    const subRec = mkCard('hc-rec', '<svg viewBox="0 0 24 24"><path d="M12 3.6c.7 4.6 2.2 6.7 6.8 7.6-4.6.9-6.1 3-6.8 7.6-.7-4.6-2.2-6.7-6.8-7.6C9.8 10.3 11.3 8.2 12 3.6Z"/><circle class="ic-duo" cx="18.6" cy="17.8" r="1.5"/></svg>', '推荐歌曲', '按你的口味生成',
       () => { location.hash = '#/mix/guess' })
-    const subTrend = mkCard('hc-trend', '↗', '热门潮流趋势', '全平台热门聚合',
+    const subTrend = mkCard('hc-trend', '<svg viewBox="0 0 24 24"><path d="M4.5 19.5h15"/><path d="M6 15.5 10 11l3 2.6 5-6.1"/><path class="ic-duo-s" d="M14.6 7.2H18v3.4"/></svg>', '热门潮流趋势', '全平台热门聚合',
       () => { location.hash = '#/trend' })
-    const subLove = mkCard('hc-love', '♥', '我喜欢', '收藏的都在这里',
+    const subLove = mkCard('hc-love', '<svg viewBox="0 0 24 24"><path d="M12 20.4s-7.6-4.8-7.6-9.9A4.35 4.35 0 0 1 12 7.7a4.35 4.35 0 0 1 7.6 2.8c0 5.1-7.6 9.9-7.6 9.9Z"/><circle class="ic-duo" cx="17.6" cy="5.4" r="1.5"/></svg>', '我喜欢', '收藏的都在这里',
       () => { location.hash = '#/playlist/love' })
     api('/api/playlists').then(d => {
       const mine = (d.playlists || []).filter(pl => pl.id !== 'love')

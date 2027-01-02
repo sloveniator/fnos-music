@@ -7011,3 +7011,23 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 #player,.mini-player{background:linear-gradient(180deg,var(--glass-strong),var(--card2));border-color:var(--stage-line);color:var(--text)}
 .skin-swatch{background:var(--glass);border-color:var(--line);color:var(--text)}
 .skin-swatch.on{background:color-mix(in srgb,var(--accent) 16%,var(--card));border-color:var(--accent);color:var(--text)}
+
+/* 第四十三轮图标系统：统一 24 网格/1.6 线宽/圆头圆角/双色（主 currentColor + 辅 accent2），logo 日夜皮肤同温 */
+svg{stroke-linecap:round;stroke-linejoin:round}
+.nav a svg,.tb-btn svg,.um-item svg,.icon-btn svg,.home-card svg,.btn svg,.chip svg{fill:none;stroke:currentColor;stroke-width:1.6}
+.ic-duo{fill:var(--accent2);stroke:none}
+.ic-duo-s{stroke:var(--accent2)}
+.gusi-logo{width:38px;height:38px;flex:none;border-radius:12px;box-shadow:0 10px 26px -10px var(--wave-glow),0 0 0 1px var(--stage-line)}
+.gusi-logo .lg-bg{fill:var(--card2)}
+.gusi-logo .lg-arc-a{fill:none;stroke:var(--wave-a);stroke-width:2.6}
+.gusi-logo .lg-arc-b{fill:none;stroke:var(--wave-b);stroke-width:2.6}
+.gusi-logo .lg-wave{stroke:var(--text);stroke-width:2.4}
+.gusi-logo .lg-dot{fill:var(--accent2)}
+.login-logo.gusi-logo{width:72px;height:72px;border-radius:20px}
+.hc-glyph{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:15px;color:#F7FAFC;background:linear-gradient(140deg,var(--wave-a),var(--wave-b));box-shadow:0 12px 26px -10px var(--wave-glow),inset 0 1px 0 rgba(255,255,255,.35)}
+.hc-glyph svg{width:25px;height:25px}
+.hc-go{display:grid;place-items:center;color:var(--muted)}
+.hc-go svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8}
+.hc-private .hc-go{color:var(--accent)}
+.hc-private .hc-go svg{fill:currentColor;stroke:none}
+.home-card .hc-glyph{background:linear-gradient(140deg,var(--wave-a),var(--wave-b))!important;color:#F7FAFC}
