@@ -6957,9 +6957,6 @@ h2.page{font-size:22px}
   font-size:26px;font-weight:800;color:#F7FAFC;
   background:linear-gradient(135deg,var(--accent),var(--accent2));
   box-shadow:0 10px 22px -8px var(--accent-ring)}
-.hc-trend .hc-glyph{background:linear-gradient(135deg,#F59E0B,#F43F5E)}
-.hc-love .hc-glyph{background:linear-gradient(135deg,#F472B6,#A855F7)}
-.hc-rec .hc-glyph{background:linear-gradient(135deg,#22D3EE,#818CF8)}
 .hc-body{display:flex;flex-direction:column;gap:3px;min-width:0}
 .hc-title{font-size:17px;font-weight:750;letter-spacing:.02em;white-space:nowrap}
 .hc-sub{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -7030,4 +7027,10 @@ svg{stroke-linecap:round;stroke-linejoin:round}
 .hc-go svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8}
 .hc-private .hc-go{color:var(--accent)}
 .hc-private .hc-go svg{fill:currentColor;stroke:none}
-.home-card .hc-glyph{background:linear-gradient(140deg,var(--wave-a),var(--wave-b))!important;color:#F7FAFC}
+
+/* 第四十四轮小修：首页四卡图标底同族派生（删橙/粉/蓝硬编码，四卡同皮肤双色不同明度） */
+.home-card .hc-glyph{color:#F7FAFC;box-shadow:0 12px 26px -10px var(--wave-glow),inset 0 1px 0 rgba(255,255,255,.35)}
+.hc-private .hc-glyph{background:linear-gradient(140deg,var(--wave-a),var(--wave-b))}
+.hc-rec .hc-glyph{background:linear-gradient(140deg,color-mix(in srgb,var(--wave-a) 72%,#FFFFFF),var(--wave-a))}
+.hc-trend .hc-glyph{background:linear-gradient(140deg,var(--wave-b),color-mix(in srgb,var(--wave-b) 68%,#000000))}
+.hc-love .hc-glyph{background:linear-gradient(140deg,color-mix(in srgb,var(--wave-b) 74%,#FFFFFF),var(--wave-b))}

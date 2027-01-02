@@ -411,3 +411,7 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
 ## 第四十三轮（v1.0.99 / SW gusi-v76，Android 1.0.85 code86）
 - APP logo 改内联 SVG（唱片双弧+波形+中心点），底/弧/波随皮肤与日夜 token 变色，登录与侧栏同源。
 - 全站图标系统：24 网格、1.6 线宽、圆头圆角、双色语言（主 currentColor+辅 accent2）；首页四卡字形（∞✦↗♥▶›）全换几何 SVG，播放三角圆角化。
+
+## 第四十四轮（v1.0.100 / SW gusi-v77，Android 1.0.86 code87）
+- 首页四卡图标底删橙/粉/蓝硬编码，统一当前皮肤 wave-a/wave-b 双色派生，
+  四卡同族不同明度（私人双色、推荐 wave-a 提亮、趋势 wave-b 压暗、我喜欢 wave-b 提亮），日夜同温。
