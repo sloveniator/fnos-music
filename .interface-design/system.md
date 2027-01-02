@@ -395,3 +395,11 @@ ease-out cubic-bezier(.23,1,.32,1)；只动 transform/opacity；省电模式动�
   →分数恒0→永不启用死锁（VM 20 源全禁用、单轮 433ms 假成功、capabilities 空）。
   修复导入/更新即启用（内置默认全开、洛雪外置全启用，测评只报告不删不禁），
   探活 allowDisabled，后台「直接启用」默认勾选，存量禁用源一键更新时一并启用。
+
+## 第四十一轮（v1.0.97 / SW gusi-v74，Android 未改）
+- 音源三入口审计：用户怀疑两套逻辑属实一半——一键更新与后台自动共用
+  runAutoUpdate，但一键导入/勾选入库直达 applyRemoteSources（无探活、
+  不启用存量、不落状态、候选范围不同）。统一为单一 runSourcePipeline
+  (trigger, selection?)：refresh→入库升级导入即启用→存量启用 boot→
+  探活只报告不删不禁→状态落盘；三入口仅触发来源不同，旧分叉删除，
+  管线加运行中互斥。手动添加单个脚本仍走 saveUserSource（非仓库管线）。

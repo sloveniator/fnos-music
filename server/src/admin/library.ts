@@ -14,8 +14,8 @@ import { getTargetUsage } from '@/library/usage'
 import { getAddress } from '@/utils/tools'
 import { buildSourceScript } from './source-script'
 import { resolveFromUserSources, listUserSources, saveUserSource, deleteUserSource, setUserSourceEnabled, testUserSource, getUserSource, readScript } from '@/online/user-source'
-import { listRemoteSources, applyRemoteSources, loadRegistries, addRegistry, removeRegistry, repatchRegistryCache } from '@/online/source-registry'
-import { getAutoUpdateState, setAutoUpdateEnabled, runAutoUpdate } from '@/online/auto-update'
+import { listRemoteSources, loadRegistries, addRegistry, removeRegistry, repatchRegistryCache } from '@/online/source-registry'
+import { getAutoUpdateState, setAutoUpdateEnabled, runSourcePipeline } from '@/online/auto-update'
 import { getTenantSettings, saveTenantSettings, saveAdminTenantDirs, startTenantScan, getTenantScanState, tenantLibraryStats, listTenants, safeUserName } from '@/library/tenant'
 import { findRegisteredUser, listRegisteredUsers } from '@/user/register'
 import { onlineSources } from '@/online'
@@ -824,8 +824,9 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     return true
   }
 
-  // POST /admin/api/library/source-registries/apply  { keys: [...], enable?, refresh?, action? }
-  // 批量下载并入库：默认导入即启用（第四十轮），显式 enable=false 才只入库。
+  // POST /admin/api/library/source-registries/apply  { keys: [...], action? }
+  // 一键导入全部/勾选入库：与一键更新、后台自动共用单一管线（第四十一轮），
+  // 导入即启用+存量启用+探活报告，不再直达 applyRemoteSources 分叉。
   // action=remove 时 keys 传仓库 id（owner/repo），只从仓库清单移除，不动已装脚本。
   if (method == 'POST' && p == '/admin/api/library/source-registries/apply') {
     let body: any
@@ -840,10 +841,12 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     }
     const keys = Array.isArray(body?.keys) ? body.keys.map((x: any) => String(x)) : []
     if (!keys.length) { fail(res, 400, '未选择要处理的音源'); return true }
-    const results = await applyRemoteSources(keys, { enable: body?.enable !== false, refresh: !!body?.refresh })
-    const done = results.filter((r) => r.action === 'install' || r.action === 'upgrade').length
-    const failed = results.filter((r) => r.action === 'fail').length
-    ok(res, { results, summary: { total: results.length, done, skipped: results.filter((r) => r.action === 'skip').length, failed }, list: listUserSources() })
+    const r = await runSourcePipeline('manual-import', keys)
+    if (!r.ok || !r.result) { fail(res, 500, r.error || '音源管线运行失败'); return true }
+    const results = r.result.results
+    const done = results.filter((x) => x.action === 'install' || x.action === 'upgrade').length
+    const failed = results.filter((x) => x.action === 'fail').length
+    ok(res, { results, summary: { total: results.length, done, skipped: results.filter((x) => x.action === 'skip').length, failed }, scores: r.result.scores, list: r.result.list })
     return true
   }
 
@@ -859,7 +862,7 @@ export const handleLibraryAdmin = async(req: http.IncomingMessage, res: http.Ser
     return true
   }
   if (method == 'POST' && p == '/admin/api/library/auto-update/run') {
-    const r = await runAutoUpdate()
+    const r = await runSourcePipeline('manual-update')
     // result.list 可能含快照（listUserSources），直接透传供前端刷新合并列表
     ok(res, { ...r, state: getAutoUpdateState() })
     return true

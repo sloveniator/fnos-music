@@ -1535,7 +1535,7 @@ $('#btn-reg-import-all')?.addEventListener('click', async () => {
   }
 })
 
-// ⚡ 一键更新：调用后端 auto-update/run，自动完成 刷新清单→升级已装→导入候选并启用→探活筛选→删除失效源。
+// ⚡ 一键更新：调用后端单一音源管线（与后台自动、一键导入共用），刷新清单→入库升级并启用→探活只报告不删不禁。
 // 该接口含逐源探活（每源最多 12s、并发 4），全程可能 10~40 秒，按钮置灰防重复点击。
 $('#btn-reg-auto').addEventListener('click', async () => {
   const btn = $('#btn-reg-auto')
@@ -1543,7 +1543,7 @@ $('#btn-reg-auto').addEventListener('click', async () => {
   btn.disabled = true
   const oldTxt = btn.textContent
   btn.textContent = '更新中…'
-  $('#reg-note').textContent = '⚡ 正在一键更新：刷新清单 → 升级已装 → 导入候选 → 探活筛选…（约 10~40 秒）'
+  $('#reg-note').textContent = '⚡ 正在一键更新：与后台自动、一键导入同一管线——刷新清单 → 入库升级并启用 → 探活报告…'
   try {
     const r = await api('/admin/api/library/auto-update/run', { method: 'POST' })
     const d = r.data || {}

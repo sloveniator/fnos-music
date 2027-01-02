@@ -1,14 +1,12 @@
 // ---------------------------------------------------------------------------
-// 音乐源自动更新调度器
-//   目标：让在线播放长期可用，不依赖人工去后台手动导入/升级落雪源。
-//   职责（对齐用户拍板 2026-12-18）：
-//     ① 首次启动：从内置公开仓库自动导入候选源，逐个探活，只保留能真正解析
-//        直链的少数稳定源（默认最多 AUTO_ENABLE_MAX 个）并启用——避免把所有
-//        源都塞进播放链导致换源变慢。
-//     ② 每 4 小时：refresh 拉取最新清单 → 升级已装源 → 真实测评各平台 → 按分数
-//        选前 6 启用；0 分的删除（用户明确要求「不可用的删除」）。
-//        （另有后台「⚡ 一键更新」按钮手动触发同一轮逻辑，见 admin.js btn-reg-auto）
-//     ③ 兜底：网络失败 / 清单为空 / 测评全灭时保留现有源，本轮跳过，绝不误删。
+// 音乐源单一管线（第四十一轮统一，用户质疑三入口两套逻辑后审计定版）
+//   三入口共用 runSourcePipeline，参数仅触发来源（+手动勾选时的选择范围）：
+//     ① 后台自动更新：启动延迟首轮 + 每 4 小时定时（startAutoUpdate）
+//     ② 一键更新：后台按钮 POST /auto-update/run
+//     ③ 一键导入全部 / 勾选入库：POST /source-registries/apply
+//   管线步骤恒定：refresh 清单 → 下载入库/升级（导入即启用）→ 存量禁用源
+//   一并启用并 boot → 全源探活打分（只作报告，不删不禁）→ 状态落盘。
+//   兜底：网络失败 / 清单为空时保留现有源，本轮跳过，绝不误删。
 //
 // 【测评契约对齐播放侧（2026-12-23 修复）】
 // 旧测评用伪造 musicInfo（把同一数字 id 塞进 id/songmid/hash/songId/rid，
@@ -38,8 +36,6 @@ import { SODA_REFERER, SODA_AUDIO_EXT } from './soda'
 const TICK_MS = 4 * 60 * 60 * 1000
 /** 首次启动延迟：30s，避开启动高峰，不阻塞服务可用 */
 const FIRST_DELAY_MS = 30 * 1000
-/** 最多自动启用的稳定源数（少数、够用） */
-const AUTO_ENABLE_MAX = 6
 /** 探活最多并发源数 */
 const PROBE_CONCURRENCY = 4
 /** 单源探活超时 */
@@ -61,6 +57,8 @@ interface AutoUpdateState {
     upgraded: number
     removed: string[]
     kept: string[]
+    /** 第四十一轮：本轮触发来源 auto/manual-update/manual-import */
+    trigger?: string
   }
 }
 
@@ -190,7 +188,30 @@ const mapLimit = async <T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
 
 /** 一轮更新：首次导入 + 升级 + 探活删除。返回是否成功（失败不动现有源）
  *  result.list = 本轮结束后的已装源快照（供后台「一键更新」后直接刷新合并列表） */
-export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; result?: AutoUpdateState['lastResult'] & { list?: ReturnType<typeof listUserSources> } }> => {
+export type SourcePipelineTrigger = 'auto' | 'manual-update' | 'manual-import'
+export interface SourcePipelineResult {
+  imported: number
+  upgraded: number
+  removed: string[]
+  kept: string[]
+  trigger: SourcePipelineTrigger
+  /** 本轮逐源入库结果（install/upgrade/skip/fail），供一键导入前端汇总 */
+  results: Awaited<ReturnType<typeof applyRemoteSources>>
+  /** 探活分数报告（只报告，不删不禁） */
+  scores: { id: string; name: string; score: number }[]
+  list: ReturnType<typeof listUserSources>
+}
+
+/**
+ * 单一音源管线：三入口唯一实现。
+ * selection 仅手动勾选入库时传（选择范围），其余入口取清单全部候选（上限 40，
+ * 与 applyRemoteSources 的批量上限一致）；启用策略/探活/boot/持久化恒定。
+ */
+export const runSourcePipeline = async (
+  trigger: SourcePipelineTrigger,
+  selection?: string[],
+): Promise<{ ok: boolean; error?: string; result?: SourcePipelineResult }> => {
+  if (running) return { ok: false, error: '音源管线正在运行，请稍后再试' }
   const startedTs = Date.now()
   state.lastRunAt = startedTs
   state.runCount++
@@ -204,45 +225,38 @@ export const runAutoUpdate = async (): Promise<{ ok: boolean; error?: string; re
       return { ok: false, error: err }
     }
 
-    // ② 下载/升级最新清单里的候选源（用户拍板：先把十几到二十多种源全量更新下载）。
-    const local = listUserSources()
-    const installedKeys = new Set(local.map((m) => m.id))
-    const wanted = remote.list.slice(0, 20).map((s) => s.key)
-
-    // 第四十轮：导入/更新即启用（用户定版推翻先禁用测评选前 6——该流程因
-    // 探活拒绝未启用源而死锁，VM 20 源全禁用）。测评只作报告，不删不禁。
-    const upgradeKeys = wanted.filter((k) => installedKeys.has(k))
-    const applied = await applyRemoteSources(upgradeKeys, { enable: true })
-    const candidates = wanted.filter((k) => !installedKeys.has(k))
-    const installs = await applyRemoteSources(candidates, { enable: true })
-    // 存量已装但被禁用的（死锁遗留）一并启用并 boot 填 capabilities
+    // ② 下载/升级候选源：导入即启用（第四十轮定版，先禁用测评选前 6 的旧
+    //    流程因探活拒绝未启用源而死锁）。一次调用处理全部候选，去重/跳过
+    //    由 applyRemoteSources 统一判定，三入口无差异。
+    const wanted = (selection && selection.length
+      ? selection
+      : remote.list.map((s) => s.key)).slice(0, 40)
+    const results = await applyRemoteSources(wanted, { enable: true, refresh: false })
+    // 存量已装但被禁用的（死锁遗留/手动关过）一并启用并 boot 填 capabilities
     await mapLimit(listUserSources().filter((m) => !m.enabled), PROBE_CONCURRENCY,
       async (m) => { await setUserSourceEnabled(m.id, true).catch(() => null) })
-    const imported = installs.filter((a) => a.action === 'install').length
 
-    // ③ 测评所有已装源：用真实探活打分（会员曲权重高），分数只作报告。
-    //   - 分数 0（所有目标都拿不到可播直链）→ 删除（失效源）
-    //   - 分数 > 0 但排名 6 名开外 → 保留但禁用（备用，不进播放链）
+    // ③ 测评所有已装源：真实探活打分（会员曲权重高），分数只作报告，不删不禁。
     const all = listUserSources()
     const scored = await mapLimit(all, PROBE_CONCURRENCY, async (m) => ({
       id: m.id, score: await probeSource(m.id, m.capabilities), name: m.name,
     }))
     scored.sort((a, b) => b.score - a.score)
 
-    const alive = scored.filter((x) => x.score > 0)
-    // 第四十轮：全部保持启用，测评分数只进报告（kept=测评有分者），不删不禁
-    const kept = alive.map((x) => x.id)
-    const safeToRemove: string[] = []
-
-    const result: NonNullable<AutoUpdateState['lastResult']> = {
-      imported,
-      upgraded: applied.filter((a) => a.action === 'upgrade').length,
-      removed: safeToRemove,
-      kept,
+    const result: SourcePipelineResult = {
+      imported: results.filter((a) => a.action === 'install').length,
+      upgraded: results.filter((a) => a.action === 'upgrade').length,
+      removed: [],
+      kept: scored.filter((x) => x.score > 0).map((x) => x.id),
+      trigger,
+      results,
+      scores: scored,
+      list: listUserSources(),
     }
-    // 快照：本轮结束后的已装源列表，后台一键更新后直接用它刷新合并表格
-    ;(result as AutoUpdateState['lastResult'] & { list?: any }).list = listUserSources()
-    state.lastResult = result
+    state.lastResult = {
+      imported: result.imported, upgraded: result.upgraded,
+      removed: result.removed, kept: result.kept, trigger,
+    }
     state.lastSuccessAt = Date.now()
     state.lastError = undefined
     persistState()
@@ -283,7 +297,9 @@ export const startAutoUpdate = (): void => {
     state.nextRunAt = nextTickAt
     persistState()
     // 用户可在后台关闭自动导入：没有任何启用的内置在线源也不需要落雪源时跳过
-    await runAutoUpdate()
+    const r = await runSourcePipeline('auto')
+    // 管线被手动触发占用时 60s 后重试，不吞掉本轮自动更新
+    if (!r.ok && running) { const t = setTimeout(() => { void tick() }, 60_000); t.unref?.() }
   }
   const first = setTimeout(() => { void tick() }, FIRST_DELAY_MS)
   first.unref?.()
