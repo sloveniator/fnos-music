@@ -446,20 +446,21 @@
     wrap.setAttribute('aria-label', '选你喜欢的风格')
     const card = el('div', 'style-picker-card')
     const cloud = el('div', 'style-cloud')
-    // 第三十五轮：中心标题 + 标签环绕离散（不同半径/角度/大小），入场由中心扩散
+    // 第三十六轮：标题缩小上移弱化，12 标签加大加密填满标签云（无大片空白）
     const center = el('div', 'style-center')
     center.appendChild(el('h2', 'style-picker-title', '选你喜欢的风格'))
     center.appendChild(el('p', 'style-picker-sub', '可多选 · 之后在设置里随时能改，推荐会按它来'))
-    cloud.appendChild(center)
+    card.appendChild(center)
     const startBtn = el('button', 'style-picker-start', '开始听歌')
     startBtn.type = 'button'
     const syncStart = () => { startBtn.disabled = chosen.size === 0 }
     // [桌面x%,桌面y%,移动x%,移动y%,特效类] 环绕中心散布，非规整网格
+    // 三行饱满填充：桌面四列/移动三列，x/y 微错位保自由感，密度均匀
     const ORBIT = [
-      [50, 9, 50, 7, 'pop'], [15, 16, 19, 16, 'rock'], [85, 15, 81, 15, 'folk'],
-      [9, 41, 12, 36, 'elec'], [91, 39, 86, 37, 'hiphop'], [24, 68, 23, 67, 'jazz'],
-      [76, 67, 77, 66, 'classic'], [50, 91, 50, 91, 'guofeng'], [12, 88, 17, 88, 'canton'],
-      [88, 88, 83, 88, 'western'], [31, 27, 31, 27, 'jpk'], [69, 26, 69, 26, 'light'],
+      [15, 17, 18, 11, 'pop'], [38, 12, 50, 9, 'rock'], [62, 18, 82, 12, 'folk'],
+      [86, 13, 17, 36, 'elec'], [14, 50, 50, 34, 'hiphop'], [37, 45, 83, 37, 'jazz'],
+      [63, 51, 18, 61, 'classic'], [87, 46, 50, 59, 'guofeng'], [16, 83, 82, 62, 'canton'],
+      [39, 78, 17, 86, 'western'], [62, 84, 50, 84, 'jpk'], [86, 79, 82, 87, 'light'],
     ]
     STYLE_OPTIONS.forEach((name, i) => {
       const [ox, oy, mx, my, fx] = ORBIT[i]

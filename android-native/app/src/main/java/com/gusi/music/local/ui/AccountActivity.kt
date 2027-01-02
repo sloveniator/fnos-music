@@ -204,7 +204,7 @@ internal object StylePicker {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(Skin.resolve(activity, R.color.bg))
-            setPadding(dp(24), dp(40), dp(24), dp(28))
+            setPadding(dp(20), dp(28), dp(20), dp(24))
         }
 
         val startBtn = TextView(activity).apply {
@@ -230,7 +230,7 @@ internal object StylePicker {
             ).apply { cornerRadius = dp(999).toFloat() }
         }
 
-        // 第三十五轮：中心标题 + 标签环绕离散（不同半径/角度/大小），
+        // 第三十六轮：标题缩小上移弱化 + 标签加大加密填满（修正中心大字零散突兀），
         // 入场由中心扩散，每标签按自身风格漂浮动效（ObjectAnimator 无限往返）。
         val orbit = android.widget.FrameLayout(activity).apply {
             layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -241,12 +241,13 @@ internal object StylePicker {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             layoutParams = android.widget.FrameLayout.LayoutParams(
-                dp(240), android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL,
             )
         }
         centerBox.addView(TextView(activity).apply {
             text = "选你喜欢的风格"
-            textSize = 26f
+            textSize = 20f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Skin.resolve(activity, R.color.text_main))
             gravity = Gravity.CENTER
@@ -260,11 +261,12 @@ internal object StylePicker {
         })
         orbit.addView(centerBox)
         // [x%, y%] 环绕中心散布（与网页端同坐标口径，移动端列）
+        // 三列四行饱满填充（标题在上方，标签区自 16% 起），微错位保自由感
         val orbitPos = listOf(
-            50 to 7, 19 to 16, 81 to 15, 15 to 40, 85 to 39, 23 to 67,
-            77 to 66, 50 to 91, 17 to 88, 83 to 88, 31 to 27, 69 to 26,
+            18 to 20, 50 to 17, 82 to 21, 17 to 42, 50 to 40, 83 to 43,
+            18 to 64, 50 to 62, 82 to 65, 17 to 86, 50 to 84, 82 to 87,
         )
-        val sizes = listOf(17f to 26, 14.5f to 20, 19f to 30)
+        val sizes = listOf(18f to 28, 16f to 23, 20f to 32)
         OPTIONS.forEachIndexed { i, name ->
             val (fontSize, padH) = sizes[i % sizes.size]
             val chip = TextView(activity).apply {
